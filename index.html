@@ -22,7 +22,7 @@
   #worlds .world span { flex: 1; }
   #panel #worlds button { width: auto; margin: 0; padding: 8px 10px; }
   #worlds input { flex: 1; min-width: 0; font: 16px system-ui; padding: 6px; -webkit-user-select: text; user-select: text; }
-  #fusion { margin: 4px 0; max-height: 30vh; overflow: auto; }
+  #fusion { margin: 10px 0 4px; }
   #fusion .pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
   #shop, #enchant { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box;
     padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); overflow: auto; }
@@ -55,7 +55,7 @@
     padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); }
   #bag button { touch-action: manipulation; }
   .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  #items { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; max-height: 24vh; overflow: auto; flex: none; }
+  #items { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: flex; align-items: center; gap: 5px; background: #2a241a; border-radius: 8px; padding: 5px 8px; }
   canvas.icon { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
   #bench { display: flex; gap: 14px; align-items: center; justify-content: center; margin: 6px 0; }
@@ -83,7 +83,22 @@
     right: calc(env(safe-area-inset-right) + 10px); display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
   #top button { pointer-events: auto; touch-action: manipulation; }
   #depth { background: rgba(0,0,0,.55); border-radius: 8px; padding: 6px 10px; }
-  #hotbar { top: calc(env(safe-area-inset-top) + 58px); left: calc(env(safe-area-inset-left) + 10px); display: flex; flex-wrap: wrap; width: max-content; max-width: calc(100vw - 114px); gap: 5px; }
+  #hotbar { top: calc(env(safe-area-inset-top) + 58px); left: calc(env(safe-area-inset-left) + 10px); display: grid; grid-template-columns: repeat(5, 46px); gap: 5px; }
+  .slot.held { border-color: #d4523f; }
+  .slot.none canvas { opacity: .3; }
+  #inv { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box; overflow: auto;
+    padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); }
+  #inv > * { flex: none; }
+  #inv button { touch-action: manipulation; }
+  #inv h4 { margin: 10px 0 5px; font-size: 13px; color: #a89c82; }
+  #inv .hint { margin: 4px 0 0; font-size: 12px; color: #a89c82; }
+  .slots { display: grid; grid-template-columns: repeat(5, 50px); gap: 6px; justify-content: center; }
+  #inv .slots .slot { width: 50px; height: 50px; background: #2a241a; touch-action: none; }
+  #inv .slots .slot.on { border-color: #e8b66a; }
+  #inv .slots .slot.held { border-color: #d4523f; }
+  #invBar { background: #221d15; border-radius: 10px; padding: 6px 0; }
+  .slot.ghost { position: fixed; z-index: 5; width: 50px; height: 50px; pointer-events: none; transform: translate(-50%, -80%) scale(1.15); background: #4a3f2a; }
+  #openInv { right: calc(env(safe-area-inset-right) + 22px); bottom: calc(env(safe-area-inset-bottom) + 178px); width: 82px; padding: 10px 0; }
   #minimap { top: calc(env(safe-area-inset-top) + 56px); right: calc(env(safe-area-inset-right) + 10px); width: 84px; height: 84px; image-rendering: pixelated;
     border: 2px solid #6b5330; border-radius: 8px; background: #0d0b09; touch-action: none; }
   #map { inset: 0; display: none; z-index: 3; background: #0d0b09; }
@@ -112,6 +127,7 @@
 <button class="hud" id="jump">Jump</button>
 <button class="hud" id="attack">Attack</button>
 <button class="hud" id="openBag">Craft</button>
+<button class="hud" id="openInv">Inventory</button>
 <button class="hud" id="weapon">Sword</button>
 <canvas class="hud" id="minimap" width="64" height="64" role="button" aria-label="Map"></canvas>
 <div class="hud" id="map">
@@ -145,10 +161,19 @@
   <p>Your items. Tap to store.</p>
   <div id="chestMine"></div>
 </div>
-<div class="hud" id="bag">
-  <div class="row"><strong>Inventory and crafting</strong><button id="closeBag">Close</button></div>
+<div class="hud" id="inv">
+  <div class="row"><strong>Inventory</strong><button id="closeInv">Close</button></div>
+  <p class="hint">Drag to move or swap. Tap to use.</p>
+  <h4>Hotbar</h4>
+  <div class="slots" id="invBar"></div>
+  <h4>Backpack</h4>
+  <div class="slots" id="invPack"></div>
+  <h4>Equipment</h4>
   <div id="items"></div>
   <div id="fusion"></div>
+</div>
+<div class="hud" id="bag">
+  <div class="row"><strong>Crafting</strong><button id="closeBag">Close</button></div>
   <div id="bench"><div id="grid"></div><div id="result"></div></div>
   <div id="recipes"></div>
 </div>
@@ -370,15 +395,15 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 // ---------- State ----------
 let world, explored, surface, seed;
 const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, gold: 0,
-  uniques: [], equip: '', fused: [], armor: 0, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', ench: { weapon: '', tool: '', body: '' },
+  uniques: [], equip: '', slots: ['s:', DIRT, STONE, PLANK], fused: [], armor: 0, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', ench: { weapon: '', tool: '', body: '' },
   mana: MAX_MANA, walked: 0, squash: 0, run: 0, early: 0, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
 let mobs = [], drops = [], spawnTimer = 6;
 let bossDead = false, boss = null, hazards = [];
 let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
 let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
 // Story progress belongs to the world, not the character.
-let notes = [], quest = 0, wardenDead = false, finalDead = false, worldName = 'World 1', slot = 1, storyTimer = 1;
-function resetStory() { notes = []; quest = 0; wardenDead = false; finalDead = false; }
+let felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, worldName = 'World 1', slot = 1, storyTimer = 1;
+function resetStory() { felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; }
 const QUESTS = [
   ['Forge a metal pickaxe at an anvil', () => player.pick >= 1],
   ['Silence what stirs beneath the surface', () => bossDead],
@@ -585,6 +610,27 @@ function pocketAt(x, y) {
     : ((x - p.cx) / RX) ** 2 + ((y - p.cy) / RY) ** 2 <= 1);
 }
 
+// An open hall in the middle of each pocket, where its keeper sleeps. Things you built are left alone.
+const HALL = 13;
+function carveHall(p) {
+  const keep = t => t === TABLE || t === ANVIL || t === ENCHANTER || t === BED || (t >= WOOD_WALL && t <= BED) || t === PLANK || TILES[t]?.chest;
+  const set = (x, y, t) => { if (inside(x, y) && !keep(world[idx(x, y)])) { world[idx(x, y)] = t; } };
+  for (let x = p.cx - HALL; x <= p.cx + HALL; x++) {
+    for (let y = p.cy - 4; y < p.cy + 4; y++) set(x, y, AIR);
+    set(x, p.cy + 4, p.ground);
+  }
+  for (const x of [p.cx - 11, p.cx + 7]) for (let k = 0; k < 4; k++) set(x + k, p.cy + 1, PLATFORM);
+  // chests that stood on the rock that was cleared settle to whatever is below them now
+  for (let x = p.cx - HALL; x <= p.cx + HALL; x++) for (let y = p.cy + 3; y >= p.cy - 4; y--) {
+    const t = get(x, y);
+    if (!TILES[t]?.chest) continue;
+    let to = y;
+    while (get(x, to + 1) === AIR) to++;
+    if (to === y) continue;
+    world[idx(x, y)] = AIR; world[idx(x, to)] = t;
+    chests[x + ',' + to] = chests[x + ',' + y] || {}; delete chests[x + ',' + y];
+  }
+}
 function buildPockets() {
   const keep = t => t === TABLE || t === ANVIL || t === ENCHANTER || TILES[t]?.chest;
   const set = (x, y, t) => { if (inside(x, y) && !keep(world[idx(x, y)])) world[idx(x, y)] = t; };
@@ -615,6 +661,7 @@ function buildPockets() {
       const x = p.cx - RX + 8 + Math.floor(r() * (RX * 2 - 18)), y = p.cy - 2 + Math.floor(r() * 3);
       for (let k = 0; k < 4; k++) set(x + k, y, p.ground);
     }
+    carveHall(p);
     // Plants and fittings
     for (let y = p.cy - RY + 1; y < p.cy + RY; y++)
       for (let x = p.cx - RX + 2; x < p.cx + RX - 1; x++) {
@@ -842,9 +889,9 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ v: 6, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, raidDay, sold, bought, seed, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ v: 7, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, raidDay, sold, bought, seed, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, gold: player.gold,
-  armor: player.armor, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, ench: player.ench });
+  armor: player.armor, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, ench: player.ench });
 
 // Decodes everything before changing anything, so a damaged save leaves the game as it was.
 function apply(w, p) {
@@ -876,6 +923,9 @@ function apply(w, p) {
   player.fused = Array.isArray(p?.fused) && p.fused.length === 3 && p.fused.every(k => UNIQUES.hasOwnProperty(k)) ? p.fused : [];
   player.equip = player.uniques.includes(p?.equip) || (p?.equip === 'fused' && player.fused.length) ? p.equip : '';
   player.armor = ARMOR[p?.armor] ? p.armor : 0;
+  // Older saves had a fixed hotbar of dirt, stone and wood; start from that.
+  const saved = Array.isArray(p?.slots) ? p.slots.slice(0, 80) : ['s:', DIRT, STONE, PLANK];
+  player.slots = saved.map((key, i) => (ITEMS.includes(key) || (typeof key === 'string' && /^(s:[a-z]*|bow|wand)$/.test(key))) && saved.indexOf(key) === i ? key : null);
   // Older saves only knew whether Thornheart had been won.
   if (p?.thorn === true && !player.uniques.length) gainSword('thorn');
   chests = {};
@@ -893,6 +943,7 @@ function apply(w, p) {
   if (Array.isArray(w.notes)) notes = [...new Set(w.notes.filter(n => Number.isInteger(n) && NOTES[n]))];
   if (Number.isInteger(w.quest) && w.quest >= 0 && w.quest <= QUESTS.length) quest = w.quest;
   wardenDead = w.wardenDead === true; finalDead = w.finalDead === true;
+  if (Array.isArray(w.felled)) felled = POCKETS.map(p => p.key).filter(k => w.felled.includes(k));
   resetTime();
   if (Number.isFinite(w.clock) && w.clock >= 0 && w.clock < CYCLE) clock = w.clock;
   if (Number.isSafeInteger(w.day) && w.day > 0) day = w.day;
@@ -904,7 +955,8 @@ function apply(w, p) {
   if (w.v < 3) buildArena();
   if (w.v < 4) buildPockets();
   if (w.v < 6) buildHollow();
-  if (w.v < 6 && hits(player.x, player.y)) spawn();
+  if (w.v >= 4 && w.v < 7) pockets().forEach(carveHall); // older pockets get a hall for their keeper
+  if (w.v < 7 && hits(player.x, player.y)) spawn();
 }
 
 let dirty = false, saveTimer = 0, canSave = true;
@@ -1125,7 +1177,7 @@ const stick = { id: null, dx: 0, dy: 0 };
 const pointer = { id: null, x: 0, y: 0, mode: null }; // the finger that mines or places
 const stickCentre = () => ({ x: Math.max(92, width * .12), y: height - 112 });
 const keys = new Set();
-const inMenu = () => ['menu', 'bag', 'chest', 'shop', 'enchant', 'lore', 'map'].some(id => ['flex', 'block'].includes($(id).style.display));
+const inMenu = () => ['menu', 'inv', 'bag', 'chest', 'shop', 'enchant', 'lore', 'map'].some(id => ['flex', 'block'].includes($(id).style.display));
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
@@ -1496,7 +1548,7 @@ function clearLine(ax, ay, bx, by) {
 }
 
 // A shielded Warden can't be targeted.
-const foes = () => boss && !(boss.kind === 'warden' && boss.state !== 'fallen') ? [boss, ...mobs] : mobs;
+const foes = () => boss && !(boss.kind === 'warden' && boss.state !== 'fallen') && !['burrow', 'warn'].includes(boss.state) ? [boss, ...mobs] : mobs;
 // Nearest enemy in range with nothing solid in the way.
 function aim(range) {
   const px = player.x + PW / 2, py = player.y + PH / 2;
@@ -1524,7 +1576,7 @@ function attack() {
     if (!aim(SHOT_RANGE)) return;
     player.cooldown = .5;
     if (!(player.inv[ARROW] > 0)) { toast('Out of arrows'); return; }
-    player.inv[ARROW]--; player.swing = .18; sfx.swing(); changed(); updateWeapon();
+    player.inv[ARROW]--; player.swing = .18; sfx.swing(); changed(); updateHotbar();
     loose(20, { damage: BOWS[player.bow].damage, life: .65, arrow: true });
     return;
   }
@@ -1567,8 +1619,8 @@ function strike(m, damage, fx = {}, repeat = false) {
   }
   if (m === boss) {
     // Bark and scale turn most of a blow aside unless the heart is showing.
-    const open = boss.kind === 'warden' || boss.state === 'exposed';
-    const dealt = open ? damage : Math.ceil(damage * (boss.kind === 'root' ? .3 : .4));
+    const share = boss.kind === 'keeper' ? keeperTakes() : boss.kind === 'warden' || boss.state === 'exposed' ? 1 : boss.kind === 'root' ? .3 : .4;
+    const open = share === 1, dealt = Math.ceil(damage * share);
     boss.hp -= dealt;
     boss.flash = .1;
     number(boss.x + boss.w / 2, boss.y, dealt, open ? '#ffd27a' : '#bdb6a8');
@@ -1783,16 +1835,206 @@ function updateUnburied(dt) {
   }
 }
 
+// ---------- Keepers of the pockets ----------
+// Each sleeps in its pocket's hall until you come close. guard is how much of a blow gets through while it isn't open.
+const KEEPERS = {
+  jungle: { name: 'The Thorn Mother', hp: 520, w: 3, h: 2.8, guard: .3, prize: [SILVER, GOLD] },
+  desert: { name: 'The Sand Tyrant', hp: 620, w: 3.2, h: 2.2, guard: .4, prize: [SILVER, GOLD] },
+  marsh: { name: 'The Bog King', hp: 850, w: 3.2, h: 2.4, guard: .5, prize: [COBALT, JADE] },
+  tundra: { name: 'The Rime Widow', hp: 900, w: 2.4, h: 2.4, guard: .4, prize: [COBALT, JADE] },
+  dungeon: { name: 'The Last Castellan', hp: 1200, w: 2, h: 2.9, guard: .2, prize: [EMBER, VOID] }
+};
+const hallOf = p => ({ left: p.cx - HALL, right: p.cx + HALL + 1, top: p.cy - 4, floor: p.cy + 4 });
+const sleeping = p => !felled.includes(p.key) && !(boss && boss.key === p.key);
+function wakeKeeper(p) {
+  const k = KEEPERS[p.key], a = hallOf(p);
+  boss = { kind: 'keeper', key: p.key, name: k.name, max: k.hp, hp: k.hp, w: k.w, h: k.h, x: p.cx + .5 - k.w / 2, y: a.floor - k.h,
+    vx: 0, vy: 0, state: 'wake', time: 1.2, step: 0, flash: 0, left: false, hall: a };
+  hazards = []; mining = null; mobs = mobs.filter(m => Math.hypot(m.x - p.cx, m.y - p.cy) > 20);
+  for (let y = a.top - 1; y <= a.floor; y++) for (let x = a.left - 1; x <= a.right; x++)
+    if (inside(x, y) && !explored[idx(x, y)]) { explored[idx(x, y)] = 1; invalidate(x, y); }
+  sfx.roar(); toast(k.name + ' wakes'); changed();
+}
+// Open: tired or showing a weak spot, and taking blows in full.
+const keeperOpen = () => boss.state === 'exposed';
+function keeperTakes() {
+  // the Castellan's shield only covers its front
+  if (keeperOpen()) return 1;
+  if (boss.key === 'dungeon' && (player.x + PW / 2 < boss.x + boss.w / 2) !== boss.left) return 1;
+  return KEEPERS[boss.key].guard;
+}
+const spike = (x, delay) => hazards.push({ type: 'spike', x, t: -delay, floor: boss.hall.floor });
+const waves = () => { for (const dir of [-1, 1]) hazards.push({ type: 'wave', x: boss.x + boss.w / 2 + dir * boss.w / 2, dir, t: 0, floor: boss.hall.floor, l: boss.hall.left, r: boss.hall.right }); };
+function setState(state, time) { boss.state = state; boss.time = time; }
+function updateKeeper(dt) {
+  const b = boss, a = b.hall, px = player.x + PW / 2, py = player.y + PH / 2, rage = b.hp < b.max / 2;
+  const floorY = a.floor - b.h, across = v => Math.max(a.left, Math.min(a.right - b.w, v));
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2, facePlayer = () => { b.left = px < cx; };
+  const aimed = Math.atan2(py - cy, px - cx);
+  b.time -= dt;
+  const done = b.time <= 0;
+  if (b.key === 'jungle') { // rooted: spores, vines and wasps, then its petals open
+    facePlayer();
+    if (done) {
+      if (b.state === 'wake' || b.state === 'exposed') setState('rest', rage ? .5 : .9);
+      else if (b.state === 'rest') {
+        const move = ['spores', 'vines', 'spores', 'brood'][b.step++ % 4];
+        if (move === 'spores') for (const turn of rage ? [-.6, -.3, 0, .3, .6] : [-.4, 0, .4]) orb(cx, b.y + .6, aimed + turn, 6);
+        if (move === 'vines') for (let i = 0; i < (rage ? 5 : 3); i++) spike(Math.floor(across(px + (i ? (i % 2 ? 1 : -1) * 3 * Math.ceil(i / 2) : 0))), .8 + i * .15);
+        if (move === 'brood') for (const dx of [-3, 3]) if (mobs.filter(m => m.kind === 'stinger').length < 3) mobs.push(makeMob('stinger', cx + dx, a.top + 1, false));
+        sfx.spit(); setState('attack', 1.7);
+      } else setState('exposed', rage ? 2 : 2.6);
+    }
+  } else if (b.key === 'desert') { // dives under the sand and erupts beneath you
+    if (b.state === 'burrow') {
+      b.x = across(b.x + Math.sign(px - cx) * Math.min(Math.abs(px - cx), (rage ? 9 : 6.5) * dt));
+      if (done) { setState('warn', rage ? .35 : .55); sfx.spike(); }
+    } else if (b.state === 'warn') {
+      if (done) {
+        b.vy = -17; setState('erupt', 9); sfx.slam();
+        for (const turn of rage ? [-2.4, -2, -1.57, -1.1, -.7] : [-2.2, -1.57, -.9]) orb(cx, a.floor - 1, turn, 8);
+      }
+    } else if (b.state === 'erupt') {
+      b.vy += GRAVITY * dt; b.y += b.vy * dt;
+      if (b.vy > 0 && b.y >= floorY) { b.y = floorY; waves(); setState('exposed', rage ? 1.7 : 2.4); sfx.slam(); }
+    } else if (done) { b.y = floorY; setState('burrow', rage ? 1 : 1.5); }
+    facePlayer();
+  } else if (b.key === 'marsh') { // great leaps, then a tongue that leaves it winded
+    if (b.state === 'hop') {
+      b.vy += GRAVITY * dt; b.x = across(b.x + b.vx * dt); b.y += b.vy * dt;
+      if (b.y < a.top - 1) { b.y = a.top - 1; b.vy = 0; }
+      if (b.vy > 0 && b.y >= floorY) { b.y = floorY; waves(); sfx.slam(); setState('rest', rage ? .5 : .9); }
+    } else if (done) {
+      if (b.state === 'rest' && b.step % 3 === 2) {
+        b.step++; facePlayer();
+        hazards.push({ type: 'lash', x: b.left ? b.x : b.x + b.w, y: Math.min(a.floor - .6, Math.max(a.top + 1, py)), dir: b.left ? -1 : 1, t: -(rage ? .5 : .75) });
+        setState('lash', rage ? .8 : 1.05);
+      } else if (b.state === 'lash') setState('exposed', rage ? 1.6 : 2.3);
+      else {
+        facePlayer(); b.step++;
+        b.vy = -13; b.vx = Math.max(-10, Math.min(10, (px - cx) / .8)); setState('hop', 9); sfx.jump();
+      }
+    }
+  } else if (b.key === 'tundra') { // ricochets round the hall, then drops, spent
+    if (b.state === 'dash') {
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.x < a.left || b.x > a.right - b.w) { b.x = across(b.x); b.vx = -b.vx; sfx.spike(); }
+      if (b.y < a.top || b.y > floorY) { b.y = Math.max(a.top, Math.min(floorY, b.y)); b.vy = -b.vy; sfx.spike(); }
+      if (done) setState('exposed', rage ? 2 : 2.8);
+    } else if (b.state === 'exposed') {
+      b.y = Math.min(floorY, b.y + 12 * dt);
+      if (done) setState('hover', 1.8);
+    } else {
+      b.y += Math.max(-1, Math.min(1, a.top + .5 - b.y)) * 6 * dt;
+      if (done && b.state === 'wake') setState('hover', 1.2);
+      else if (done && b.step++ % 2 === 0) {
+        for (let i = 0; i < (rage ? 7 : 4); i++) dropShard(across(px + (i ? (Math.random() - .5) * 16 : 0)), a.top + .3, .7 + i * .12);
+        setState('hover', 1.6);
+      } else if (done) {
+        const speed = rage ? 13 : 10;
+        b.vx = speed * (px < cx ? -.8 : .8); b.vy = speed * .6; setState('dash', rage ? 3.4 : 2.8);
+      }
+    }
+    facePlayer();
+  } else { // the Castellan: slow to turn, charges, and is stunned by the wall
+    if (b.state === 'charge') {
+      b.x += (b.left ? -1 : 1) * (rage ? 17 : 13) * dt;
+      if (b.x <= a.left || b.x >= a.right - b.w) { b.x = across(b.x); waves(); sfx.slam(); setState('exposed', rage ? 1.3 : 2); }
+    } else if (b.state === 'windup') {
+      if (done) { setState('charge', 9); sfx.roar(); }
+    } else if (done && (b.state === 'wake' || b.state === 'exposed')) setState('stalk', rage ? 1.6 : 2.4);
+    else if (b.state === 'stalk') {
+      // it only turns after a moment, so you can get behind it
+      b.turn = (px < cx) === b.left ? 0 : (b.turn || 0) + dt;
+      if (b.turn > (rage ? .5 : .85)) { b.left = !b.left; b.turn = 0; }
+      b.x = across(b.x + (b.left ? -1 : 1) * (rage ? 3.4 : 2.4) * dt);
+      if (done) { facePlayer(); setState('windup', rage ? .45 : .7); }
+    }
+    b.y = floorY;
+  }
+  if (!['wake', 'exposed', 'burrow', 'warn'].includes(b.state) && touches(b.x + .2, b.y + .2, b.w - .4, b.h - .4)) hurt(11 + KEEPERS[b.key].hp / 130, awayFrom(b.x + b.w / 2));
+}
+
+function paintKeeper(key, state, left, now) {
+  const open = state === 'exposed', asleep = state === 'sleep', beat = Math.floor(now / 220) % 2;
+  const eye = (x, y) => asleep ? P('#1a1310', x - 1, y + 1, 3, 1) : P(open ? '#ffd27a' : '#ff5a4a', x, y, 2, 2);
+  if (key === 'jungle') {
+    P('#2f5a22', -3, -9, 6, 9); P('#3f7a2c', -1, -9, 2, 9);
+    for (const x of [-11, -7, 5, 9]) { P('#2f5a22', x, -3, 3, 3); P('#5da03c', x, -4, 3, 1); }
+    const petals = open ? 4 : 0;
+    P('#a03a5a', -9 - petals, -19, 5, 9); P('#a03a5a', 4 + petals, -19, 5, 9); P('#c24f6e', -4, -24 - petals, 8, 5);
+    P('#4a7f36', -6, -20, 12, 12); P('#5da03c', -4, -22, 8, 3);
+    if (open) { P('#ffd27a', -3, -18, 6, 8); P('#ff8a5a', -1, -16 + beat, 3, 3); } else { P('#1c2e14', -4, -13, 8, 2); for (const x of [-3, 0, 3]) P('#f4f1ea', x, -13, 1, 2); }
+    eye(-4, -18); eye(2, -18);
+  } else if (key === 'desert') {
+    P('#b8742a', -11, -10, 22, 8); P('#d9983f', -8, -14, 16, 5); P('#f0c070', -6, -15, 12, 1);
+    for (const x of [-8, -2, 4]) P('#8a5420', x, -13, 1, 11);
+    for (const x of [-12, -6, 1, 7]) { P('#6a4018', x + beat, -2, 3, 2); }
+    P('#d9983f', 9, -11, 5, 7); P('#f4f1ea', 13, -8 + beat, 3, 2); P('#f4f1ea', 13, -4 - beat, 3, 2);
+    P('#8a5420', -14, -13, 3, 5); P('#f4f1ea', -14, -16, 2, 3); eye(10, -10);
+    if (open) P('#ffd27a', -3, -9, 6, 4);
+  } else if (key === 'marsh') {
+    P('#4f6a24', -12, -11, 24, 9); P('#6a8a30', -10, -15, 20, 5); P('#d8c878', -6, -6, 16, 4);
+    for (const [x, y] of [[-8, -12], [-3, -14], [-10, -7], [3, -12]]) P('#3a4f18', x, y, 3, 2);
+    P('#2f4014', -13, -2, 8, 2); P('#2f4014', 5, -2, 8, 2);
+    for (const x of [-7, 4]) { P('#6a8a30', x, -19, 5, 5); eye(x + 2, -17); }
+    for (const x of [-5, -1, 3]) P('#e0b050', x, -19 - (x === -1 ? 3 : 1), 2, x === -1 ? 4 : 2);
+    if (state === 'lash' || open) { P('#3a0f14', 3, -9, 9, 4); P('#d4607a', 6, -7, 6, 2); }
+  } else if (key === 'tundra') {
+    const hover = open || asleep ? 0 : Math.round(Math.sin(now / 200));
+    for (const [x, y, w, h] of [[-10, -12, 4, 2], [6, -12, 4, 2], [-9, -18, 3, 3], [6, -18, 3, 3], [-9, -5, 3, 3], [6, -5, 3, 3]]) P('#9adfff', x, y + hover, w, h);
+    P('#cdf2ff', -4, -20 + hover, 8, 17); P('#9adfff', -6, -16 + hover, 12, 9); P('#4a7a96', -4, -12 + hover, 8, 4);
+    for (const [x, h] of [[-4, 3], [-1, 5], [2, 3]]) P('#f2fbff', x, -20 - h + hover, 2, h);
+    eye(-3, -15 + hover); eye(1, -15 + hover);
+    if (open) P('#ff8a5a', -1, -11, 3, 3);
+  } else {
+    const step = state === 'stalk' ? beat * 2 : 0, lean = state === 'charge' ? 3 : 0;
+    P('#3a3646', -6 - step, -7, 4, 7); P('#4a4658', 2 + step, -7, 4, 7);
+    P('#6a6480', -7 + lean, -18, 13, 11); P('#8c88a8', -5 + lean, -17, 4, 9); P('#4a4658', -7 + lean, -9, 13, 2);
+    P('#6a6480', -4 + lean, -25, 9, 8); P('#14101a', -1 + lean, -22, 6, 2); eye(2 + lean, -23);
+    P('#c8403a', -6 + lean, -28, 6, 4); P('#c8403a', -9 + lean, -25, 4, 9); P('#e0b050', -2 + lean, -26, 6, 1);
+    P('#7a3030', -10 + lean, -18, 3, 14); // cloak
+    if (open) { P('#ffd27a', -2, -15, 4, 4); P('#8c88a8', 9, -6, 3, 6); }
+    else { P('#c8d0dc', 5 + lean, -18, 5, 13); P('#e0b050', 6 + lean, -15, 3, 7); } // shield
+    P('#8c88a8', -13 + lean, -20, 2, 14); P('#e6ecf5', -13 + lean, -28, 2, 8); // sword held behind
+  }
+}
+function drawKeepers() {
+  const now = performance.now();
+  for (const p of pockets()) { // the ones still asleep
+    if (!sleeping(p) || !explored[idx(p.cx, p.cy + 3)]) continue;
+    const x = (p.cx + .5) * TS - camX, y = (p.cy + 4) * TS - camY;
+    if (x < -TS * 5 || x > width + TS * 5 || y < -TS || y > height + TS * 5) continue;
+    stamp(() => paintKeeper(p.key, 'sleep', false, 0), x, y, false, false);
+    ctx.fillStyle = '#e8dfcc'; ctx.font = 'bold ' + Math.round(TS * .5) + 'px system-ui'; ctx.textAlign = 'left';
+    ctx.fillText('z', x + TS * 1.2, y - TS * (3 + Math.sin(now / 500) * .2)); ctx.fillText('z', x + TS * 1.7, y - TS * (3.6 + Math.sin(now / 500 + 1) * .2));
+  }
+}
+function drawKeeper() {
+  const b = boss, x = (b.x + b.w / 2) * TS - camX, y = (b.y + b.h) * TS - camY;
+  if (b.state === 'burrow' || b.state === 'warn') { // only a mound of sand shows
+    const floor = b.hall.floor * TS - camY, shiver = b.state === 'warn' ? Math.sin(performance.now() / 25) * TS * .1 : 0;
+    ctx.fillStyle = b.state === 'warn' ? '#f0c070' : '#d9983f';
+    ctx.beginPath(); ctx.moveTo(x - TS * 1.6 + shiver, floor); ctx.lineTo(x + shiver, floor - TS * (b.state === 'warn' ? 1 : .6)); ctx.lineTo(x + TS * 1.6 + shiver, floor); ctx.fill();
+    return;
+  }
+  stamp(() => paintKeeper(b.key, b.state, b.left, performance.now()), x, y, b.left, b.flash > 0);
+  if (b.state === 'windup') { ctx.fillStyle = '#ff5a4a'; ctx.font = 'bold ' + Math.round(TS * .9) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('!', x, y - b.h * TS - TS * .8); }
+}
+
 function updateBoss(dt) {
   const px = player.x + PW / 2, py = player.y + PH / 2, a = arena();
   if (!boss) {
     if (!bossDead && insideArena(px, py)) wake();
     else if (!wardenDead && insideHollow(px, py)) wakeWarden();
+    // a keeper stirs only when you come close, so a pocket can be explored with care
+    else for (const p of pockets()) if (!felled.includes(p.key) && Math.abs(px - p.cx - .5) < 5.5 && py > p.cy - 1 && py < p.cy + 4.5) { wakeKeeper(p); break; }
     return;
   }
   if (boss.kind === 'unburied') updateUnburied(dt);
   else if (Math.hypot(boss.x - px, boss.y - py) > 30) { leaveBoss(); return; }
   else if (boss.kind === 'warden') updateWarden(dt);
+  else if (boss.kind === 'keeper') updateKeeper(dt);
   else updateRoot(dt);
   if (boss) boss.flash = Math.max(0, boss.flash - dt);
 
@@ -1801,12 +2043,16 @@ function updateBoss(dt) {
     h.t += dt;
     if (h.type === 'spike') {
       if (h.t >= 0 && !h.up) { h.up = true; sfx.spike(); }
-      if (h.t >= 0 && h.t < .35 && touches(h.x, a.floor - 3, 1, 3)) hurt(18, awayFrom(h.x + .5));
+      if (h.t >= 0 && h.t < .35 && touches(h.x, (h.floor ?? a.floor) - 3, 1, 3)) hurt(18, awayFrom(h.x + .5));
       h.done = h.t >= .45;
     } else if (h.type === 'wave') {
       h.x += h.dir * 9 * dt;
-      if (touches(h.x - .4, a.floor - .9, .8, .9)) hurt(14, h.dir * 8);
-      h.done = h.x < a.left || h.x > a.right;
+      if (touches(h.x - .4, (h.floor ?? a.floor) - .9, .8, .9)) hurt(14, h.dir * 8);
+      h.done = h.x < (h.l ?? a.left) || h.x > (h.r ?? a.right);
+    } else if (h.type === 'lash') {
+      if (h.t >= 0 && !h.up) { h.up = true; sfx.spit(); }
+      if (h.t >= 0 && h.t < .25 && touches(h.dir > 0 ? h.x : h.x - 11, h.y - .4, 11, .8)) hurt(20, h.dir * 9);
+      h.done = h.t >= .3;
     } else if (h.type === 'shard') {
       if (h.t < 0) continue;
       h.vy = Math.min(h.vy + 30 * dt, 18); h.y += h.vy * dt;
@@ -1833,7 +2079,14 @@ function killBoss() {
   const x = boss.x + boss.w / 2, y = boss.y + boss.h / 2;
   if (boss.kind === 'warden') {
     leaveBoss(); wardenDead = true; spill(x, y, 8, 30, 3);
-    sfx.roar(); toast('The Warden rests. You hold the Star Seed (see Craft)'); saveNow(); changed(); return;
+    sfx.roar(); toast('The Warden rests. You hold the Star Seed (see Inventory)'); saveNow(); changed(); return;
+  }
+  if (boss.kind === 'keeper') {
+    const key = boss.key, n = POCKETS.findIndex(p => p.key === key), k = KEEPERS[key];
+    leaveBoss(); felled.push(key);
+    spill(x, y, 6, 12 + n * 4, 3);
+    for (const ore of k.prize) player.inv[ore] = (player.inv[ore] || 0) + 8;
+    sfx.roar(); toast(k.name + ' falls. You take 8 ' + k.prize.map(id => TILES[id].name.toLowerCase()).join(' and 8 ')); updateHotbar(); saveNow(); changed(); return;
   }
   if (boss.kind === 'unburied') {
     leaveBoss(); finalDead = true; mobs = []; player.gold += 500; addNote(12);
@@ -1842,13 +2095,18 @@ function killBoss() {
   boss = null; hazards = []; bossDead = true; gainSword('thorn');
   for (let i = 0; i < 6; i++) drops.push({ x: x + (i - 2.5) * .5, y, vy: -9, gold: 10, age: 0 });
   for (let i = 0; i < 3; i++) drops.push({ x: x + i - 1, y, vy: -7, heart: true, age: 0 });
-  sfx.roar(); toast('The Rootbound falls. You claim Thornheart.'); saveNow(); changed();
+  sfx.roar(); toast('The Rootbound falls. You claim Thornheart.'); updateHotbar(); saveNow(); changed();
 }
 
 function drawBoss() {
   const a = arena(), X = x => x * TS - camX, Y = y => y * TS - camY;
   for (const h of hazards) {
-    if (h.type === 'shard') {
+    const ground = h.floor ?? a.floor;
+    if (h.type === 'lash') {
+      const from = h.dir > 0 ? h.x : h.x - 11;
+      ctx.fillStyle = h.t < 0 ? 'rgba(212,96,122,.3)' : '#d4607a';
+      ctx.fillRect(X(from), Y(h.y) - (h.t < 0 ? 1 : TS * .25), 11 * TS, h.t < 0 ? 2 : TS * .5);
+    } else if (h.type === 'shard') {
       if (h.t < 0) { ctx.fillStyle = 'rgba(190,220,255,.28)'; ctx.fillRect(X(h.x) - 1, Y(h.y0), 2, TS * 9); }
       ctx.fillStyle = '#cfe4ff'; ctx.beginPath(); ctx.moveTo(X(h.x - .2), Y(h.y - .4)); ctx.lineTo(X(h.x + .2), Y(h.y - .4)); ctx.lineTo(X(h.x), Y(h.y + .5)); ctx.fill();
     } else if (h.type === 'orb') {
@@ -1857,14 +2115,14 @@ function drawBoss() {
     } else if (h.type === 'spike') {
       if (h.t < 0) { // warning
         ctx.fillStyle = Math.floor(h.t * 10) % 2 ? '#b8d04a' : '#6a4b29';
-        ctx.fillRect(X(h.x), Y(a.floor) - TS * .18, TS, TS * .18);
+        ctx.fillRect(X(h.x), Y(ground) - TS * .18, TS, TS * .18);
       } else {
         ctx.fillStyle = '#7a5532'; ctx.beginPath();
-        ctx.moveTo(X(h.x + .1), Y(a.floor)); ctx.lineTo(X(h.x + .5), Y(a.floor - 3)); ctx.lineTo(X(h.x + .9), Y(a.floor)); ctx.fill();
+        ctx.moveTo(X(h.x + .1), Y(ground)); ctx.lineTo(X(h.x + .5), Y(ground - 3)); ctx.lineTo(X(h.x + .9), Y(ground)); ctx.fill();
       }
     } else if (h.type === 'wave') {
       ctx.fillStyle = '#c9b98a'; ctx.beginPath();
-      ctx.moveTo(X(h.x - .5), Y(a.floor)); ctx.lineTo(X(h.x), Y(a.floor - .9)); ctx.lineTo(X(h.x + .5), Y(a.floor)); ctx.fill();
+      ctx.moveTo(X(h.x - .5), Y(ground)); ctx.lineTo(X(h.x), Y(ground - .9)); ctx.lineTo(X(h.x + .5), Y(ground)); ctx.fill();
     } else {
       ctx.fillStyle = '#b8d04a'; ctx.beginPath(); ctx.arc(X(h.x), Y(h.y), TS * .22, 0, 7); ctx.fill();
     }
@@ -1872,6 +2130,7 @@ function drawBoss() {
   if (!boss) return;
   if (boss.kind === 'warden') { drawWarden(); return; }
   if (boss.kind === 'unburied') { drawUnburied(); return; }
+  if (boss.kind === 'keeper') { drawKeeper(); return; }
   const x = X(boss.x), y = Y(boss.y), w = boss.w * TS, h = boss.h * TS, open = boss.state === 'exposed';
   const bob = boss.state === 'rest' ? Math.sin(performance.now() / 180) * TS * .06 : 0;
   ctx.fillStyle = boss.flash ? '#fff' : '#5a4027';
@@ -2354,6 +2613,7 @@ function draw() {
     }
   }
 
+  drawKeepers();
   drawBoss();
   for (const b of shots) {
     ctx.save(); ctx.translate(b.x * TS - camX, b.y * TS - camY); ctx.rotate(Math.atan2(b.vy, b.vx));
@@ -2494,22 +2754,126 @@ function el(tag, props, ...children) {
   return e;
 }
 
-// The hotbar holds dirt, stone and wood, plus any workstations you are carrying.
+// Every item has a place: the first ten places are the hotbar, the rest the backpack.
+// A key is a block or material id, 's:' plus a sword, 'bow' or 'wand'.
+const BAR = 10;
+function owned() {
+  return ['s:', ...player.uniques.map(k => 's:' + k), ...(player.fused.length ? ['s:fused'] : []), ...(player.bow ? ['bow'] : []), ...(player.wand ? ['wand'] : []),
+    ...ITEMS.filter(id => player.inv[id] > 0)];
+}
+function sortSlots() {
+  const have = owned(), slots = player.slots;
+  while (slots.length < BAR) slots.push(null);
+  // a hotbar place is kept for something you've run out of; elsewhere it is freed
+  const kept = (key, i) => key !== null && (have.includes(key) || (i < BAR && ITEMS.includes(key)));
+  for (let i = 0; i < slots.length; i++) if (!kept(slots[i], i)) slots[i] = null;
+  for (const key of have) {
+    if (slots.includes(key)) continue;
+    let free = slots.indexOf(null);
+    if (free < 0) { // the hotbar's emptied places can be reused before the backpack grows
+      free = slots.findIndex((k, i) => i < BAR && !have.includes(k));
+      if (free < 0) free = slots.length;
+    }
+    slots[free] = key;
+  }
+  while (slots.length > BAR && slots.at(-1) === null) slots.pop();
+}
+const weaponOf = key => key === 'bow' ? BOWS[player.bow] : key === 'wand' ? WANDS[player.wand] : swordFor(key.slice(2));
+const slotName = key => typeof key === 'number' ? TILES[key].name : weaponOf(key).name;
+const inHand = key => key === 'bow' || key === 'wand' ? player.weapon === key : typeof key === 'string' && player.weapon === 'sword' && player.equip === key.slice(2);
+function slotButton(key) {
+  const b = el('button', { className: 'slot' });
+  if (key === null) return b;
+  if (typeof key === 'number') {
+    const n = player.inv[key] || 0;
+    b.append(icon(key), el('span', { textContent: n || '' }));
+    if (!n) b.classList.add('none');
+    if (key === player.selected && n) b.classList.add('on');
+  } else {
+    b.append(key === 'bow' || key === 'wand' ? gearIcon(key, weaponOf(key).color) : swordIcon(weaponOf(key)));
+    if (key === 'bow') b.append(el('span', { textContent: player.inv[ARROW] || 0 }));
+    if (inHand(key)) b.classList.add('held');
+  }
+  b.setAttribute('aria-label', slotName(key));
+  return b;
+}
+// Tapping an item: eat food, take a weapon in hand, or pick the block to place.
+function useSlot(key) {
+  if (key === null) return;
+  if (key === FRUIT) { eat(); return; }
+  if (typeof key === 'number') {
+    if (PLACEABLE.includes(key)) player.selected = key;
+    toast(TILES[key].name);
+  } else {
+    if (key === 'bow' || key === 'wand') player.weapon = key;
+    else { player.weapon = 'sword'; player.equip = key.slice(2); }
+    const w = weaponOf(key);
+    toast(w.name + (w.note ? ': ' + w.note : ''));
+  }
+  changed(); updateHotbar(); updateWeapon();
+}
 function updateHotbar() {
   updateWeapon();
-  const shown = [FRUIT, ...PLACEABLE].filter(id => id === DIRT || id === STONE || id === PLANK || player.inv[id] > 0);
-  if (!shown.includes(player.selected)) player.selected = DIRT;
-  $('hotbar').replaceChildren(...shown.map(id => {
-    const b = el('button', { className: 'slot' + (id === player.selected ? ' on' : '') }, icon(id), el('span', { textContent: player.inv[id] || '' }));
-    b.setAttribute('aria-label', TILES[id].name);
-    b.addEventListener('pointerdown', e => {
-      e.preventDefault(); unlockAudio();
-      if (id === FRUIT) { eat(); return; }
-      player.selected = id; updateHotbar(); changed(); toast(TILES[id].name);
-    });
+  sortSlots();
+  if (!(player.inv[player.selected] > 0) && !player.slots.slice(0, BAR).includes(player.selected)) player.selected = DIRT;
+  $('hotbar').replaceChildren(...player.slots.slice(0, BAR).map(key => {
+    const b = slotButton(key);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); useSlot(key); });
     return b;
   }));
 }
+
+// ---------- Inventory screen ----------
+let drag = null;
+function renderInv() {
+  updateHotbar();
+  // a row or so of empty places is always there to drag into
+  const size = BAR + Math.ceil((Math.max(0, player.slots.length - BAR) + 3) / 5) * 5;
+  const place = i => {
+    const b = slotButton(player.slots[i] ?? null);
+    b.dataset.slot = i;
+    b.addEventListener('pointerdown', e => startDrag(e, i));
+    return b;
+  };
+  $('invBar').replaceChildren(...Array.from({ length: BAR }, (_, i) => place(i)));
+  $('invPack').replaceChildren(...Array.from({ length: size - BAR }, (_, i) => place(BAR + i)));
+  renderGear();
+}
+function startDrag(e, from) {
+  e.preventDefault(); unlockAudio();
+  const key = player.slots[from] ?? null;
+  if (key === null || drag) return;
+  drag = { from, key, id: e.pointerId, x: e.clientX, y: e.clientY, ghost: null };
+}
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.ghost) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+    drag.ghost = slotButton(drag.key); drag.ghost.classList.add('ghost'); document.body.append(drag.ghost);
+  }
+  drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
+});
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { from, key, ghost } = drag;
+  drag = null; ghost?.remove();
+  if (e.type !== 'pointerup') return;
+  if (!ghost) { useSlot(key); renderInv(); return; }
+  const to = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-slot]');
+  if (to) moveSlot(from, Number(to.dataset.slot));
+  renderInv();
+}
+addEventListener('pointerup', endDrag);
+addEventListener('pointercancel', endDrag);
+function moveSlot(from, to) {
+  const slots = player.slots;
+  while (slots.length <= Math.max(from, to)) slots.push(null);
+  [slots[from], slots[to]] = [slots[to], slots[from]];
+  changed();
+}
+function openInv() { saveNow(); stopInput(); $('inv').style.display = 'flex'; renderInv(); }
+$('openInv').onclick = openInv;
+$('closeInv').onclick = () => { drag?.ghost?.remove(); drag = null; $('inv').style.display = 'none'; saveNow(); };
 
 function eat() {
   if (!(player.inv[FRUIT] > 0)) return;
@@ -2627,18 +2991,17 @@ function fuse() {
   player.fused = [...fusePicks];
   player.uniques = player.uniques.filter(key => !fusePicks.includes(key));
   player.equip = 'fused'; player.weapon = 'sword'; fusePicks = []; fuseOpen = false;
-  sfx.roar(); changed(); updateHotbar(); renderBag(); toast('The Starfused blade is yours');
+  sfx.roar(); changed(); renderInv(); toast('The Starfused blade is yours');
 }
 function renderFusion() {
-  const box = $('fusion'), show = open => { $('bench').style.display = open ? 'none' : 'flex'; };
-  if (player.uniques.length < 3) { show(false); box.replaceChildren(); return; }
-  show(fuseOpen);
+  const box = $('fusion');
+  if (player.uniques.length < 3) { box.replaceChildren(); return; }
   fusePicks = fusePicks.filter(key => player.uniques.includes(key));
-  const head = el('button', { textContent: fuseOpen ? 'Hide sword fusion' : 'Fuse swords…', onclick: () => { fuseOpen = !fuseOpen; renderBag(); } });
+  const head = el('button', { textContent: fuseOpen ? 'Hide sword fusion' : 'Fuse swords…', onclick: () => { fuseOpen = !fuseOpen; renderInv(); } });
   if (!fuseOpen) { box.replaceChildren(head); return; }
   const picks = el('div', { className: 'pick' }, ...player.uniques.map(key => el('button', { className: 'chip', onclick: () => {
     fusePicks = fusePicks.includes(key) ? fusePicks.filter(k => k !== key) : [...fusePicks, key].slice(-3);
-    renderBag();
+    renderInv();
   } }, (fusePicks.includes(key) ? '✓ ' : '') + UNIQUES[key].name)));
   const void_ = player.inv[VOID] || 0;
   const why = fusePicks.length < 3 ? 'Choose three swords' : void_ < FUSE_COST ? 'Missing ' + (FUSE_COST - void_) + ' void ore' : !nearStation(ANVIL) ? 'Stand near an anvil' : '';
@@ -2647,29 +3010,19 @@ function renderFusion() {
 }
 
 let chosen = 1;
-function renderBag() {
+function renderGear() {
   $('items').replaceChildren(
-    ...(wardenDead && !finalDead ? [el('button', { className: 'chip on', onclick: () => { $('bag').style.display = 'none'; summon(); } }, '✺ Use the Star Seed')] : []),
-    ...['', ...player.uniques, ...(player.fused.length ? ['fused'] : [])].map(key => {
-      const w = swordFor(key);
-      return el('button', { className: 'chip' + (player.weapon === 'sword' && player.equip === key ? ' on' : ''), onclick: () => { player.equip = key; player.weapon = 'sword'; changed(); updateWeapon(); renderBag(); toast(w.name + (w.note ? ': ' + w.note : '')); } },
-        swordIcon(w), w.name + ' ' + w.damage);
-    }),
-    ...[['bow', BOWS], ['wand', WANDS]].filter(([gear]) => player[gear]).map(([gear, list]) => {
-      const w = list[player[gear]];
-      return el('button', { className: 'chip' + (player.weapon === gear ? ' on' : ''), onclick: () => { player.weapon = gear; changed(); updateWeapon(); renderBag(); toast(w.name + (w.note ? ': ' + w.note : '')); } },
-        gearIcon(gear, w.color), w.name + ' ' + w.damage);
-    }),
+    ...(wardenDead && !finalDead ? [el('button', { className: 'chip on', onclick: () => { $('inv').style.display = 'none'; summon(); } }, '✺ Use the Star Seed')] : []),
+    el('div', { className: 'chip' }, pickIcon(player.pick), PICKS[player.pick].name),
+    ...(player.armor ? [el('div', { className: 'chip' }, gearIcon('armor', ARMOR[player.armor].color), ARMOR[player.armor].name)] : []),
     ...player.flights.map(key => el('button', { className: 'chip' + (player.flight === key ? ' on' : ''),
-      onclick: () => { player.flight = player.flight === key ? '' : key; player.fuel = 0; changed(); renderBag(); toast(player.flight ? FLIGHT[key].name + ' on' : 'Taken off'); } },
+      onclick: () => { player.flight = player.flight === key ? '' : key; player.fuel = 0; changed(); renderInv(); toast(player.flight ? FLIGHT[key].name + ' on' : 'Taken off'); } },
       flightIcon(key), FLIGHT[key].name)),
     ...Object.entries(player.ench).filter(([, key]) => key).map(([slot, key]) => el('div', { className: 'chip' }, '✦ ' + enchantInfo(slot, key)[0])),
-    el('div', { className: 'chip' }, pickIcon(player.pick), PICKS[player.pick].name),
-    el('div', { className: 'chip' }, 'Gold ' + player.gold),
-    ...(player.armor ? [el('div', { className: 'chip' }, gearIcon('armor', ARMOR[player.armor].color), ARMOR[player.armor].name)] : []),
-    ...ITEMS.filter(id => player.inv[id] > 0).map(id => el('div', { className: 'chip', title: TILES[id].name }, icon(id), TILES[id].name + ' ' + player.inv[id])));
-
+    el('div', { className: 'chip' }, 'Gold ' + player.gold));
   renderFusion();
+}
+function renderBag() {
   const r = RECIPES[chosen], have = { ...player.inv };
   $('grid').replaceChildren(...r.grid.map(cell => {
     if (!cell) return el('div', { className: 'cell' });
@@ -2713,7 +3066,7 @@ $('weapon').addEventListener('pointerdown', e => {
   e.preventDefault(); unlockAudio();
   const owned = ['sword', 'bow', 'wand'].filter(w => w === 'sword' || player[w]);
   player.weapon = owned[(owned.indexOf(player.weapon) + 1) % owned.length];
-  updateWeapon(); changed();
+  updateWeapon(); updateHotbar(); changed();
 });
 
 let hudText = '';
@@ -2875,7 +3228,7 @@ let mapX = 0, mapY = 0, mapScale = 4;
 const mapFingers = new Map();
 function mapMarkers() {
   const marks = [], seen = (x, y) => inside(x, y) && explored[idx(x, y)];
-  for (const p of pockets()) if (seen(p.cx, p.cy)) marks.push([p.cx, p.cy - RY, p.name, '#e8dfcc']);
+  for (const p of pockets()) if (seen(p.cx, p.cy)) marks.push([p.cx, p.cy - RY, p.name + (felled.includes(p.key) ? ' ✓' : ''), '#e8dfcc']);
   const a = arena(), h = hollow();
   if (seen(a.cx, a.floor - 3)) marks.push([a.cx, a.floor - 5, bossDead ? 'Old lair' : 'Lair', '#b8d04a']);
   if (seen(h.cx, h.floor - 3)) marks.push([h.cx, h.floor - 8, 'Warden’s hall', '#9adfff']);
