@@ -1018,8 +1018,9 @@ function validSale(e) {
   if (kind === 'c') return Object.hasOwn(CHARMS, id);
   return kind === 'fused' && Array.isArray(extra) && extra.length === 3 && extra.every(k => Object.hasOwn(UNIQUES, k));
 }
-const onTrader = (x, y) => trader && x > trader.x - .4 && x < trader.x + trader.w + .4 && y > trader.y - .3 && y < trader.y + trader.h + .3
-  && Math.hypot(trader.x - player.x, trader.y - player.y) < 6;
+// a generous target, since a thumb is wide
+const onTrader = (x, y) => trader && x > trader.x - 1.3 && x < trader.x + trader.w + 1.3 && y > trader.y - 1.6 && y < trader.y + trader.h + 1.2
+  && Math.hypot(trader.x - player.x, trader.y - player.y) < 9;
 
 // Wake in your bed if it still stands and has room, otherwise at the start.
 function respawn() {
@@ -1974,7 +1975,9 @@ function update(dt) {
   }
 
   // a dash in mid-air holds its height
-  player.vy = dashing && !player.grounded ? 0 : Math.min(player.vy + LEAP * dt, 30);
+  // With wings, leaning down on the stick folds them and plunges.
+  const wingGear = FLIGHT[player.flight], plunge = !!wingGear && !wingGear.boots && !player.grounded && (keys.has('KeyS') || keys.has('ArrowDown') || stick.dy > .5);
+  player.vy = dashing && !player.grounded ? 0 : Math.min(player.vy + LEAP * (plunge ? 1.4 : 1) * dt, plunge ? 34 : 30);
   const wasGrounded = player.grounded;
   // Holding down drops through platforms.
   const down = keys.has('KeyS') || keys.has('ArrowDown') || stick.dy > .75;
@@ -1984,13 +1987,13 @@ function update(dt) {
   player.jumpTime += dt;
   if (player.jumping && !held && player.jumpTime >= MIN_JUMP && player.vy < -JUMP_CUT) player.vy = -JUMP_CUT;
   if (player.vy >= 0) player.jumping = false;
-  player.flying = !!gear && !wasGrounded && held && player.fuel > 0 && (player.flying || player.vy > -4);
+  player.flying = !!gear && !plunge && !wasGrounded && held && player.fuel > 0 && (player.flying || player.vy > -4);
   if (player.flying) {
     player.fuel -= dt;
     player.vy = Math.max(-gear.speed, player.vy - (gear.boots ? 170 : 150) * dt); // wings reach climbing speed almost at once
     player.fallTop = player.y;
   } else if (gear && !gear.boots && player.vy > 0) { // wings slow the descent; hold down to drop faster
-    if (!down) player.vy = Math.min(player.vy, 8.5); // a steady glide; hold down to drop at full speed
+    if (!plunge && !down) player.vy = Math.min(player.vy, 8.5); // a steady glide; hold down to drop at full speed
     player.fallTop = player.y;
   }
   if (wet) { // sink slowly, hold jump to swim up, and no fall can hurt you
@@ -3084,7 +3087,7 @@ function updateCombat(dt) {
   inPocket = here;
   player.swing = Math.max(0, player.swing - dt);
   player.cooldown = Math.max(0, player.cooldown - dt);
-  if ((attackHeld || keys.has('KeyJ')) && player.weapon) attack();
+  if ((attackHeld || keys.has('KeyJ') || (aimStick.id !== null && mode() === 'melee' && Math.hypot(aimStick.rx || 0, aimStick.ry || 0) >= 4)) && player.weapon) attack(); // the sword also swings wherever the right stick points
   updatePotion();
 
   tickTime(dt); tickFlow(dt);
@@ -4619,6 +4622,7 @@ function drawMinimap() {
   mini.drawImage(mapImage, left, top, size, size, 0, 0, size, size);
   const dot = (x, y, color) => { mini.fillStyle = '#000'; mini.fillRect(x - left - 2, y - top - 2, 4, 4); mini.fillStyle = color; mini.fillRect(x - left - 1, y - top - 1, 2, 2); };
   if (homeStands()) dot(home.x, home.y, '#ff6a6a');
+  if (trader) dot(Math.floor(trader.x + trader.w / 2), Math.floor(trader.y + trader.h / 2), '#c8a0ff');
   dot(Math.floor(px), Math.floor(py), '#fff');
 }
 
@@ -4633,7 +4637,7 @@ function mapMarkers() {
   if (seen(a.cx, a.floor - 3)) marks.push([a.cx, a.floor - 5, bossDead ? 'Old lair' : 'Lair', '#b8d04a']);
   if (seen(h.cx, h.floor - 3)) marks.push([h.cx, h.floor - 8, 'Warden’s hall', '#9adfff']);
   if (homeStands()) marks.push([home.x, home.y, 'Home', '#ff8a8a', true]);
-  if (trader && seen(Math.floor(trader.x), Math.floor(trader.y))) marks.push([trader.x, trader.y, 'Trader', '#c8a0ff', true]);
+  if (trader) marks.push([trader.x, trader.y, 'Trader', '#c8a0ff', true]);
   marks.push([player.x + PW / 2, player.y + PH / 2, 'You', '#fff', true]);
   return marks;
 }
