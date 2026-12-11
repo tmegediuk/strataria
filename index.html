@@ -129,6 +129,10 @@
   .slot.on { border-color: #e8b66a; }
   .slot canvas { width: 28px; height: 28px; image-rendering: pixelated; }
   .slot span { position: absolute; right: 3px; bottom: 1px; font-size: 11px; text-shadow: 0 1px 2px #000; }
+  #auto { right: calc(env(safe-area-inset-right) + 4px); bottom: 94px; width: 38px; height: 38px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+  #auto svg { width: 22px; height: 22px; opacity: .6; }
+  #auto.on { background: rgba(200,160,90,.75); }
+  #auto.on svg { opacity: 1; }
   #jump { right: calc(env(safe-area-inset-right) + 22px); bottom: 166px;
     width: 62px; height: 62px; padding: 0; border-radius: 50%; opacity: .8; display: flex; align-items: center; justify-content: center; }
   #menu { inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.7); z-index: 2; }
@@ -155,6 +159,7 @@
 <canvas id="game"></canvas>
 <div class="hud" id="top"><span id="depth"></span><div id="vitals"><div id="hpBar"><div id="hp"></div></div><div id="manaBar"><div id="mana"></div></div><span id="vitalText"></span></div><button id="openMenu">Menu</button></div>
 <div class="hud" id="hotbar"></div>
+<button class="hud" id="auto" aria-label="Auto use with the cursor stick"><svg viewBox="0 0 24 24"><path d="M5 12 A7 7 0 0 1 17.5 7.5 L19 6 V11 H14 L16 9 A4.5 4.5 0 0 0 7.5 12 Z M19 12 A7 7 0 0 1 6.5 16.5 L5 18 V13 H10 L8 15 A4.5 4.5 0 0 0 16.5 12 Z" fill="#e8dfcc"/></svg></button>
 <button class="hud" id="jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 4 L4.5 12.5 H9 V20 H15 V12.5 H19.5 Z" fill="#e8dfcc" stroke="#17140f" stroke-width="1.2" stroke-linejoin="round"/></svg></button>
 <button class="hud" id="attack">Use</button>
 <button class="hud" id="attack2">Use</button>
@@ -1576,7 +1581,7 @@ canvas.addEventListener('pointerdown', e => {
   unlockAudio();
   const c = stickCentre(), a = aimCentre();
   if (aimStick.id === null && !pinch && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 70) {
-    aimStick.id = e.pointerId; aimStick.next = 0; aimStick.from = { x: e.clientX, y: e.clientY }; aimStick.base = { ox: cursor.ox, oy: cursor.oy }; aimStick.rx = aimStick.ry = 0; moveAim(e);
+    aimStick.id = e.pointerId; aimStick.next = 0; if (autoUse) use(); aimStick.from = { x: e.clientX, y: e.clientY }; aimStick.base = { ox: cursor.ox, oy: cursor.oy }; aimStick.rx = aimStick.ry = 0; moveAim(e);
   } else if (stick.id === null && !pinch && Math.hypot(e.clientX - c.x, e.clientY - c.y) < 88) {
     stick.id = e.pointerId; moveStick(e);
   } else if (!pinch && !fingers.size && onTrader((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
@@ -1677,6 +1682,16 @@ function stopInput() {
 }
 
 let attackHeld = false;
+// With auto on, pressing the cursor stick does what the action button does for the held item.
+let autoUse = false;
+try { autoUse = localStorage.getItem('strataria.auto') === '1'; } catch (e) {}
+const firing = () => attackHeld || keys.has('KeyJ') || (aimStick.id !== null && (autoUse || mode() === 'melee'));
+$('auto').classList.toggle('on', autoUse);
+$('auto').addEventListener('pointerdown', e => {
+  e.preventDefault(); autoUse = !autoUse; $('auto').classList.toggle('on', autoUse);
+  try { localStorage.setItem('strataria.auto', autoUse ? '1' : '0'); } catch (err) {}
+  toast(autoUse ? 'Cursor stick uses the held item' : 'Auto use off');
+});
 // Two action buttons, one under each thumb, do the same thing.
 const pressed = new Set();
 for (const id of ['attack', 'attack2']) {
@@ -1786,7 +1801,7 @@ function castAim(range) {
 // Digging goes for whatever is nearest to you inside a cone around the cursor, so it clears what is in your way first
 // and works along in a staircase, whether the cursor is level, up or down. Blocks further out wait their turn.
 function digTarget(reach) {
-  const cx = player.x + PW / 2, cy = player.y + PH / 2, base = aimed.angle, cone = .7; // about 40 degrees either side
+  const cx = player.x + PW / 2, cy = player.y + PH / 2, base = aimed.angle, cone = 1.05; // about 60 degrees either side
   let best = null, bestScore = Infinity;
   for (let y = Math.floor(cy - reach); y <= Math.ceil(cy + reach); y++)
     for (let x = Math.floor(cx - reach); x <= Math.ceil(cx + reach); x++) {
@@ -1798,7 +1813,7 @@ function digTarget(reach) {
       let off = Math.atan2(dy, dx) - base;
       off = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
       if (off > cone) continue;
-      const score = d + off * .7;
+      const score = d + off * 1.1;
       if (score < bestScore) { bestScore = score; best = [x, y]; }
     }
   return best;
@@ -1840,7 +1855,7 @@ function act(dt) {
   placeWait -= dt;
   steerAim();
   const how = mode();
-  if (inMenu() || !(attackHeld || keys.has('KeyJ')) || (how !== 'dig' && how !== 'place')) { mining = null; return; }
+  if (inMenu() || !firing() || (how !== 'dig' && how !== 'place')) { mining = null; return; }
   const at = target();
   if (!at) { mining = null; return; }
   const [x, y] = at, t = get(x, y);
@@ -3106,7 +3121,7 @@ function updateCombat(dt) {
   inPocket = here;
   player.swing = Math.max(0, player.swing - dt);
   player.cooldown = Math.max(0, player.cooldown - dt);
-  if ((attackHeld || keys.has('KeyJ') || (aimStick.id !== null && mode() === 'melee' && Math.hypot(aimStick.rx || 0, aimStick.ry || 0) >= 4)) && player.weapon) attack(); // the sword also swings wherever the right stick points
+  if (firing() && player.weapon) attack(); // the sword swings whenever the right stick is pressed
   updatePotion();
 
   tickTime(dt); tickFlow(dt);
