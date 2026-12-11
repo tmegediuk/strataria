@@ -1783,12 +1783,31 @@ function castAim(range) {
   }
   return { open, hit: null };
 }
+// Digging goes for whatever is nearest to you inside a cone around the cursor, so it clears what is in your way first
+// and works along in a staircase, whether the cursor is level, up or down. Blocks further out wait their turn.
+function digTarget(reach) {
+  const cx = player.x + PW / 2, cy = player.y + PH / 2, base = aimed.angle, cone = .7; // about 40 degrees either side
+  let best = null, bestScore = Infinity;
+  for (let y = Math.floor(cy - reach); y <= Math.ceil(cy + reach); y++)
+    for (let x = Math.floor(cx - reach); x <= Math.ceil(cx + reach); x++) {
+      if (!inside(x, y) || inBody(x, y) || !explored[idx(x, y)]) continue;
+      const t = get(x, y);
+      if (t === AIR || isLiquid(t) || TILES[t].time === Infinity) continue;
+      const dx = x + .5 - cx, dy = y + .5 - cy, d = Math.hypot(dx, dy);
+      if (d > reach) continue;
+      let off = Math.atan2(dy, dx) - base;
+      off = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
+      if (off > cone) continue;
+      const score = d + off * .7;
+      if (score < bestScore) { bestScore = score; best = [x, y]; }
+    }
+  return best;
+}
 // Digging takes the first block along the aim, so only what touches open space is ever reached. Building takes the first open cell a block can go in.
 function target() {
   const how = mode();
   if (how === 'dig') {
-    const { hit } = castAim(Math.min(6, PICKS[player.pick].reach));
-    return hit && TILES[get(...hit)].time !== Infinity && explored[idx(...hit)] ? hit : null;
+    return digTarget(Math.min(6, PICKS[player.pick].reach));
   }
   if (how === 'place') return castAim(4.5).open.find(([x, y]) => canPlace(x, y) && explored[idx(x, y)]) || null;
   return null;
