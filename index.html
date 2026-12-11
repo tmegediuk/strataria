@@ -58,17 +58,13 @@
   #items { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: flex; align-items: center; gap: 5px; background: #2a241a; border-radius: 8px; padding: 5px 8px; }
   canvas.icon { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
-  #bench { display: flex; gap: 14px; align-items: center; justify-content: center; margin: 6px 0; }
-  #grid { display: grid; grid-template-columns: repeat(3, 50px); grid-auto-rows: 50px; gap: 4px; }
-  .cell { background: #2a241a; border: 2px solid transparent; border-radius: 6px; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; font-size: 11px; }
-  .cell.short { border-color: #b4503c; }
-  #result { width: 130px; text-align: center; }
-  #result button { margin-top: 6px; }
   button:disabled { opacity: .4; }
   #recipes { overflow: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
-  #recipes button { display: flex; gap: 10px; align-items: center; width: 100%; margin-top: 6px; text-align: left; background: #2a241a; touch-action: pan-y; }
-  #recipes button.on { outline: 2px solid #e8b66a; }
+  #recipes .recipe { display: flex; gap: 10px; align-items: center; margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #2a241a; }
+  #recipes .recipe > div { flex: 1; min-width: 0; }
+  #recipes .recipe button { flex: none; touch-action: manipulation; padding: 10px 14px; }
+  #search { flex: none; width: 100%; box-sizing: border-box; margin: 8px 0 2px; padding: 9px 12px; font: 16px system-ui; color: #e8dfcc; background: #2a241a;
+    border: 1px solid #6b5330; border-radius: 10px; -webkit-user-select: text; user-select: text; }
   #recipes small { display: block; color: #a89c82; }
   #recipes small.short { color: #e08a74; }
   #openBag { right: calc(env(safe-area-inset-right) + 22px); bottom: calc(env(safe-area-inset-bottom) + 132px); width: 82px; }
@@ -174,7 +170,7 @@
 </div>
 <div class="hud" id="bag">
   <div class="row"><strong>Crafting</strong><button id="closeBag">Close</button></div>
-  <div id="bench"><div id="grid"></div><div id="result"></div></div>
+  <input id="search" type="search" placeholder="Search for something to make" autocapitalize="off" autocorrect="off" spellcheck="false">
   <div id="recipes"></div>
 </div>
 <div class="hud" id="menu"><div id="panel">
@@ -283,6 +279,15 @@ const SWORDS = [
   { name: 'Wooden sword', damage: 8, color: '#8a6439' },
   ...PICKS.slice(1).map((p, i) => ({ name: p.name.replace('pickaxe', 'sword'), damage: [12, 14, 17, 22, 25, 31, 34, 42, 46][i], ore: p.ore }))
 ];
+// From silver up, each forged blade has a power of its own.
+for (const [ore, power] of [
+  [SILVER, { cleave: true, note: 'sweeps everything in reach' }],
+  [GOLD, { gild: true, note: 'foes drop half as much gold again' }],
+  [COBALT, { knock: 2.2, note: 'hurls foes back' }],
+  [JADE, { heals: 3, note: 'heals on every hit' }],
+  [EMBER, { burn: true, note: 'sets foes alight' }],
+  [VOID, { bolt: true, pierce: true, note: 'throws a void blade through foes' }]
+]) Object.assign(SWORDS.find(s => s.ore === ore), power);
 const NEEDS = [, 'a copper, tin or iron pickaxe', 'a silver or gold pickaxe', 'a cobalt or jade pickaxe'];
 // Armor is one set at a time; the best forged is worn. Falls ignore it.
 const ARMOR = [null,
@@ -344,7 +349,7 @@ const ENCHANTS = {
   weapon: { label: 'Weapons', list: {
     sharp: ['Sharpness', 80, '+25% damage'], keen: ['Keen edge', 90, '1 in 5 hits lands double'], heavy: ['Heavy', 60, 'strong knockback'],
     echo: ['Echo', 120, '1 in 4 hits repeats'], siphon: ['Siphon', 70, 'kills restore 25 mana'], rime: ['Frost', 90, 'slows enemies'],
-    storm: ['Chain lightning', 140, 'arcs to a second enemy'] } },
+    storm: ['Chain lightning', 140, 'arcs to a second enemy'], ricochet: ['Ricochet', 110, 'arrows bounce on to hit again'] } },
   tool: { label: 'Pickaxe', list: {
     swift: ['Swift hands', 80, 'mine 35% faster'], seek: ['Prospector', 60, 'nearby ores glow'], lucky: ['Lucky', 90, '1 in 5 ores gives an extra'] } },
   body: { label: 'Yourself', list: {
@@ -1577,7 +1582,7 @@ function attack() {
     player.cooldown = .5;
     if (!(player.inv[ARROW] > 0)) { toast('Out of arrows'); return; }
     player.inv[ARROW]--; player.swing = .18; sfx.swing(); changed(); updateHotbar();
-    loose(20, { damage: BOWS[player.bow].damage, life: .65, arrow: true });
+    loose(20, { damage: BOWS[player.bow].damage, life: .65, arrow: true, bounces: has('ricochet') ? 3 : 0 });
     return;
   }
   if (player.weapon === 'wand' && player.wand) {
@@ -1599,7 +1604,7 @@ function attack() {
     for (const m of struck) strike(m, blade.damage, blade);
     if (blade.heals) player.hp = Math.min(MAX_HP, player.hp + blade.heals);
   }
-  if (blade.bolt) loose(14, { damage: Math.ceil(blade.damage * .5), life: .5 });
+  if (blade.bolt) loose(14, { damage: Math.ceil(blade.damage * .5), life: .5, pierce: blade.pierce, color: blade.pierce ? '#b46cff' : undefined });
 }
 
 // fx are the weapon's own effects; enchantments apply to every weapon. A repeat adds no further repeats.
@@ -1634,6 +1639,8 @@ function strike(m, damage, fx = {}, repeat = false) {
     if (!repeat) pause(.045);
     m.kx = away * 9 * Math.max(fx.knock || 1, has('heavy') ? 2 : 1); m.vy = Math.min(m.vy, -4);
     if (fx.poison) m.poison = 3;
+    if (fx.burn) m.burn = 2;
+    if (fx.gild) m.gild = true;
     if (fx.slow || has('rime')) m.slow = 2.5;
     if (m.hp <= 0) kill(m);
   }
@@ -1644,7 +1651,7 @@ function kill(m) {
   if (!mobs.includes(m)) return;
   mobs.splice(mobs.indexOf(m), 1);
   const x = m.x + m.w / 2, y = m.y + m.h / 2;
-  drops.push({ x, y, vy: -6, gold: m.gold, age: 0 });
+  drops.push({ x, y, vy: -6, gold: m.gild ? Math.round(m.gold * 1.5) : m.gold, age: 0 });
   burst(x, y, m.tint, 16, 6); pause(.06);
   if (has('siphon')) player.mana = Math.min(MAX_MANA, player.mana + 25);
   if (Math.random() < .3) drops.push({ x: x + .3, y, vy: -8, heart: true, age: 0 });
@@ -2208,6 +2215,12 @@ function updateCombat(dt) {
       if (fresh && has('thorns') && mobs.includes(m)) { m.hp -= 8; m.flash = .12; if (m.hp <= 0) kill(m); }
     }
   }
+  // Burning is quick and fierce.
+  for (const m of [...mobs]) {
+    if (!(m.burn > 0)) continue;
+    m.burn -= dt;
+    if ((m.burnTick = (m.burnTick ?? 0) - dt) <= 0) { m.burnTick = .4; m.hp -= 6; burst(m.x + m.w / 2, m.y + m.h / 2, '#ff7a2a', 3, 2); number(m.x + m.w / 2, m.y, 6, '#ff9a4a'); if (m.hp <= 0) kill(m); }
+  }
   // Poison ticks twice a second.
   for (const m of [...mobs]) {
     if (m.poison <= 0) continue;
@@ -2216,9 +2229,25 @@ function updateCombat(dt) {
   }
   for (const b of shots) {
     b.life -= dt; b.x += b.vx * dt; b.y += b.vy * dt;
-    if (hits(b.x - .05, b.y - .05, .1, .1, undefined, true)) b.life = 0;
+    if (hits(b.x - .05, b.y - .05, .1, .1, undefined, true)) {
+      if (b.bounces > 0) { // glance off: back out of the wall and turn whichever way hit it
+        const wasX = b.x - b.vx * dt, wasY = b.y - b.vy * dt;
+        if (!hits(wasX - .05, b.y - .05, .1, .1, undefined, true)) b.vx = -b.vx;
+        else if (!hits(b.x - .05, wasY - .05, .1, .1, undefined, true)) b.vy = -b.vy;
+        else { b.vx = -b.vx; b.vy = -b.vy; }
+        b.x = wasX; b.y = wasY; b.bounces--; b.life = .65; sfx.tick();
+      } else b.life = 0;
+    }
     const hit = b.life > 0 && foes().find(m => !b.struck.includes(m) && b.x > m.x && b.x < m.x + m.w && b.y > m.y && b.y < m.y + m.h);
-    if (hit) { b.struck.push(hit); strike(hit, b.damage, { slow: b.slow }); if (!b.pierce) b.life = 0; }
+    if (hit) {
+      b.struck.push(hit); strike(hit, b.damage, { slow: b.slow });
+      if (b.bounces > 0) { // carry on toward the nearest foe it hasn't touched
+        const far = m => Math.hypot(m.x + m.w / 2 - b.x, m.y + m.h / 2 - b.y);
+        const next = foes().filter(m => !b.struck.includes(m) && far(m) < 9 && clearLine(b.x, b.y, m.x + m.w / 2, m.y + m.h / 2)).sort((p, q) => far(p) - far(q))[0];
+        if (next) { const d = far(next) || 1, speed = Math.hypot(b.vx, b.vy); b.vx = (next.x + next.w / 2 - b.x) / d * speed; b.vy = (next.y + next.h / 2 - b.y) / d * speed; b.bounces--; b.life = .65; }
+        else b.life = 0;
+      } else if (!b.pierce) b.life = 0;
+    }
   }
   shots = shots.filter(b => b.life > 0);
   for (const a of arcs) a.life -= dt;
@@ -3009,7 +3038,6 @@ function renderFusion() {
     el('button', { textContent: why || 'Fuse', disabled: !!why, onclick: fuse }));
 }
 
-let chosen = 1;
 function renderGear() {
   $('items').replaceChildren(
     ...(wardenDead && !finalDead ? [el('button', { className: 'chip on', onclick: () => { $('inv').style.display = 'none'; summon(); } }, '✺ Use the Star Seed')] : []),
@@ -3023,37 +3051,29 @@ function renderGear() {
   renderFusion();
 }
 function renderBag() {
-  const r = RECIPES[chosen], have = { ...player.inv };
-  $('grid').replaceChildren(...r.grid.map(cell => {
-    if (!cell) return el('div', { className: 'cell' });
-    const [id, n] = cell, enough = (have[id] || 0) >= n;
-    have[id] = (have[id] || 0) - n;
-    return el('div', { className: 'cell' + (enough ? '' : ' short') }, icon(id), el('span', { textContent: n }));
-  }));
-  const why = blocker(r);
-  const make = el('button', { textContent: 'Craft', disabled: !!why });
-  make.onclick = () => craft(r);
-  $('result').replaceChildren(recipeIcon(r), el('div', { textContent: recipeName(r) }), make);
-
-  const list = $('recipes'), scroll = list.scrollTop;
-  list.replaceChildren(...RECIPES.map((recipe, i) => {
+  const list = $('recipes'), scroll = list.scrollTop, want = $('search').value.trim().toLowerCase();
+  const rows = RECIPES.filter(r => recipeName(r).toLowerCase().includes(want)).map(recipe => {
     const why = blocker(recipe);
     const gear = recipe.sword ? SWORDS[recipe.sword] : BOWS[recipe.bow] || WANDS[recipe.wand];
-    const needs = (recipe.armor ? ARMOR[recipe.armor].def * 100 + '% less damage · ' : gear ? gear.damage + ' damage · ' : recipe.flight ? FLIGHT[recipe.flight].time + 's of flight · ' : '') + cost(recipe).map(([id, n]) => n + ' ' + TILES[id].name.toLowerCase()).join(', ');
-    const b = el('button', { className: i === chosen ? 'on' : '' }, recipeIcon(recipe),
+    const does = recipe.armor ? ARMOR[recipe.armor].def * 100 + '% less damage · ' : gear ? gear.damage + ' damage' + (gear.note ? ', ' + gear.note : '') + ' · ' : recipe.flight ? FLIGHT[recipe.flight].time + 's of flight · ' : '';
+    const needs = does + cost(recipe).map(([id, n]) => n + ' ' + TILES[id].name.toLowerCase()).join(', ');
+    return el('div', { className: 'recipe' }, recipeIcon(recipe),
       el('div', {}, recipeName(recipe), el('small', { textContent: needs }),
-        el('small', { className: why && !why.startsWith('You') ? 'short' : '', textContent: why || 'Ready to craft' })));
-    b.onclick = () => { chosen = i; renderBag(); };
-    return b;
-  }));
+        el('small', { className: why && !why.startsWith('You') ? 'short' : '', textContent: why || 'Ready to craft' })),
+      el('button', { textContent: 'Craft', disabled: !!why, onclick: () => craft(recipe) }));
+  });
+  list.replaceChildren(...(rows.length ? rows : [el('p', { textContent: 'Nothing by that name.' })]));
   list.scrollTop = scroll;
 }
+$('search').addEventListener('input', () => { $('recipes').scrollTop = 0; renderBag(); });
+$('search').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); }); // puts the keyboard away
 function openBag() {
   saveNow(); stopInput();
+  $('search').value = '';
   $('bag').style.display = 'flex'; renderBag();
 }
 $('openBag').onclick = openBag;
-$('closeBag').onclick = () => { $('bag').style.display = 'none'; };
+$('closeBag').onclick = () => { $('search').blur(); $('bag').style.display = 'none'; };
 
 // The switch only appears once there is something to switch to.
 function updateWeapon() {
