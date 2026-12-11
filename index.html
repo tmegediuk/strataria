@@ -989,6 +989,13 @@ function tileImage(id, layer) {
   return c;
 }
 
+// ---------- Fog ----------
+// The sky and treeline are always in view; everything from the ground down must be explored.
+const open = (x, y) => inside(x, y) && (y < surface[x] || explored[idx(x, y)] === 1);
+const nearOpen = (x, y) => open(x - 1, y) || open(x + 1, y) || open(x, y - 1) || open(x, y + 1) || open(x - 1, y - 1) || open(x + 1, y - 1) || open(x - 1, y + 1) || open(x + 1, y + 1);
+const hidden = (x, y) => inside(x, y) && !open(x, y);
+const nearHidden = (x, y) => hidden(x - 1, y) || hidden(x + 1, y) || hidden(x, y - 1) || hidden(x, y + 1) || hidden(x - 1, y - 1) || hidden(x + 1, y - 1) || hidden(x - 1, y + 1) || hidden(x + 1, y + 1);
+
 // ---------- Chunked rendering ----------
 const CHUNK = 16, chunks = new Map();
 const invalidate = (x, y) => { chunks.delete(Math.floor(x / CHUNK) + ',' + Math.floor(y / CHUNK)); plot(x, y); };
@@ -1000,14 +1007,11 @@ function chunkImage(cx, cy) {
   const g = c.getContext('2d');
   for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
     const x = cx * CHUNK + i, y = cy * CHUNK + j;
-    if (!inside(x, y) || !explored[idx(x, y)]) { g.fillStyle = '#0d0b09'; g.fillRect(i * 8, j * 8, 8, 8); continue; }
-    const t = world[idx(x, y)], layer = layerAt(y);
-    // Dusky sky that warms toward the horizon; cave wall below ground.
-    const dusk = Math.max(0, Math.min(1, y / 30));
-    const here = y > surface[x] && pocketAt(x, y);
-    g.fillStyle = here ? here.wall : y > surface[x] ? LAYERS[layer].wall : `rgb(${68 + 62 * dusk | 0},${84 + 36 * dusk | 0},${102 + 4 * dusk | 0})`;
-    g.fillRect(i * 8, j * 8, 8, 8);
-    if (t) g.drawImage(tileImage(t, layer), i * 8, j * 8);
+    if (!inside(x, y) || !(open(x, y) || nearOpen(x, y))) continue; // the fog covers these completely
+    const t = world[idx(x, y)], here = y > surface[x] && pocketAt(x, y);
+    // A pocket's backdrop lets a little of the rock behind show through.
+    if (here) { g.globalAlpha = .88; g.fillStyle = here.wall; g.fillRect(i * 8, j * 8, 8, 8); g.globalAlpha = 1; }
+    if (t) g.drawImage(tileImage(t, layerAt(y)), i * 8, j * 8);
   }
   chunks.set(key, c);
   if (chunks.size > 48) chunks.delete(chunks.keys().next().value); // iOS limits canvas memory
@@ -1022,7 +1026,8 @@ function reveal() {
   const sight = SIGHT + (has('sight') ? 3 : 0);
   for (let y = py - sight; y <= py + sight; y++) for (let x = px - sight; x <= px + sight; x++) {
     if (!inside(x, y) || explored[idx(x, y)] || (x - px) ** 2 + (y - py) ** 2 > sight * sight + 2) continue;
-    explored[idx(x, y)] = 1; invalidate(x, y); changed();
+    explored[idx(x, y)] = 1; changed();
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) invalidate(x + dx, y + dy); // the soft edge moves too
   }
 }
 
@@ -1968,6 +1973,170 @@ function updateCombat(dt) {
   drops = drops.filter(d => !d.taken && d.age < 60);
 }
 
+// ---------- Light and atmosphere ----------
+// One pixel per tile on screen, stretched with smoothing, makes the fog's edge soft.
+const fogMap = document.createElement('canvas'), fogPen = fogMap.getContext('2d');
+let fogData = null;
+function drawFog() {
+  const left = Math.floor(camX / TS) - 1, top = Math.floor(camY / TS) - 1;
+  const cols = Math.ceil(width / TS) + 3, rows = Math.ceil(height / TS) + 3;
+  if (fogMap.width !== cols || fogMap.height !== rows) { fogMap.width = cols; fogMap.height = rows; fogData = null; }
+  fogData ||= fogPen.createImageData(cols, rows);
+  const d = fogData.data;
+  for (let j = 0, p = 0; j < rows; j++) for (let i = 0; i < cols; i++, p += 4) {
+    const x = left + i, y = top + j;
+    d[p] = 13; d[p + 1] = 11; d[p + 2] = 9;
+    d[p + 3] = !inside(x, y) ? 255 : open(x, y) ? (y >= surface[x] && nearHidden(x, y) ? 90 : 0) : nearOpen(x, y) ? 215 : 255;
+  }
+  fogPen.putImageData(fogData, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(fogMap, left * TS - camX, top * TS - camY, cols * TS, rows * TS);
+  ctx.imageSmoothingEnabled = false;
+}
+
+// Rock shapes far behind the caves, one sheet per layer: boulders, columns, then stranger things.
+const sheets = [];
+function sheet(layer) {
+  if (sheets[layer]) return sheets[layer];
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), r = rng(layer * 53 + 11);
+  // every shape is drawn wrapped around so the sheet repeats without seams
+  const shape = (color, points) => { g.fillStyle = color; for (const ox of [-128, 0, 128]) for (const oy of [-128, 0, 128]) {
+    g.beginPath(); points.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x + ox, y + oy)); g.fill(); } };
+  const blob = (x, y, rx, ry, color) => shape(color, [...Array(9)].map((_, i) => {
+    const a = i / 9 * Math.PI * 2, k = .7 + r() * .5; return [Math.round(x + Math.cos(a) * rx * k), Math.round(y + Math.sin(a) * ry * k)]; }));
+  for (let i = 0; i < 16; i++) blob(r() * 128, r() * 128, 6 + r() * 14, 5 + r() * 10, i % 3 ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.34)');
+  for (let i = 0; i < 7; i++) {
+    const x = r() * 128, y = r() * 128, w = 3 + r() * 6, h = 14 + r() * 30;
+    if (layer === 0) shape('rgba(140,100,58,.32)', [[x, y], [x + 2, y], [x + w, y + h], [x + w - 1, y + h]]); // roots
+    else if (layer < 3) { shape('rgba(0,0,0,.42)', [[x - w, y], [x + w, y], [x, y + h]]); shape('rgba(255,255,255,.05)', [[x + 20, y + 50], [x + 20 + w, y + 50 - h], [x + 20 + w * 2, y + 50]]); }
+    else shape(layer === 3 ? 'rgba(150,130,255,.2)' : 'rgba(255,90,170,.19)', [[x, y], [x + w * .6, y + h * .4], [x, y + h], [x - w * .6, y + h * .4]]); // crystals
+  }
+  return sheets[layer] = c;
+}
+const mix = (a, b, t) => 'rgb(' + a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',') + ')';
+function drawBackdrop() {
+  // Sky: warm by day, orange at dusk and dawn, deep blue with stars at night.
+  const night = darkness(), dusk = Math.max(0, 1 - Math.min(Math.abs(clock - DAY), Math.abs(clock - CYCLE), clock) / 35);
+  const sky = ctx.createLinearGradient(0, 0, 0, height);
+  sky.addColorStop(0, mix([74, 94, 118], [18, 22, 52], night));
+  sky.addColorStop(.55, mix(mix([130, 122, 112], [196, 112, 74], dusk).match(/\d+/g).map(Number), [34, 34, 66], night));
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
+  const horizon = 26 * TS - camY;
+  if (horizon > -TS * 6) {
+    if (night > .3) {
+      ctx.fillStyle = '#dfe6ff';
+      for (let i = 0; i < 40; i++) {
+        ctx.globalAlpha = (night - .3) * (.5 + .5 * Math.sin(performance.now() / 600 + i));
+        ctx.fillRect(((i * 97.3 - camX * .02) % width + width) % width, (i * 53.7) % (height * .5), 2, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+    // the sun or moon crosses once per day or night
+    const part = isNight() ? (clock - DAY) / NIGHT : clock / DAY;
+    ctx.fillStyle = isNight() ? '#e8ecff' : '#ffe2a8'; ctx.beginPath();
+    ctx.arc(width * (.08 + part * .84), height * (.34 - Math.sin(part * Math.PI) * .14), TS * (isNight() ? .5 : .7), 0, 7); ctx.fill();
+    // two ranges of hills that slide by more slowly than the ground
+    for (const [slow, rise, color] of [[.12, 5.5, [72, 78, 90]], [.28, 3, [52, 64, 54]]]) {
+      ctx.fillStyle = mix(color, [14, 16, 34], night); ctx.beginPath(); ctx.moveTo(0, height);
+      for (let x = 0; x <= width + 12; x += 12) {
+        const u = (x + camX * slow) / TS;
+        ctx.lineTo(x, horizon - (rise + Math.sin(u * .23) * 1.8 + Math.sin(u * .71 + rise) * .7) * TS);
+      }
+      ctx.lineTo(width, height); ctx.fill();
+    }
+  }
+  // Underground: wall colour blending from layer to layer, with shapes behind it.
+  const first = Math.floor(camX / TS), last = Math.ceil((camX + width) / TS);
+  ctx.save(); ctx.beginPath();
+  for (let x = first; x <= last; x++) {
+    const from = Math.round((surface[Math.max(0, Math.min(W - 1, x))] + 1) * TS - camY);
+    if (from < height) ctx.rect(Math.round(x * TS - camX), Math.max(0, from), Math.round((x + 1) * TS - camX) - Math.round(x * TS - camX), height - Math.max(0, from));
+  }
+  ctx.clip();
+  const wall = ctx.createLinearGradient(0, -camY, 0, H * TS - camY);
+  LAYERS.forEach((l, i) => { wall.addColorStop(i / 5 + .05, l.wall); wall.addColorStop(i / 5 + .15, l.wall); });
+  ctx.fillStyle = wall; ctx.fillRect(0, 0, width, height);
+  const layer = layerAt(player.y + PH / 2), k = TS / 8 * 1.5;
+  const ox = camX * .55 / k, oy = camY * .55 / k;
+  ctx.scale(k, k); ctx.translate(-ox, -oy);
+  ctx.fillStyle = ctx.createPattern(sheet(layer), 'repeat'); ctx.fillRect(ox, oy, width / k, height / k);
+  ctx.restore();
+}
+
+// Soft coloured light. Each colour is painted once and reused.
+const glows = new Map();
+function glow(x, y, radius, color, strength) {
+  const sx = x * TS - camX, sy = y * TS - camY, r = radius * TS;
+  if (sx < -r || sy < -r || sx > width + r || sy > height + r) return;
+  let c = glows.get(color);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fade.addColorStop(0, color); fade.addColorStop(.35, color + '66'); fade.addColorStop(1, color + '00');
+    g.fillStyle = fade; g.fillRect(0, 0, 64, 64);
+    glows.set(color, c);
+  }
+  ctx.globalAlpha = strength; ctx.drawImage(c, sx - r, sy - r, r * 2, r * 2);
+}
+const ORE_GLOW = { [COPPER]: .1, [TIN]: .1, [IRON]: .09, [SILVER]: .17, [GOLD]: .2, [COBALT]: .3, [JADE]: .28, [EMBER]: .45, [VOID]: .45 };
+const TILE_GLOW = { [SCONCE]: ['#ff9a3a', 3.5, .6], [ENCHANTER]: ['#b48cff', 2.5, .5], [RUNE]: ['#d6f25a', 2, .35], [ICICLE]: ['#9adfff', 1.4, .2], [BUSH]: ['#ff6a80', 1, .22] };
+function drawLight() {
+  const px = player.x + PW / 2, py = player.y + PH / 2;
+  const deep = Math.max(0, Math.min(1, (py - surface[Math.floor(px)] - 2) / 10)); // 0 on the surface, 1 underground
+  // Away from you the dark closes in, more the deeper you are.
+  const dim = Math.max(deep * (.34 + .06 * layerAt(py)), darkness() * .25);
+  if (dim > .01) {
+    const sx = px * TS - camX, sy = py * TS - camY, reach = TS * (has('sight') ? 12 : 9);
+    const shade = ctx.createRadialGradient(sx, sy, reach * .3, sx, sy, reach);
+    shade.addColorStop(0, 'rgba(8,6,10,0)'); shade.addColorStop(1, 'rgba(8,6,10,' + dim.toFixed(3) + ')');
+    ctx.fillStyle = shade; ctx.fillRect(0, 0, width, height);
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  const flicker = 1 + Math.sin(performance.now() / 110) * .07 + Math.sin(performance.now() / 47) * .04;
+  glow(px, py, 5.5, '#ffca80', .14 * Math.max(deep, darkness()));
+  for (let y = Math.floor(camY / TS) - 1; y * TS < camY + height + TS; y++)
+    for (let x = Math.floor(camX / TS) - 1; x * TS < camX + width + TS; x++) {
+      if (!inside(x, y) || !explored[idx(x, y)]) continue;
+      const t = world[idx(x, y)];
+      if (ORE_GLOW[t]) glow(x + .5, y + .5, 1.3, ORE_COLORS[t], ORE_GLOW[t] * (.85 + .15 * Math.sin(performance.now() / 700 + x * 3 + y * 5)));
+      else if (TILE_GLOW[t]) glow(x + .5, y + .4, TILE_GLOW[t][1], TILE_GLOW[t][0], TILE_GLOW[t][2] * flicker);
+      else if (TILES[t]?.chest) glow(x + .5, y + .6, 1.4, '#ffd060', .2);
+    }
+  const seen = (x, y) => inside(Math.floor(x), Math.floor(y)) && explored[idx(Math.floor(x), Math.floor(y))];
+  for (const d of drops) if (seen(d.x, d.y)) glow(d.x, d.y, .8, d.heart ? '#ff5a70' : '#ffd050', .35);
+  for (const m of mobs) if (m.kind === 'pylon') glow(m.x + m.w / 2, m.y + m.h / 2, 3, '#7ad0ff', .45);
+  for (const b of shots) if (!b.arrow) glow(b.x, b.y, 2, '#ffe08a', .5);
+  for (const h of hazards) if (h.type === 'orb' || h.type === 'seed') glow(h.x, h.y, 1.4, h.type === 'orb' ? '#c07aff' : '#c8e050', .5);
+  if (boss) {
+    const cx = boss.x + boss.w / 2, cy = boss.y + boss.h / 2;
+    if (boss.kind === 'warden') glow(cx, cy, 4, '#9a8aff', boss.state === 'fallen' ? .2 : .4);
+    else if (boss.kind === 'unburied') glow(cx, cy, 4, '#ff5a90', .35);
+    else if (boss.state === 'exposed') glow(cx, cy, 2.5, '#ffb060', .55);
+  }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+}
+
+// Things adrift in the air, different in each place.
+const AIRS = { cave: ['#c9bda8', .25, .2], jungle: ['#a8f070', .6, -.3], desert: ['#e8c47a', .55, 2.4], marsh: ['#d8f060', .8, -.1],
+  tundra: ['#eef8ff', .75, 1.6], dungeon: ['#ff9a4a', .65, -.9], night: ['#e8f27a', .8, 0], hollow: ['#e080ff', .55, -.4] };
+function drawMotes() {
+  const x = Math.floor(player.x + PW / 2), y = Math.floor(player.y + PH / 2), p = pocketAt(x, y);
+  const air = y < surface[x] + 4 ? (isNight() ? AIRS.night : null) : p ? AIRS[p.key] : layerAt(y) === 4 ? AIRS.hollow : AIRS.cave;
+  if (!air) return;
+  const [color, alpha, fall] = air, t = performance.now() / 1000, wrap = (v, size) => (v % size + size) % size;
+  ctx.fillStyle = color;
+  for (let i = 0; i < 26; i++) {
+    const sx = wrap(i * 149.7 + Math.sin(t * .4 + i * 2.1) * 30 + (p?.key === 'desert' ? t * 40 : 0) - camX, width);
+    const sy = wrap(i * 211.3 + t * fall * (12 + i % 5 * 4) + Math.cos(t * .6 + i) * 18 - camY, height);
+    if (!open(Math.floor((sx + camX) / TS), Math.floor((sy + camY) / TS))) continue;
+    ctx.globalAlpha = alpha * (.55 + .45 * Math.sin(t * 2 + i * 1.7));
+    const size = 1.5 + i % 3;
+    ctx.fillRect(sx, sy, size, size);
+  }
+  ctx.globalAlpha = 1;
+}
+
 // ---------- Drawing ----------
 function draw() {
   const clamp = (v, max) => Math.max(0, Math.min(max, v));
@@ -1978,7 +2147,7 @@ function draw() {
   camX += Math.round((Math.random() - .5) * shake * 2); camY += Math.round((Math.random() - .5) * shake * 2);
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = '#0d0b09'; ctx.fillRect(0, 0, width, height);
+  drawBackdrop();
 
   const size = CHUNK * TS;
   for (let cy = Math.floor(camY / size); cy * size < camY + height; cy++)
@@ -2057,6 +2226,9 @@ function draw() {
     ctx.lineTo((a.ax + a.bx) / 2 * TS - camX + TS * .2, (a.ay + a.by) / 2 * TS - camY - TS * .25);
     ctx.lineTo(a.bx * TS - camX, a.by * TS - camY); ctx.stroke();
   }
+  drawLight();
+  drawFog();
+  drawMotes();
   // Prospector: ores nearby shine, even through rock you have not seen.
   if (has('seek')) {
     const cx = Math.floor(player.x), cy = Math.floor(player.y);
