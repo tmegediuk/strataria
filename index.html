@@ -42,7 +42,7 @@
   #chestItems, #chestMine { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; min-height: 40px; }
   #items button.chip { touch-action: manipulation; }
   #items button.chip.on { outline: 2px solid #e8b66a; }
-  #boss { top: calc(env(safe-area-inset-top) + 150px); left: 50%; transform: translateX(-50%); width: min(260px, 70vw);
+  #boss { top: calc(env(safe-area-inset-top) + 250px); left: 50%; transform: translateX(-50%); width: min(260px, 70vw);
     display: none; text-align: center; font-size: 12px; text-shadow: 0 1px 2px #000; pointer-events: none; }
   #bossTrack { height: 8px; background: #2c1512; border-radius: 4px; overflow: hidden; margin-top: 3px; }
   #bossHp { height: 100%; background: #b8d04a; }
@@ -83,7 +83,13 @@
     right: calc(env(safe-area-inset-right) + 10px); display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
   #top button { pointer-events: auto; touch-action: manipulation; }
   #depth { background: rgba(0,0,0,.55); border-radius: 8px; padding: 6px 10px; }
-  #hotbar { top: calc(env(safe-area-inset-top) + 58px); left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; width: max-content; max-width: 96vw; gap: 5px; }
+  #hotbar { top: calc(env(safe-area-inset-top) + 58px); left: calc(env(safe-area-inset-left) + 10px); display: flex; flex-wrap: wrap; width: max-content; max-width: calc(100vw - 114px); gap: 5px; }
+  #minimap { top: calc(env(safe-area-inset-top) + 56px); right: calc(env(safe-area-inset-right) + 10px); width: 84px; height: 84px; image-rendering: pixelated;
+    border: 2px solid #6b5330; border-radius: 8px; background: #0d0b09; touch-action: none; }
+  #map { inset: 0; display: none; z-index: 3; background: #0d0b09; }
+  #mapView { width: 100%; height: 100%; touch-action: none; display: block; }
+  #mapBar { position: absolute; top: calc(env(safe-area-inset-top) + 8px); left: 12px; right: 12px; text-shadow: 0 1px 2px #000; }
+  #mapBar button { touch-action: manipulation; }
   .slot { width: 46px; height: 46px; padding: 0; position: relative; background: rgba(0,0,0,.55); border: 2px solid transparent; }
   .slot.on { border-color: #e8b66a; }
   .slot canvas { width: 28px; height: 28px; image-rendering: pixelated; }
@@ -95,7 +101,7 @@
   #panel button { display: block; width: 100%; margin-top: 8px; touch-action: manipulation; }
   #panel textarea { box-sizing: border-box; width: 100%; height: 70px; margin-top: 8px; font: 16px ui-monospace, monospace;
     -webkit-user-select: text; user-select: text; }
-  #toast { left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 116px); background: rgba(0,0,0,.7);
+  #toast { left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 214px); background: rgba(0,0,0,.7);
     padding: 6px 12px; border-radius: 8px; opacity: 0; transition: opacity .3s; pointer-events: none; white-space: nowrap; }
 </style>
 </head>
@@ -107,6 +113,11 @@
 <button class="hud" id="attack">Attack</button>
 <button class="hud" id="openBag">Craft</button>
 <button class="hud" id="weapon">Sword</button>
+<canvas class="hud" id="minimap" width="64" height="64" role="button" aria-label="Map"></canvas>
+<div class="hud" id="map">
+  <canvas id="mapView"></canvas>
+  <div class="row" id="mapBar"><strong>Map · paused</strong><span><button id="mapCentre">Find me</button> <button id="closeMap">Close</button></span></div>
+</div>
 <div class="hud" id="toast"></div>
 <div class="hud" id="boss"><span id="bossName"></span><div id="bossTrack"><div id="bossHp"></div></div></div>
 <div class="hud" id="shop">
@@ -147,6 +158,7 @@
   <p id="questText"></p>
   <div id="seedText"></div>
   <button id="openLore">Lore notes</button>
+  <button id="toggleMusic">Music: on</button>
   <p><strong>Worlds</strong> · your character goes with you</p>
   <div id="worlds"></div>
   <button id="export">Export save</button>
@@ -978,7 +990,7 @@ function tileImage(id, layer) {
 
 // ---------- Chunked rendering ----------
 const CHUNK = 16, chunks = new Map();
-const invalidate = (x, y) => chunks.delete(Math.floor(x / CHUNK) + ',' + Math.floor(y / CHUNK));
+const invalidate = (x, y) => { chunks.delete(Math.floor(x / CHUNK) + ',' + Math.floor(y / CHUNK)); plot(x, y); };
 function chunkImage(cx, cy) {
   const key = cx + ',' + cy;
   let c = chunks.get(key);
@@ -1073,7 +1085,7 @@ const stick = { id: null, dx: 0, dy: 0 };
 const pointer = { id: null, x: 0, y: 0, mode: null }; // the finger that mines or places
 const stickCentre = () => ({ x: Math.max(92, width * .12), y: height - 112 });
 const keys = new Set();
-const inMenu = () => ['menu', 'bag', 'chest', 'shop', 'enchant', 'lore'].some(id => $(id).style.display === 'flex');
+const inMenu = () => ['menu', 'bag', 'chest', 'shop', 'enchant', 'lore', 'map'].some(id => ['flex', 'block'].includes($(id).style.display));
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
@@ -1130,7 +1142,7 @@ canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('lostpointercapture', release);
 document.addEventListener('gesturestart', e => e.preventDefault());
-addEventListener('wheel', e => { if (!inMenu()) { zoom *= e.deltaY > 0 ? .92 : 1.08; applyZoom(); } });
+addEventListener('wheel', e => { if ($('map').style.display === 'block') zoomMap(e.deltaY > 0 ? .9 : 1.1, e.clientX, e.clientY); else if (!inMenu()) { zoom *= e.deltaY > 0 ? .92 : 1.08; applyZoom(); } });
 function stopInput() {
   keys.clear(); fingers.clear(); pinch = null; mining = null; attackHeld = jumpHeld = false;
   pointer.id = stick.id = null; stick.dx = stick.dy = 0;
@@ -2359,7 +2371,7 @@ function openMenu() {
   $('saveText').value = ''; $('import').textContent = 'Import save';
   $('menu').style.display = 'flex';
 }
-function enterWorld() { settle(); chunks.clear(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
+function enterWorld() { settle(); chunks.clear(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
 $('openMenu').onclick = openMenu;
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 // Up to three worlds. The character is saved on its own and travels between them.
@@ -2450,12 +2462,184 @@ $('import').onclick = () => {
   toast(importData($('saveText').value) ? 'Save imported' : 'That is not a valid save');
 };
 
+// ---------- Map ----------
+// One pixel per tile, kept up to date as tiles are seen or changed. Unseen ground stays dark.
+const mapImage = document.createElement('canvas');
+mapImage.width = W; mapImage.height = H;
+const mapPen = mapImage.getContext('2d');
+const MAP_TILES = { [GRASS]: '#6f9440', [DIRT]: '#7d5a3a', [TRUNK]: '#6e5033', [LEAVES]: '#456332', [PLANK]: '#b0814c', [BEDROCK]: '#2a272c',
+  [TABLE]: '#ffd27a', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [BED]: '#d05050', [ENCHANTER]: '#b48cff' };
+function mapColor(x, y) {
+  const t = world[idx(x, y)];
+  if (t) {
+    if (TILES[t].chest) return '#ffe14a';
+    if (ORE_COLORS[t]) return ORE_COLORS[t];
+    if (t >= WOOD_WALL && t <= ROOF_L) return '#d09a60';
+    return MAP_TILES[t] || (t === STONE ? LAYERS[layerAt(y)].stone : null) || emptyColor(x, y);
+  }
+  return emptyColor(x, y);
+}
+const emptyColor = (x, y) => y <= surface[x] ? '#5d7690' : pocketAt(x, y) ? '#3a3a2c' : ['#40382e', '#33343a', '#2a3a38', '#352d45', '#412038'][layerAt(y)];
+function plot(x, y) {
+  if (!inside(x, y)) return;
+  mapPen.fillStyle = explored[idx(x, y)] ? mapColor(x, y) : '#0d0b09';
+  mapPen.fillRect(x, y, 1, 1);
+}
+function plotAll() { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) plot(x, y); }
+
+const mini = $('minimap').getContext('2d');
+let miniAt = 0;
+function drawMinimap() {
+  if (performance.now() - miniAt < 150) return;
+  miniAt = performance.now();
+  const size = 64, px = player.x + PW / 2, py = player.y + PH / 2;
+  const left = Math.max(0, Math.min(W - size, Math.round(px) - size / 2)), top = Math.max(0, Math.min(H - size, Math.round(py) - size / 2));
+  mini.drawImage(mapImage, left, top, size, size, 0, 0, size, size);
+  const dot = (x, y, color) => { mini.fillStyle = '#000'; mini.fillRect(x - left - 2, y - top - 2, 4, 4); mini.fillStyle = color; mini.fillRect(x - left - 1, y - top - 1, 2, 2); };
+  if (homeStands()) dot(home.x, home.y, '#ff6a6a');
+  dot(Math.floor(px), Math.floor(py), '#fff');
+}
+
+// The full map pauses the game. Drag to look around, pinch to zoom.
+const view = $('mapView'), mapPaint = view.getContext('2d');
+let mapX = 0, mapY = 0, mapScale = 4;
+const mapFingers = new Map();
+function mapMarkers() {
+  const marks = [], seen = (x, y) => inside(x, y) && explored[idx(x, y)];
+  for (const p of pockets()) if (seen(p.cx, p.cy)) marks.push([p.cx, p.cy - RY, p.name, '#e8dfcc']);
+  const a = arena(), h = hollow();
+  if (seen(a.cx, a.floor - 3)) marks.push([a.cx, a.floor - 5, bossDead ? 'Old lair' : 'Lair', '#b8d04a']);
+  if (seen(h.cx, h.floor - 3)) marks.push([h.cx, h.floor - 8, 'Warden’s hall', '#9adfff']);
+  if (homeStands()) marks.push([home.x, home.y, 'Home', '#ff8a8a', true]);
+  if (trader && seen(Math.floor(trader.x), Math.floor(trader.y))) marks.push([trader.x, trader.y, 'Trader', '#c8a0ff', true]);
+  marks.push([player.x + PW / 2, player.y + PH / 2, 'You', '#fff', true]);
+  return marks;
+}
+function drawMap() {
+  const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio || 1, 3);
+  view.width = Math.round(w * ratio); view.height = Math.round(h * ratio);
+  mapPaint.setTransform(ratio, 0, 0, ratio, 0, 0);
+  mapPaint.imageSmoothingEnabled = false;
+  mapX = Math.max(0, Math.min(W, mapX)); mapY = Math.max(0, Math.min(H, mapY));
+  const X = x => (x - mapX) * mapScale + w / 2, Y = y => (y - mapY) * mapScale + h / 2;
+  mapPaint.drawImage(mapImage, X(0), Y(0), W * mapScale, H * mapScale);
+  mapPaint.strokeStyle = '#6b5330'; mapPaint.strokeRect(X(0), Y(0), W * mapScale, H * mapScale);
+  mapPaint.font = '12px system-ui'; mapPaint.textAlign = 'center';
+  mapPaint.lineWidth = 3; mapPaint.strokeStyle = '#000'; mapPaint.lineJoin = 'round';
+  for (const [x, y, name, color, dot] of mapMarkers()) {
+    if (dot) { mapPaint.fillStyle = '#000'; mapPaint.fillRect(X(x) - 4, Y(y) - 4, 8, 8); mapPaint.fillStyle = color; mapPaint.fillRect(X(x) - 3, Y(y) - 3, 6, 6); }
+    mapPaint.strokeText(name, X(x), Y(y) - 8); mapPaint.fillStyle = color; mapPaint.fillText(name, X(x), Y(y) - 8);
+  }
+}
+function centreMap() { mapX = player.x + PW / 2; mapY = player.y + PH / 2; drawMap(); }
+function zoomMap(factor, sx, sy) {
+  const next = Math.max(Math.min(innerWidth / W, innerHeight / H), Math.min(16, mapScale * factor));
+  // keep the point under the fingers where it is
+  mapX += (sx - innerWidth / 2) * (1 / mapScale - 1 / next); mapY += (sy - innerHeight / 2) * (1 / mapScale - 1 / next);
+  mapScale = next; drawMap();
+}
+function openMap() { saveNow(); stopInput(); mapFingers.clear(); $('map').style.display = 'block'; centreMap(); }
+$('minimap').addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); openMap(); });
+$('closeMap').onclick = () => { $('map').style.display = 'none'; };
+$('mapCentre').onclick = centreMap;
+view.addEventListener('pointerdown', e => { mapFingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); view.setPointerCapture(e.pointerId); });
+view.addEventListener('pointermove', e => {
+  const f = mapFingers.get(e.pointerId);
+  if (!f) return;
+  if (mapFingers.size === 1) {
+    mapX -= (e.clientX - f.x) / mapScale; mapY -= (e.clientY - f.y) / mapScale;
+    f.x = e.clientX; f.y = e.clientY; drawMap();
+  } else {
+    const other = [...mapFingers.values()].find(o => o !== f);
+    const was = Math.hypot(f.x - other.x, f.y - other.y) || 1, mx = (f.x + other.x) / 2, my = (f.y + other.y) / 2;
+    f.x = e.clientX; f.y = e.clientY;
+    const nx = (f.x + other.x) / 2, ny = (f.y + other.y) / 2;
+    mapX -= (nx - mx) / mapScale; mapY -= (ny - my) / mapScale;
+    zoomMap((Math.hypot(f.x - other.x, f.y - other.y) || 1) / was, nx, ny);
+  }
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) view.addEventListener(type, e => mapFingers.delete(e.pointerId));
+addEventListener('resize', () => { if ($('map').style.display === 'block') drawMap(); });
+
+// ---------- Music ----------
+// Made up as it goes: slow chords, a low drone and stray notes, in a scale that depends on where you are.
+// root is a MIDI note; beat is seconds; bell is the chance of a note on each beat.
+const mood = (root, scale, wave, bell, beat = .6) => ({ root, scale, wave, bell, beat });
+const MOODS = {
+  day: mood(55, [0, 2, 4, 7, 9], 'triangle', .22), night: mood(50, [0, 3, 5, 7, 10], 'sine', .14, .7),
+  layers: [mood(50, [0, 2, 3, 5, 7, 9, 10], 'triangle', .15, .65), mood(48, [0, 2, 3, 5, 7, 8, 10], 'sine', .13, .7),
+    mood(46, [0, 1, 3, 5, 7, 8, 10], 'triangle', .11, .75), mood(44, [0, 1, 3, 5, 6, 8, 10], 'sine', .1, .8), mood(42, [0, 2, 4, 6, 8, 10], 'sine', .1, .85)],
+  jungle: mood(53, [0, 2, 4, 6, 7, 9, 11], 'triangle', .34, .5), desert: mood(52, [0, 1, 4, 5, 7, 8, 10], 'triangle', .22, .6),
+  marsh: mood(43, [0, 2, 3, 5, 7, 8, 10], 'sine', .12, .8), tundra: mood(57, [0, 2, 3, 7, 9], 'sine', .3, .65),
+  dungeon: mood(45, [0, 2, 3, 5, 7, 8, 11], 'square', .14, .75), boss: mood(40, [0, 1, 3, 6, 7, 8], 'sawtooth', .3, .27)
+};
+const MUSIC_KEY = 'strataria.music';
+let musicOn = true;
+try { musicOn = localStorage.getItem(MUSIC_KEY) !== 'off'; } catch (e) {}
+let musicBus = null, nextBeat = 0, beats = 0, chordRoot = 0;
+function currentMood() {
+  if (boss) return MOODS.boss;
+  const x = Math.floor(player.x + PW / 2), y = Math.floor(player.y + PH / 2);
+  if (y < surface[x] + 6) return isNight() ? MOODS.night : MOODS.day;
+  const p = pocketAt(x, y);
+  return p ? MOODS[p.key] : MOODS.layers[layerAt(y)];
+}
+// A quiet echo gives the caves some room.
+function makeBus() {
+  const input = audio.createGain(), out = audio.createGain(), delay = audio.createDelay(1), feedback = audio.createGain(), soft = audio.createBiquadFilter();
+  out.gain.value = musicOn ? 1 : 0;
+  delay.delayTime.value = .47; feedback.gain.value = .35; soft.type = 'lowpass'; soft.frequency.value = 1800;
+  input.connect(soft); soft.connect(out); soft.connect(delay); delay.connect(feedback); feedback.connect(delay); delay.connect(out);
+  out.connect(audio.destination);
+  return { input, out };
+}
+function note(midi, at, length, volume, wave, attack) {
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = wave; o.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+  // sharp waves are far louder to the ear
+  const level = volume * (wave === 'square' || wave === 'sawtooth' ? .35 : 1);
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(level, at + attack);
+  g.gain.exponentialRampToValueAtTime(.0005, at + length);
+  o.connect(g).connect(musicBus.input);
+  o.start(at); o.stop(at + length + .05);
+}
+function playBeat(m, at) {
+  const degree = (d, octave = 0) => m.root + octave * 12 + m.scale[d % m.scale.length] + 12 * Math.floor(d / m.scale.length);
+  const bar = m === MOODS.boss ? 32 : 14;
+  if (beats % bar === 0) {
+    chordRoot = [0, 3, 4, 1, 0, 2][Math.floor(Math.random() * 6)];
+    const length = bar * m.beat + 2;
+    for (const step of [0, 2, 4]) note(degree(chordRoot + step), at, length, .022, m.wave, length * .35);
+    note(degree(chordRoot, -1), at, length, .045, 'sine', 2);
+  }
+  if (m === MOODS.boss) note(degree(chordRoot + (beats % 8 === 6 ? 1 : 0), beats % 2 ? 0 : -1), at, .22, .05, 'sawtooth', .01);
+  if (Math.random() < m.bell) note(degree(Math.floor(Math.random() * m.scale.length * 2), 1), at, 1.8, .035, 'sine', .015);
+  beats++;
+}
+// Notes are queued a little ahead so that a busy frame never makes them stumble.
+function musicStep() {
+  if (!musicOn || !audio || audio.state !== 'running' || document.hidden || !world) return;
+  musicBus ||= makeBus();
+  const now = audio.currentTime, m = currentMood();
+  if (nextBeat < now) nextBeat = now + .1;
+  while (nextBeat < now + .6) { playBeat(m, nextBeat); nextBeat += m.beat; }
+}
+setInterval(musicStep, 200);
+const musicLabel = () => { $('toggleMusic').textContent = 'Music: ' + (musicOn ? 'on' : 'off'); };
+$('toggleMusic').onclick = () => {
+  musicOn = !musicOn; unlockAudio();
+  try { localStorage.setItem(MUSIC_KEY, musicOn ? 'on' : 'off'); } catch (e) {}
+  if (musicBus) musicBus.out.gain.value = musicOn ? 1 : 0;
+  musicLabel();
+};
+musicLabel();
+
 // ---------- Main loop ----------
 let last = 0;
 function frame(now) {
   const dt = Math.min((now - last) / 1000, .05);
   last = now;
-  if (!inMenu()) { update(dt); updateCombat(dt); reveal(); act(dt); updateDepth(); draw(); }
+  if (!inMenu()) { update(dt); updateCombat(dt); reveal(); act(dt); updateDepth(); draw(); drawMinimap(); }
   requestAnimationFrame(frame);
 }
 addEventListener('resize', resize);
