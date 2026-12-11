@@ -1529,6 +1529,14 @@ const aimStick = { id: null, dx: 0, dy: 0, next: 0 };
 const aimCentre = () => ({ x: width - Math.max(92, width * .12), y: height - 76 });
 const box = { ox: 1, oy: 1 }; // where the box sits, in tiles from your upper body
 let aimed = { angle: 0, until: 0 };
+// The cursor is like a mouse: the right stick puts it anywhere in a box around you and it stays there. Reach is unchanged; it only sets the direction.
+const cursor = { ox: 3, oy: 0 }; // in blocks from your middle
+const cursorMax = () => ({ x: Math.min(9, width / TS / 2 - .7), y: Math.min(7.5, height / TS / 2 - 2) });
+function setCursor(ox, oy) {
+  const m = cursorMax();
+  cursor.ox = Math.max(-m.x, Math.min(m.x, ox)); cursor.oy = Math.max(-m.y, Math.min(m.y, oy));
+  if (Math.hypot(cursor.ox, cursor.oy) > .4) aimed.angle = Math.atan2(cursor.oy, cursor.ox);
+}
 const mode = () => {
   const key = handKey();
   return key === 'pick' ? 'dig' : key === 'bow' || key === 'wand' ? 'shoot' : player.weapon === 'sword' ? 'melee' : PLACEABLE.includes(key) && player.inv[key] > 0 ? 'place' : null;
@@ -1564,8 +1572,9 @@ function moveAim(e) {
 }
 // The right stick turns the aim, which is shown by the + and kept when you let go.
 function steerAim() {
-  if (aimStick.id === null || Math.hypot(aimStick.dx, aimStick.dy) < .3) return;
-  aimed.angle = Math.atan2(aimStick.dy, aimStick.dx);
+  if (aimStick.id === null || Math.hypot(aimStick.dx, aimStick.dy) < .12) return;
+  const m = cursorMax();
+  setCursor(aimStick.dx * m.x, aimStick.dy * m.y);
   if (mode() === 'shoot' || mode() === 'melee') aimed.until = performance.now() + 3000;
 }
 function moveStick(e) {
@@ -1614,7 +1623,7 @@ function release(e) {
         else openChest(x, y);
         return;
       }
-      if (mode() === 'place' && buildable().some(([cx, cy]) => cx === x && cy === y)) { aimed.angle = Math.atan2(y + .5 - player.y - PH / 2, x + .5 - player.x - PW / 2); place(x, y); }
+      if (mode() === 'place' && buildable().some(([cx, cy]) => cx === x && cy === y)) { setCursor(x + .5 - player.x - PW / 2, y + .5 - player.y - PH / 2); place(x, y); }
     }
   }
   if (fingers.delete(e.pointerId) && pinch && !fingers.size) {
@@ -1829,12 +1838,27 @@ function tickFlow(dt) {
     // Only the top of a stack spreads. It moves over to a lower drop, or when its stack is at least two taller than the one beside it.
     if (isLiquid(get(x, y - 1))) continue;
     let mine = 1; while (mine < 12 && get(x, y + mine) === t) mine++;
+    let moved = false, exposed = false;
     for (const dx of Math.random() < .5 ? [-1, 1] : [1, -1]) {
       const sx = x + dx;
       if (get(sx, y) !== AIR) continue;
+      let run = 0; while (run < 10 && get(sx + dx * run, y) === AIR) run++;
+      if (run >= 10) exposed = true; // open flat ground; a pit or small room holds water, so that doesn't count
+      // is there a drop somewhere along the flat floor that way?
+      let drop = false;
+      for (let k = 0; k < 24 && [AIR, t].includes(get(sx + dx * k, y)); k++) if (get(sx + dx * k, y + 1) === AIR) { drop = true; break; }
       let ly = y; while (ly - y < 40 && get(sx, ly + 1) === AIR) ly++;
       let there = 0; while (there < 12 && get(sx, ly + 1 + there) === t) there++;
-      if (ly > y || mine - there >= 2) { move(i, idx(sx, y)); break; }
+      if (drop || mine - there >= 2) { move(i, idx(sx, y)); moved = true; break; }
+    }
+    // A small puddle with an open side and nowhere lower to go drains away instead of hovering.
+    if (!moved && exposed) {
+      const body = new Set([i]), queue = [i];
+      while (queue.length && body.size <= 8) {
+        const c = queue.pop(), cx = c % W, cy = (c - cx) / W;
+        for (const [dx, dy] of SIDES) { const n = get(cx + dx, cy + dy) === t ? idx(cx + dx, cy + dy) : -1; if (n >= 0 && !body.has(n)) { body.add(n); queue.push(n); } }
+      }
+      if (body.size <= 8) { world[i] = AIR; plot(x, y); stirLiquid(x, y); burst(x + .5, y + .8, t === LAVA ? '#ff9a3a' : '#a8d8ff', 4, 2); changed(); }
     }
   }
 }
@@ -1880,7 +1904,7 @@ function update(dt) {
   const move = key || (Math.abs(stick.dx) > .2 ? stick.dx : 0);
   if (move) {
     player.face = Math.sign(move);
-    if (aimStick.id === null && performance.now() >= aimed.until && Math.cos(aimed.angle) * player.face < 0) aimed.angle = Math.PI - aimed.angle; // the aim turns with you
+    if (aimStick.id === null && performance.now() >= aimed.until && Math.cos(aimed.angle) * player.face < 0) { aimed.angle = Math.PI - aimed.angle; cursor.ox = -cursor.ox; } // the aim turns with you
   }
   // Ease into and out of a run: quick to answer, but not instant. Less grip in the air.
   // What you are wading or swimming in, judged a little below the middle.
@@ -3461,11 +3485,8 @@ function draw() {
       if (how === 'place') { ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(x, y, TS, TS); }
       ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 4; ctx.strokeRect(x + 1, y + 1, TS - 2, TS - 2);
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, TS - 2, TS - 2);
-      plus(x + TS / 2, y + TS / 2, 1);
-    } else {
-      const far = how === 'shoot' ? 4.5 : how === 'dig' ? 3 : 2.3;
-      plus((player.x + PW / 2 + Math.cos(aimed.angle) * far) * TS - camX, (player.y + PH / 2 + Math.sin(aimed.angle) * far) * TS - camY, .85);
     }
+    plus((player.x + PW / 2 + cursor.ox) * TS - camX, (player.y + PH / 2 + cursor.oy) * TS - camY, 1);
   }
   if (mining) {
     const x = mining.x * TS - camX, y = mining.y * TS - camY;
