@@ -24,16 +24,15 @@
   #worlds input { flex: 1; min-width: 0; font: 16px system-ui; padding: 6px; -webkit-user-select: text; user-select: text; }
   #fusion { margin: 10px 0 4px; }
   #fusion .pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-  #shop, #enchant { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box;
+  #enchant { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box;
     padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); overflow: auto; }
-  #shop button, #enchant button { touch-action: manipulation; }
-  #shop button.chip, #enchant button.chip { background: #2a241a; }
+  #enchant button { touch-action: manipulation; }
+  #enchant button.chip { background: #2a241a; }
   #enchant button.chip.on { outline: 2px solid #b48cff; }
   #enchantList h4 { margin: 12px 0 6px; font-size: 13px; }
   #enchantList div { display: flex; flex-wrap: wrap; gap: 6px; }
   #manaBar { width: 110px; height: 5px; background: #1b2140; border-radius: 3px; overflow: hidden; margin-top: 2px; display: none; }
   #mana { height: 100%; background: #5a7fe8; }
-  #shopBuy, #shopSell, #shopBack { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; min-height: 40px; }
   #chest { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box;
     padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); overflow: auto; }
   #chest button { touch-action: manipulation; }
@@ -50,6 +49,10 @@
   #hp { height: 100%; width: 100%; background: #d4523f; }
   #attack { right: calc(env(safe-area-inset-right) + 96px); bottom: 134px;
     width: 58px; height: 58px; padding: 0; border-radius: 50%; opacity: .85; background: rgba(139,62,48,.9); display: flex; align-items: center; justify-content: center; }
+  #attack2 { left: calc(env(safe-area-inset-left) + max(92px, 12vw) - 29px); bottom: 178px;
+    width: 58px; height: 58px; padding: 0; border-radius: 50%; opacity: .85; background: rgba(139,62,48,.9); display: flex; align-items: center; justify-content: center; }
+  #attack2 canvas, #attack2 b { width: 30px; height: 30px; image-rendering: pixelated; font-size: 24px; line-height: 30px; text-align: center; }
+  #attack2 span { position: absolute; right: 8px; bottom: 6px; font-size: 13px; font-weight: 700; text-shadow: 0 1px 2px #000; }
   #attack canvas, #attack b { width: 30px; height: 30px; image-rendering: pixelated; font-size: 24px; line-height: 30px; text-align: center; }
   #attack span { position: absolute; right: 8px; bottom: 6px; font-size: 13px; font-weight: 700; text-shadow: 0 1px 2px #000; }
   #jump svg { width: 30px; height: 30px; }
@@ -84,9 +87,22 @@
   #hotbar { top: calc(env(safe-area-inset-top) + 58px); left: calc(env(safe-area-inset-left) + 10px); display: grid; grid-template-columns: repeat(5, 46px); gap: 5px; }
   .slot.held { border-color: #d4523f; }
   .slot.none canvas { opacity: .3; }
-  #inv { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box; overflow: auto;
+  #inv { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box; overflow: hidden;
     padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); }
   #inv > * { flex: none; }
+  #inv > #invBody { flex: 1 1 auto; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
+  #invGold { color: #ffd27a; font-size: 13px; margin-left: auto; margin-right: 10px; }
+  #invInfo { margin: 8px 0 2px; padding: 8px 10px; min-height: 104px; box-sizing: border-box; background: #221d15; border: 1px solid #3a3122; border-radius: 10px; font-size: 13px; }
+  #invInfo strong { font-size: 15px; }
+  #invInfo em { display: block; font-style: normal; font-size: 11px; color: #a89c82; margin-bottom: 4px; }
+  #invInfo p { margin: 4px 0 0; color: #cfc5ad; }
+  #invInfo p.hint { margin-top: 28px; text-align: center; }
+  #invInfo .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  #invInfo .acts button { padding: 7px 12px; }
+  .shelf { display: flex; flex-wrap: wrap; gap: 8px; min-height: 30px; }
+  .shelf > div { text-align: center; }
+  .shelf small { display: block; font-size: 10px; color: #ffd27a; }
+  #invShop { display: none; }
   #inv button { touch-action: manipulation; }
   #inv h4 { margin: 10px 0 5px; font-size: 13px; color: #a89c82; }
   #inv .hint { margin: 4px 0 0; font-size: 12px; color: #a89c82; }
@@ -94,7 +110,8 @@
   #inv .slots .slot { width: 50px; height: 50px; background: #2a241a; touch-action: none; }
   #inv .slots .slot.on { border-color: #e8b66a; }
   #inv .slots .slot.held { border-color: #d4523f; }
-  #invWorn { display: flex; gap: 10px; justify-content: center; text-align: center; }
+  #invWorn { display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; }
+  #invWorn .wrow { display: flex; gap: 10px; }
   #invWorn small { display: block; font-size: 10px; color: #a89c82; }
   .slot b { font-size: 24px; color: #ffd27a; }
   #invBar { background: #221d15; border-radius: 10px; padding: 6px 0; }
@@ -138,6 +155,7 @@
 <div class="hud" id="hotbar"></div>
 <button class="hud" id="jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 4 L4.5 12.5 H9 V20 H15 V12.5 H19.5 Z" fill="#e8dfcc" stroke="#17140f" stroke-width="1.2" stroke-linejoin="round"/></svg></button>
 <button class="hud" id="attack">Use</button>
+<button class="hud" id="attack2">Use</button>
 <button class="hud" id="openBag">Craft</button>
 <button class="hud" id="openInv">Inventory</button>
 <canvas class="hud" id="minimap" width="64" height="64" role="button" aria-label="Map"></canvas>
@@ -147,16 +165,6 @@
 </div>
 <div class="hud" id="toast"></div>
 <div class="hud" id="boss"><span id="bossName"></span><div id="bossTrack"><div id="bossHp"></div></div></div>
-<div class="hud" id="shop">
-  <div class="row"><strong>Wandering trader</strong><button id="closeShop">Close</button></div>
-  <p id="shopGold"></p>
-  <p>Today's goods. Tap to buy.</p>
-  <div id="shopBuy"></div>
-  <p>Your items. Tap to sell the whole stack.</p>
-  <div id="shopSell"></div>
-  <p>Buy back what you sold.</p>
-  <div id="shopBack"></div>
-</div>
 <div class="hud" id="enchant">
   <div class="row"><strong>Enchanting table</strong><button id="closeEnchant">Close</button></div>
   <p id="enchantGold"></p>
@@ -173,16 +181,26 @@
   <div id="chestMine"></div>
 </div>
 <div class="hud" id="inv">
-  <div class="row"><strong>Inventory</strong><button id="closeInv">Close</button></div>
-  <p class="hint">Drag to move or swap. Only the selected hotbar item is in your hand. Tap armor, wings or a charm to wear or remove it.</p>
-  <h4>Wearing</h4>
-  <div id="invWorn"></div>
-  <h4>Hotbar</h4>
-  <div class="slots" id="invBar"></div>
-  <h4>Backpack</h4>
-  <div class="slots" id="invPack"></div>
-  <div id="items"></div>
-  <div id="fusion"></div>
+  <div id="invHead">
+    <div class="row"><strong id="invTitle">Inventory</strong><span id="invGold"></span><button id="closeInv">Close</button></div>
+    <div id="invInfo"></div>
+  </div>
+  <div id="invBody">
+    <div id="invShop">
+      <h4>Today's goods</h4>
+      <div class="shelf" id="shopGoods"></div>
+      <h4>You sold (buy back)</h4>
+      <div class="shelf" id="shopSold"></div>
+    </div>
+    <h4>Wearing</h4>
+    <div id="invWorn"></div>
+    <h4>Hotbar</h4>
+    <div class="slots" id="invBar"></div>
+    <h4>Backpack</h4>
+    <div class="slots" id="invPack"></div>
+    <div id="items"></div>
+    <div id="fusion"></div>
+  </div>
 </div>
 <div class="hud" id="bag">
   <div class="row"><strong>Crafting</strong><button id="closeBag">Close</button></div>
@@ -358,7 +376,14 @@ const RECIPES = [
     { pick: i + 1, at: ANVIL, grid: [[p.ore, 2], [p.ore, 2], [p.ore, 2], 0, wood2, 0, 0, wood2, 0] }
   ])
 ];
-ARMOR.slice(1).forEach((a, i) => { const c = [a.ore, a.n]; RECIPES.push({ armor: i + 1, at: ANVIL, grid: [c, 0, c, c, c, c, 0, c, 0] }); });
+// Armor is three pieces. Each takes a share of the set's protection; a full set gives all of it.
+const PARTS = { head: { label: 'Helmet', share: .3, cells: 2 }, body: { label: 'Chestplate', share: .45, cells: 3 }, feet: { label: 'Boots', share: .25, cells: 2 } };
+const PART_KEYS = Object.keys(PARTS);
+ARMOR.slice(1).forEach((a, i) => { for (const [part, info] of Object.entries(PARTS)) {
+  const c = [a.ore, a.n], grid = [0, 0, 0, 0, 0, 0, 0, 0, 0].map((_, k) => k < info.cells ? c : 0);
+  RECIPES.push({ piece: part + ':' + (i + 1), at: ANVIL, grid });
+} });
+const pieceName = piece => { const [part, t] = piece.split(':'); return ARMOR[t].name.replace(' armor', '') + ' ' + PARTS[part].label.toLowerCase(); };
 const FUSE_COST = 6; // void ore, plus three unique swords
 const MAX_HP = 100, SWORD_RANGE = 2.3, SHOT_RANGE = 11, MAX_MANA = 100;
 // Index 0 means none. As with pickaxes, saves store the position and the best one made is used.
@@ -380,7 +405,7 @@ const CHARMS = {
   tundra: { name: 'Windstone', note: 'dash again twice as soon', color: '#a8e0ff' },
   dungeon: { name: 'Mason\'s ring', note: 'faster digging', color: '#f0c43c' }
 };
-const WORN = 2;
+const WORN = 3;
 const wears = key => player.worn.includes(key);
 const healing = amount => amount * (wears('marsh') ? 1.5 : 1);
 const reachNow = () => PICKS[player.pick].reach; // how far a tap can open or use something
@@ -449,7 +474,7 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 // ---------- State ----------
 let world, explored, surface, seed;
 const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, gold: 0,
-  uniques: [], equip: '', slots: ['s:', 'pick', DIRT, STONE, PLANK], hand: 0, armorOn: true, fused: [], armor: 0, look: {}, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', charms: [], worn: [], ench: { weapon: '', tool: '', body: '' },
+  uniques: [], equip: '', slots: ['s:', 'pick', DIRT, STONE, PLANK], hand: 0, pieces: [], dressed: { head: 0, body: 0, feet: 0 }, fused: [], look: {}, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', charms: [], worn: [], ench: { weapon: '', tool: '', body: '' },
   mana: MAX_MANA, potionWait: 0, walked: 0, squash: 0, run: 0, early: 0, jumping: false, jumpTime: 0, dash: 0, dashWay: 0, dashRest: 0, airDash: true, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
 let mobs = [], drops = [], spawnTimer = 6;
 let bossDead = false, boss = null, hazards = [];
@@ -464,7 +489,7 @@ const QUESTS = [
   ['Forge a silver or gold pickaxe', () => player.pick >= 4],
   ['Search a chest in one of the lush pockets', () => notes.some(n => n > 0 && n < 11)],
   ['Forge a cobalt or jade pickaxe', () => player.pick >= 6],
-  ['Wear cobalt armor or better', () => player.armorOn && player.armor >= 4],
+  ['Wear cobalt armor or better', () => player.dressed.body >= 4],
   ['Descend to the Hollow, the deepest layer', () => wardenDead || layerAt(player.y + PH / 2) === 4],
   ['Break the Hollow Warden', () => wardenDead],
   ['Carry the Star Seed into the open sky and end it', () => finalDead]
@@ -921,39 +946,7 @@ function offers() {
   const r = rng(seed + day * 131), pool = GOODS.slice(1);
   return [GOODS[0], ...[0, 1, 2].map(() => pool.splice(Math.floor(r() * pool.length), 1)[0]), [POTION, 2, 50]];
 }
-function openShop() { selling = ''; saveNow(); stopInput(); $('shop').style.display = 'flex'; renderShop(); }
-function renderShop() {
-  const chip = (picture, label, onclick, disabled) => el('button', { className: 'chip', onclick, disabled }, picture, label);
-  const after = () => { sfx.coin(); changed(); updateHotbar(); renderShop(); };
-  $('shopGold').textContent = 'You have ' + player.gold + ' gold';
-  $('shopBuy').replaceChildren(...offers().map(([id, n, price], i) => chip(icon(id),
-    bought.includes(i) ? TILES[id].name + ': sold out' : TILES[id].name + ' ×' + n + ' for ' + price + ' gold',
-    () => { player.gold -= price; player.inv[id] = (player.inv[id] || 0) + n; bought.push(i); after(); },
-    bought.includes(i) || player.gold < price)));
-  const mine = [...ITEMS.filter(id => player.inv[id] > 0).map(id => [id, player.inv[id]]), ...ownedGear()];
-  $('shopSell').replaceChildren(...(mine.length ? mine.map(([key, n, extra]) => {
-    const gear = typeof key === 'string', g = gear && gearInfo(key, n, extra), name = gear ? g.name : TILES[key].name;
-    // Equipment takes two taps, so a stray one can't lose it.
-    const label = gear ? (selling === key ? 'Tap again to sell ' + name : name + ' for ' + worth(key, n)) : name + ' ' + n + ' for ' + worth(key, n);
-    return chip(gear ? g.icon() : icon(key), label, () => {
-      if (gear && selling !== key) { selling = key; renderShop(); return; }
-      selling = '';
-      player.gold += worth(key, n);
-      if (gear) dropGear(key); else player.inv[key] = 0;
-      sold.unshift(extra ? [key, n, extra] : [key, n]); sold.length = Math.min(sold.length, 6); after();
-    });
-  }) : ['You have nothing to sell']));
-  $('shopBack').replaceChildren(...(sold.length ? sold.map(([key, n, extra], i) => {
-    const gear = typeof key === 'string', g = gear && gearInfo(key, n, extra), price = worth(key, n);
-    return chip(gear ? g.icon() : icon(key), (gear ? g.name : TILES[key].name + ' ×' + n) + ' for ' + price, () => {
-      player.gold -= price;
-      if (gear) giveGear(key, n, extra); else player.inv[key] = (player.inv[key] || 0) + n;
-      sold.splice(i, 1); after();
-    }, player.gold < price);
-  }) : ['Nothing sold yet']));
-}
 // Anything without a set value changes hands for nothing.
-let selling = '';
 const worth = (key, n) => (SELL[key] || 0) * (typeof key === 'string' ? 0 : n);
 // Equipment, as [key, level, extra]. The wooden sword and pickaxe stay with you: you can't do without them.
 function ownedGear() {
@@ -964,7 +957,7 @@ function ownedGear() {
     ...(player.bow ? [['bow', player.bow]] : []),
     ...(player.wand ? [['wand', player.wand]] : []),
     ...(player.pick ? [['pick', player.pick]] : []),
-    ...(player.armor ? [['armor', player.armor]] : []),
+    ...player.pieces.map(k => ['a:' + k, 1]),
     ...player.flights.map(k => ['f:' + k, 1]),
     ...player.charms.map(k => ['c:' + k, 1])
   ];
@@ -977,6 +970,7 @@ function gearInfo(key, n, extra) {
   if (kind === 'bow') return { name: BOWS[n].name, icon: () => gearIcon('bow', BOWS[n].color) };
   if (kind === 'wand') return { name: WANDS[n].name, icon: () => gearIcon('wand', WANDS[n].color) };
   if (kind === 'pick') return { name: PICKS[n].name, icon: () => pickIcon(n) };
+  if (kind === 'a') { const t = key.split(':')[2]; return { name: pieceName(id + ':' + t), icon: () => gearIcon(id, ARMOR[t].color) }; }
   if (kind === 'armor') return { name: ARMOR[n].name, icon: () => gearIcon('armor', ARMOR[n].color) };
   if (kind === 'c') return { name: CHARMS[id].name, icon: () => charmIcon(id) };
   return { name: FLIGHT[id].name, icon: () => flightIcon(id) };
@@ -987,6 +981,7 @@ function dropGear(key) {
   else if (kind === 'fused') { player.fused = []; if (player.equip === 'fused') player.equip = ''; }
   else if (kind === 'f') { player.flights = player.flights.filter(k => k !== id); if (player.flight === id) { player.flight = ''; player.fuel = 0; } }
   else if (kind === 'c') { player.charms = player.charms.filter(k => k !== id); player.worn = player.worn.filter(k => k !== id); }
+  else if (kind === 'a') { const t = Number(key.split(':')[2]); player.pieces = player.pieces.filter(k => k !== id + ':' + t); if (player.dressed[id] === t) player.dressed[id] = 0; }
   else player[kind] = 0;
   updateWeapon();
 }
@@ -997,6 +992,8 @@ function giveGear(key, n, extra) {
   else if (kind === 'fused') player.fused = [...extra];
   else if (kind === 'f') { if (!player.flights.includes(id)) player.flights.push(id); }
   else if (kind === 'c') giveCharm(id);
+  else if (kind === 'a') givePiece(id + ':' + key.split(':')[2]);
+  else if (kind === 'armor') { for (const part of PART_KEYS) givePiece(part + ':' + n); }
   else player[kind] = Math.max(player[kind], n);
   updateWeapon();
 }
@@ -1007,12 +1004,12 @@ function validSale(e) {
   const [kind, id] = key.split(':');
   const levels = { sword: SWORDS, bow: BOWS, wand: WANDS, pick: PICKS, armor: ARMOR };
   if (Object.hasOwn(levels, kind)) return n < levels[kind].length;
+  if (kind === 'a') return Object.hasOwn(PARTS, id) && !!ARMOR[Number(key.split(':')[2])];
   if (kind === 'u') return Object.hasOwn(UNIQUES, id);
   if (kind === 'f') return Object.hasOwn(FLIGHT, id);
   if (kind === 'c') return Object.hasOwn(CHARMS, id);
   return kind === 'fused' && Array.isArray(extra) && extra.length === 3 && extra.every(k => Object.hasOwn(UNIQUES, k));
 }
-$('closeShop').onclick = () => { $('shop').style.display = 'none'; saveNow(); };
 const onTrader = (x, y) => trader && x > trader.x - .4 && x < trader.x + trader.w + .4 && y > trader.y - .3 && y < trader.y + trader.h + .3
   && Math.hypot(trader.x - player.x, trader.y - player.y) < 6;
 
@@ -1064,7 +1061,7 @@ function unrle(text, length, max) {
 }
 const worldData = () => ({ v: 7, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, raidDay, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, gold: player.gold,
-  armor: player.armor, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, armorOn: player.armorOn, charms: player.charms, worn: player.worn, ench: player.ench });
+  pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, ench: player.ench });
 
 // Decodes everything before changing anything, so a damaged save leaves the game as it was.
 function apply(w, p) {
@@ -1099,11 +1096,19 @@ function apply(w, p) {
   player.uniques = Array.isArray(p?.uniques) ? p.uniques.filter(k => UNIQUES.hasOwnProperty(k)) : [];
   player.fused = Array.isArray(p?.fused) && p.fused.length === 3 && p.fused.every(k => UNIQUES.hasOwnProperty(k)) ? p.fused : [];
   player.equip = player.uniques.includes(p?.equip) || (p?.equip === 'fused' && player.fused.length) ? p.equip : '';
-  player.armor = ARMOR[p?.armor] ? p.armor : 0;
+  // Armor pieces and what is worn. Older saves had one whole set, which becomes its three pieces.
+  const goodPiece = k => typeof k === 'string' && /^(head|body|feet):[1-9]$/.test(k) && !!ARMOR[Number(k.slice(-1))];
+  player.pieces = Array.isArray(p?.pieces) ? [...new Set(p.pieces.filter(goodPiece))] : [];
+  player.dressed = { head: 0, body: 0, feet: 0 };
+  if (p?.dressed && typeof p.dressed === 'object') {
+    for (const part of PART_KEYS) { const t = p.dressed[part]; if (Number.isInteger(t) && player.pieces.includes(part + ':' + t)) player.dressed[part] = t; }
+  } else if (ARMOR[p?.armor]) {
+    for (const part of PART_KEYS) { player.pieces.push(part + ':' + p.armor); if (p.armorOn !== false) player.dressed[part] = p.armor; }
+  }
   player.look = cleanLook(p?.look);
   // Older saves had a fixed hotbar of dirt, stone and wood; start from that.
   const saved = Array.isArray(p?.slots) ? p.slots.slice(0, 80) : ['s:', DIRT, STONE, PLANK];
-  player.slots = saved.map((key, i) => (ITEMS.includes(key) || (typeof key === 'string' && /^(s:[a-z]*|bow|wand|pick|armor|star|[fc]:[a-z]+)$/.test(key))) && saved.indexOf(key) === i ? key : null);
+  player.slots = saved.map((key, i) => (ITEMS.includes(key) || (typeof key === 'string' && /^(s:[a-z]*|bow|wand|pick|star|[fc]:[a-z]+|a:(head|body|feet):[1-9])$/.test(key))) && saved.indexOf(key) === i ? key : null);
   // Saves from before the pickaxe was an item get it in the second place on the hotbar.
   if (!player.slots.includes('pick')) {
     while (player.slots.length < 2) player.slots.push(null);
@@ -1111,7 +1116,6 @@ function apply(w, p) {
     if (moved !== null) { const free = player.slots.findIndex((k, i) => i > 1 && k === null); if (free < 0) player.slots.push(moved); else player.slots[free] = moved; }
   }
   player.hand = Number.isInteger(p?.hand) && p.hand >= 0 && p.hand < BAR ? p.hand : 0;
-  player.armorOn = p?.armorOn !== false;
   // Older saves only knew whether Thornheart had been won.
   if (p?.thorn === true && !player.uniques.length) gainSword('thorn');
   chests = {};
@@ -1436,9 +1440,14 @@ function number(x, y, text, color) {
   floats.push({ x: x + (Math.random() - .5) * .5, y, text: String(text), color, life: .7 });
   if (floats.length > 30) floats.shift();
 }
+// A name that drifts up and fades, to say what you are digging or fighting.
+function callout(text, x, y) {
+  floats.push({ x, y, text, color: '#f2ead8', life: 1.2, rise: .8, name: true });
+  if (floats.length > 30) floats.shift();
+}
 function updateFx(dt) {
   for (const b of bits) { b.life -= dt; b.vy += 22 * dt; b.x += b.vx * dt; b.y += b.vy * dt; }
-  for (const f of floats) { f.life -= dt; f.y -= 1.6 * dt; }
+  for (const f of floats) { f.life -= dt; f.y -= (f.rise || 1.6) * dt; }
   bits = bits.filter(b => b.life > 0); floats = floats.filter(f => f.life > 0);
 }
 function drawFx() {
@@ -1449,7 +1458,8 @@ function drawFx() {
   ctx.font = 'bold ' + Math.max(12, Math.round(TS * .45)) + 'px system-ui'; ctx.textAlign = 'center';
   ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.lineJoin = 'round';
   for (const f of floats) {
-    ctx.globalAlpha = Math.min(1, f.life * 3);
+    ctx.font = f.name ? 'italic 600 ' + Math.max(11, Math.round(TS * .38)) + 'px system-ui' : 'bold ' + Math.max(12, Math.round(TS * .45)) + 'px system-ui';
+    ctx.globalAlpha = f.name ? Math.min(.95, f.life * 1.4) : Math.min(1, f.life * 3);
     ctx.strokeText(f.text, f.x * TS - camX, f.y * TS - camY);
     ctx.fillStyle = f.color; ctx.fillText(f.text, f.x * TS - camX, f.y * TS - camY);
   }
@@ -1545,7 +1555,7 @@ const mode = () => {
   return key === 'pick' ? 'dig' : key === 'bow' || key === 'wand' ? 'shoot' : player.weapon === 'sword' ? 'melee' : PLACEABLE.includes(key) && player.inv[key] > 0 ? 'place' : null;
 };
 const keys = new Set();
-const inMenu = () => ['menu', 'looks', 'inv', 'bag', 'chest', 'shop', 'enchant', 'lore', 'map'].some(id => ['flex', 'block'].includes($(id).style.display));
+const inMenu = () => ['menu', 'looks', 'inv', 'bag', 'chest', 'enchant', 'lore', 'map'].some(id => ['flex', 'block'].includes($(id).style.display));
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
@@ -1583,6 +1593,11 @@ function steerAim() {
 function moveStick(e) {
   const c = stickCentre(), clamp = v => Math.max(-1, Math.min(1, v / 46));
   stick.dx = clamp(e.clientX - c.x); stick.dy = clamp(e.clientY - c.y);
+  // With a sword, the way you push the walking stick is the way you swing; the cursor stick takes over when it is moved.
+  if (mode() === 'melee' && Math.hypot(stick.dx, stick.dy) > .35) {
+    const a = Math.atan2(stick.dy, stick.dx);
+    setCursor(Math.cos(a) * 4, Math.sin(a) * 4); aimed.until = performance.now() + 3000;
+  }
   // a flick is the stick going out to one side from the middle; two in a row dash
   const side = Math.abs(stick.dx) > .6 ? Math.sign(stick.dx) : 0;
   if (Math.abs(stick.dx) < .3) flickReady = true;
@@ -1645,8 +1660,12 @@ function stopInput() {
 }
 
 let attackHeld = false;
-$('attack').addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); attackHeld = true; use(); });
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('attack').addEventListener(type, () => { attackHeld = false; });
+// Two action buttons, one under each thumb, do the same thing.
+const pressed = new Set();
+for (const id of ['attack', 'attack2']) {
+  $(id).addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); pressed.add(id); attackHeld = true; use(); });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $(id).addEventListener(type, () => { pressed.delete(id); attackHeld = pressed.size > 0; });
+}
 
 let jumpHeld = false;
 function jump() {
@@ -1795,7 +1814,7 @@ function act(dt) {
     return;
   }
   if (usable(t) && Object.keys(chests[x + ',' + y] || {}).length) { toast('Empty the chest before breaking it'); mining = null; return; }
-  if (!mining || mining.x !== x || mining.y !== y) mining = { x, y, done: 0, tick: 0 };
+  if (!mining || mining.x !== x || mining.y !== y) { mining = { x, y, done: 0, tick: 0 }; callout(TILES[t].name, x + .5, y - .1); }
   if ((TILES[t].tier || 0) > PICKS[player.pick].tier) { toast('Needs ' + NEEDS[TILES[t].tier]); mining = null; return; }
   mining.done += dt * PICKS[player.pick].speed * (has('swift') ? 1.35 : has('greed') ? .6 : 1) * (wears('dungeon') ? 1.25 : 1) / TILES[t].time;
   if ((mining.tick -= dt) <= 0) { sfx.tick(); mining.tick = .18; burst(x + .5, y + .5, mapColor(x, y), 2, 3); }
@@ -2155,6 +2174,7 @@ function attack() {
 
 // fx are the weapon's own effects; enchantments apply to every weapon. A repeat adds no further repeats.
 function strike(m, damage, fx = {}, repeat = false) {
+  if (!(performance.now() - (m.namedAt || 0) < 2200)) { m.namedAt = performance.now(); callout(m === boss ? boss.name : m.kind[0].toUpperCase() + m.kind.slice(1), m.x + m.w / 2, m.y - .3); }
   const away = Math.sign(m.x + m.w / 2 - player.x - PW / 2) || player.face;
   if (m !== boss && !mobs.includes(m)) return;
   damage *= has('sharp') ? 1.25 : has('blood') ? 1.6 : 1;
@@ -2207,7 +2227,7 @@ function hurt(amount, push, ignoreCooldown) {
   if (!ignoreCooldown && player.hurtFor > 0) return;
   // ignoreCooldown marks a fall
   if (ignoreCooldown && has('feather')) amount *= .6;
-  const armor = ignoreCooldown ? 0 : wornArmor()?.def || 0;
+  const armor = ignoreCooldown ? 0 : armorDef();
   amount = Math.max(1, Math.round(amount * (has('guard') ? .8 : has('glass') ? 1.5 : 1) * (1 - armor)));
   if (has('steady')) push = 0;
   player.hp -= amount; player.hurtFor = .9; sfx.hurt(); changed();
@@ -3230,20 +3250,18 @@ function paintMob(m, now) {
 
 function paintPlayer(now) {
   const walk = player.grounded && Math.abs(player.vx) > .4 ? Math.floor(player.walked * 2.6) % 4 : undefined;
-  const armor = wornArmor();
+  const head = wornPiece('head'), chest = wornPiece('body'), legs = wornPiece('feet');
   const gear = FLIGHT[player.flight];
   const striking = player.swing > 0;
   const look = lookColors(), body = person({
     walk, air: player.grounded ? 0 : player.vy < 0 ? -1 : 1, crouch: player.squash > 0, breathe: Math.floor(now / 700) % 2, blink: now % 3400 < 130,
     reach: striking ? Math.round(Math.sin(player.aim) * 2) : undefined,
-    ...look, shirt: armor?.color || look.shirt, boot: gear?.boots ? gear.color : look.boot
+    ...look, shirt: chest?.color || look.shirt, boot: gear?.boots ? gear.color : legs?.color || look.boot
   });
   const { neck, crown } = body;
-  dress(body, look.hair, armor);
-  if (armor) { // helmet, shoulders and a bright edge
-    P(armor.color, -3, crown - 1, 6, 3); P(tone(armor.color, .4), -2, crown - 1, 4, 1); P(armor.color, 2, crown + 2, 1, 2);
-    P(tone(armor.color, .35), -3, neck, 3, 2);
-  }
+  dress(body, look.hair, chest);
+  if (head) { P(head.color, -3, crown - 1, 6, 3); P(tone(head.color, .4), -2, crown - 1, 4, 1); P(head.color, 2, crown + 2, 1, 2); }
+  if (chest) P(tone(chest.color, .35), -3, neck, 3, 2); // shoulders
 }
 function paintTrader(now) {
   const t = trader, walking = Math.abs(t.dir) > 0 && t.grounded !== false;
@@ -3553,6 +3571,9 @@ const GEAR_ART = {
   wand: [[1, 6, 1, 1], [2, 5, 1, 1], [3, 4, 1, 1], [4, 3, 1, 1]],
   wing: [[0, 1, 3, 1], [5, 1, 3, 1], [0, 2, 4, 2], [4, 2, 4, 2], [1, 4, 2, 2], [5, 4, 2, 2]],
   armor: [[0, 1, 2, 3], [6, 1, 2, 3], [2, 2, 4, 5], [2, 1, 1, 1], [5, 1, 1, 1]],
+  head: [[2, 0, 4, 1], [1, 1, 6, 2], [1, 3, 2, 3], [5, 3, 2, 3], [3, 4, 2, 1]],
+  body: [[0, 1, 2, 3], [6, 1, 2, 3], [2, 2, 4, 5], [2, 1, 1, 1], [5, 1, 1, 1]],
+  feet: [[1, 2, 2, 4], [1, 6, 3, 1], [5, 2, 2, 4], [5, 6, 3, 1]],
   boots: [[1, 1, 2, 4], [1, 4, 3, 2], [5, 1, 2, 4], [5, 4, 3, 2]]
 };
 function gearIcon(kind, color) {
@@ -3584,11 +3605,12 @@ function el(tag, props, ...children) {
 // Every item has a place: the first ten places are the hotbar, the rest the backpack.
 // A key is a block or material id, 's:' plus a sword, 'bow' or 'wand'.
 const BAR = 10;
-const wornArmor = () => player.armorOn ? ARMOR[player.armor] : undefined;
+const armorDef = () => PART_KEYS.reduce((n, k) => n + (player.dressed[k] ? ARMOR[player.dressed[k]].def * PARTS[k].share : 0), 0);
+const wornPiece = part => player.dressed[part] ? ARMOR[player.dressed[part]] : undefined;
 // Gear that is being worn sits in its own place, not in the bags.
 function owned() {
   return ['s:', 'pick', ...player.uniques.map(k => 's:' + k), ...(player.fused.length ? ['s:fused'] : []), ...(player.bow ? ['bow'] : []), ...(player.wand ? ['wand'] : []),
-    ...(wardenDead && !finalDead ? ['star'] : []), ...(player.armor && !player.armorOn ? ['armor'] : []),
+    ...(wardenDead && !finalDead ? ['star'] : []), ...player.pieces.filter(k => player.dressed[k.split(':')[0]] !== Number(k.split(':')[1])).map(k => 'a:' + k),
     ...player.flights.filter(k => k !== player.flight).map(k => 'f:' + k), ...player.charms.filter(k => !wears(k)).map(k => 'c:' + k),
     ...ITEMS.filter(id => player.inv[id] > 0)];
 }
@@ -3610,11 +3632,11 @@ function sortSlots() {
   while (slots.length > BAR && slots.at(-1) === null) slots.pop();
 }
 const weaponOf = key => key === 'bow' ? BOWS[player.bow] : key === 'wand' ? WANDS[player.wand] : swordFor(key.slice(2));
-const wearable = key => key === 'armor' || (typeof key === 'string' && /^[fc]:/.test(key));
+const wearable = key => typeof key === 'string' && /^[afc]:/.test(key);
 function slotName(key) {
   if (typeof key === 'number') return TILES[key].name;
   if (key === 'pick') return PICKS[player.pick].name;
-  if (key === 'armor') return ARMOR[player.armor].name;
+  if (key.startsWith('a:')) return pieceName(key.slice(2));
   if (key === 'star') return 'Star Seed';
   if (key.startsWith('f:')) return FLIGHT[key.slice(2)].name;
   if (key.startsWith('c:')) return CHARMS[key.slice(2)].name;
@@ -3623,7 +3645,7 @@ function slotName(key) {
 function slotIcon(key) {
   if (typeof key === 'number') return icon(key);
   if (key === 'pick') return pickIcon(player.pick);
-  if (key === 'armor') return gearIcon('armor', ARMOR[player.armor].color);
+  if (key.startsWith('a:')) { const [, part, t] = key.split(':'); return gearIcon(part, ARMOR[t].color); }
   if (key === 'star') return el('b', { textContent: '✺' });
   if (key.startsWith('f:')) return flightIcon(key.slice(2));
   if (key.startsWith('c:')) return charmIcon(key.slice(2));
@@ -3672,19 +3694,20 @@ function updateHotbar() {
 
 // ---------- Worn gear ----------
 // Places: armor, wings, and two charms.
-const WEAR_SPOTS = ['armor', 'wings', 'charm0', 'charm1'];
-const wornAt = spot => spot === 'armor' ? (player.armor && player.armorOn ? 'armor' : null)
+const WEAR_SPOTS = ['head', 'body', 'feet', 'wings', 'charm0', 'charm1', 'charm2'];
+const SPOT_NAMES = { head: 'Helmet', body: 'Chestplate', feet: 'Boots', wings: 'Flight', charm0: 'Charm', charm1: 'Charm', charm2: 'Charm' };
+const wornAt = spot => PART_KEYS.includes(spot) ? (player.dressed[spot] ? 'a:' + spot + ':' + player.dressed[spot] : null)
   : spot === 'wings' ? (player.flight ? 'f:' + player.flight : null)
   : player.worn[Number(spot.slice(5))] ? 'c:' + player.worn[Number(spot.slice(5))] : null;
-const spotFits = (spot, key) => spot === 'armor' ? key === 'armor' : typeof key === 'string' && key.startsWith(spot === 'wings' ? 'f:' : 'c:');
+const spotFits = (spot, key) => PART_KEYS.includes(spot) ? typeof key === 'string' && key.startsWith('a:' + spot + ':') : typeof key === 'string' && key.startsWith(spot === 'wings' ? 'f:' : 'c:');
 // Whatever it replaces takes its old place in the bags.
 function wear(key, spot) {
   if (!wearable(key)) return;
-  spot ||= key === 'armor' ? 'armor' : key[0] === 'f' ? 'wings' : player.worn.length < WORN ? 'charm' + player.worn.length : 'charm0';
+  spot ||= key[0] === 'a' ? key.split(':')[1] : key[0] === 'f' ? 'wings' : player.worn.length < WORN ? 'charm' + player.worn.length : 'charm0';
   if (!spotFits(spot, key)) return;
   const old = wornAt(spot), at = player.slots.indexOf(key);
   if (at >= 0) player.slots[at] = old;
-  if (key === 'armor') player.armorOn = true;
+  if (key[0] === 'a') player.dressed[spot] = Number(key.split(':')[2]);
   else if (key[0] === 'f') { player.flight = key.slice(2); player.fuel = 0; }
   else {
     const i = Math.min(Number(spot.slice(5)), player.worn.length);
@@ -3695,7 +3718,7 @@ function wear(key, spot) {
 function takeOff(spot) {
   const key = wornAt(spot);
   if (!key) return null;
-  if (spot === 'armor') player.armorOn = false;
+  if (PART_KEYS.includes(spot)) player.dressed[spot] = 0;
   else if (spot === 'wings') { player.flight = ''; player.fuel = 0; }
   else player.worn = player.worn.filter(k => 'c:' + k !== key);
   toast(slotName(key) + ' taken off'); changed(); updateHotbar();
@@ -3703,27 +3726,198 @@ function takeOff(spot) {
 }
 
 // ---------- Inventory screen ----------
-let drag = null;
+// The same screen is the trader's: goods to buy are shelved above, and anything you own can be sold from it.
+let drag = null, inspect = null, shopMode = false, confirmSell = null;
+const ITEM_NOTES = {
+  [FRUIT]: 'Sweet and filling. Hold it and press the action button to eat it.',
+  [POTION]: 'A bitter brew that closes wounds fast. You cannot drink another for a while.',
+  [ARROW]: 'Fletched shafts for a bow. Every shot uses one.',
+  [DIRT]: 'Soft earth. Fill gaps, build up, or wall things in.',
+  [STONE]: 'Hard grey rock, the bones of the underground. Makes strong walls.',
+  [PLANK]: 'Sawn timber. The start of most things you can build.',
+  [WOOD_WALL]: 'A thin wall you can walk behind.', [STONE_WALL]: 'A thin wall of stone for rooms and shelter.',
+  [PLATFORM]: 'Stand on it; drop through it by holding down.', [DOOR]: 'Opens for you but holds monsters out.',
+  [STAIR_R]: 'Steps that climb the way you face.', [ROOF_R]: 'A sloped roof that climbs the way you face.',
+  [BED]: 'Tap it to set your home. You wake here.',
+  [TABLE]: 'Stand near it to craft most things.', [ANVIL]: 'Stand near it to forge metal tools, weapons and armor.',
+  [ENCHANTER]: 'Tap it to put a random enchantment on your gear.',
+  [MOSS]: 'Damp green growth from the lush pockets.', [SAND]: 'Fine sand from the buried desert.', [SNOW]: 'Packed snow from the frozen hollow.',
+  [MUD]: 'Thick, dark mud from the black marsh.', [BRICK]: 'Dark bricks from the old keep. Very sturdy.',
+  [OBSIDIAN]: 'Glassy black rock, formed where water meets lava.',
+  [COPPER]: 'A soft red metal.', [TIN]: 'A pale, workable metal.', [IRON]: 'Strong and common.', [SILVER]: 'Bright and tough.', [GOLD]: 'Heavy and valuable.',
+  [COBALT]: 'A deep blue ore of the lower caves.', [JADE]: 'Green ore with a keen edge.', [EMBER]: 'A hot, glowing ore from near the lava.', [VOID]: 'A strange ore from the deepest dark.'
+};
+const TIER_TEXT = ['stone and copper, tin and iron ore', 'also silver and gold', 'also cobalt and jade', 'everything, even ember and void ore'];
+const cap = text => text[0].toUpperCase() + text.slice(1);
+// What an item is, as plain text.
+function describe(key) {
+  const out = { name: slotName(key), kind: '', lines: [], note: '' };
+  if (typeof key === 'number') {
+    out.kind = key === FRUIT ? 'Food' : key === POTION ? 'Potion' : key === ARROW ? 'Ammo' : ORE_COLORS[key] ? 'Ore'
+      : TILES[key].chest || [TABLE, ANVIL, ENCHANTER, BED].includes(key) ? 'Furniture' : 'Block';
+    out.lines.push('You have ' + (player.inv[key] || 0));
+    if (key === FRUIT) out.lines.push('Heals ' + Math.round(healing(FRUIT_HEAL)) + ' health');
+    if (key === POTION) out.lines.push('Heals ' + Math.round(healing(POTION_HEAL)) + ' health', POTION_WAIT + ' seconds between potions');
+    if (TILES[key].tier) out.lines.push('Needs ' + NEEDS[TILES[key].tier] + ' to mine');
+    const uses = [...new Set(RECIPES.filter(r => r.grid.some(c => c && c[0] === key)).map(recipeName))];
+    if (uses.length) out.lines.push('Used for: ' + uses.slice(0, 4).join(', ') + (uses.length > 4 ? ' and ' + (uses.length - 4) + ' more' : ''));
+    out.note = ITEM_NOTES[key] || '';
+  } else if (key === 'pick') {
+    const g = PICKS[player.pick];
+    out.kind = 'Pickaxe'; out.lines.push('Digging speed ×' + g.speed, 'Reach ' + g.reach + ' blocks', 'Breaks ' + TIER_TEXT[g.tier]);
+    out.note = 'Hold it and press the action button to dig toward the cursor.';
+  } else if (key === 'bow') {
+    out.kind = 'Bow'; out.lines.push('Damage ' + BOWS[player.bow].damage, 'Arrows: ' + (player.inv[ARROW] || 0));
+    out.note = 'Aim with the cursor stick, then shoot. It aims for you if you have not.';
+  } else if (key === 'wand') {
+    const w = WANDS[player.wand];
+    out.kind = 'Wand'; out.lines.push('Damage ' + w.damage, 'Mana per cast: ' + w.cost);
+    if (w.note) out.lines.push(cap(w.note));
+  } else if (key === 'star') {
+    out.kind = 'Key item'; out.note = 'Carry it up into the open sky and use it to call The Unburied.';
+  } else if (key.startsWith('s:')) {
+    const blade = swordFor(key.slice(2)), unique = key !== 's:';
+    out.kind = unique ? 'Unique sword' : 'Sword'; out.lines.push('Damage ' + blade.damage);
+    if (blade.note) out.lines.push(cap(blade.note));
+    out.note = 'Hold it and press the action button. Push the walking stick the way you want to swing.';
+  } else if (key.startsWith('a:')) {
+    const [, part, t] = key.split(':'), tier = ARMOR[t];
+    out.kind = 'Armor · ' + PARTS[part].label;
+    out.lines.push('Takes ' + Math.round(tier.def * PARTS[part].share * 100) + '% off damage', 'A full ' + tier.name.toLowerCase() + ' set takes ' + Math.round(tier.def * 100) + '%');
+    const now = player.dressed[part];
+    if (now && now !== Number(t)) out.lines.push('Wearing: ' + pieceName(part + ':' + now) + ' (' + Math.round(ARMOR[now].def * PARTS[part].share * 100) + '%)');
+    out.note = 'Worn, not held. Falls ignore armor.';
+  } else if (key.startsWith('f:')) {
+    const f = FLIGHT[key.slice(2)];
+    out.kind = f.boots ? 'Flight · boots' : 'Flight · wings';
+    out.lines.push(f.time + ' seconds of flight', 'Climbs ' + f.speed + ' blocks a second');
+    out.note = f.boots ? 'A short hard burst of thrust, and a soft landing.' : 'Hold jump in the air to fly. Landing refills it. You also glide down gently and never take fall damage.';
+  } else if (key.startsWith('c:')) {
+    out.kind = 'Charm'; out.note = cap(CHARMS[key.slice(2)].note) + '.';
+  }
+  return out;
+}
+// What the trader would take for it. Gear goes by its shop name; anything else by the stack.
+function sellOf(key) {
+  if (typeof key === 'number') { const n = player.inv[key] || 0; return n > 0 ? { key, n, gear: false } : null; }
+  let k = null, n = 1, extra;
+  if (key === 's:') { if (player.sword) { k = 'sword'; n = player.sword; } }
+  else if (key === 's:fused') { if (player.fused.length) { k = 'fused'; extra = [...player.fused]; } }
+  else if (key.startsWith('s:')) k = 'u:' + key.slice(2);
+  else if (key === 'bow' || key === 'wand' || key === 'pick') { if (player[key]) { k = key; n = player[key]; } }
+  else if (/^[afc]:/.test(key)) k = key;
+  return k ? { key: k, n, extra, gear: true } : null;
+}
+const refKey = ref => typeof ref === 'number' ? player.slots[ref] ?? null : wornAt(ref);
+function doSell(ref, one) {
+  const key = refKey(ref), info = key !== null && sellOf(key);
+  if (!info) return;
+  if (info.gear) {
+    if (confirmSell !== ref) { confirmSell = ref; renderInfo(); return; } // equipment needs a second tap
+    dropGear(info.key); sold.unshift(info.extra ? [info.key, info.n, info.extra] : [info.key, info.n]);
+  } else {
+    const take = one ? 1 : info.n;
+    player.gold += worth(key, take); player.inv[key] -= take; sold.unshift([key, take]);
+  }
+  confirmSell = null; sold.length = Math.min(sold.length, 6);
+  sfx.coin(); changed(); renderInv();
+}
+function doBuy(i) {
+  const [id, n, price] = offers()[i];
+  if (bought.includes(i) || player.gold < price) return;
+  player.gold -= price; player.inv[id] = (player.inv[id] || 0) + n; bought.push(i);
+  sfx.coin(); changed(); inspect = null; renderInv();
+}
+function doBack(i) {
+  const [key, n, extra] = sold[i], price = worth(key, n);
+  if (player.gold < price) return;
+  player.gold -= price;
+  if (typeof key === 'string') giveGear(key, n, extra); else player.inv[key] = (player.inv[key] || 0) + n;
+  sold.splice(i, 1); sfx.coin(); changed(); inspect = null; renderInv();
+}
+function renderInfo() {
+  const box = $('invInfo'), ref = inspect;
+  let name, kind, lines = [], note = '', acts = [];
+  if (typeof ref === 'string' && ref.startsWith('buy:')) {
+    const i = Number(ref.slice(4)), offer = offers()[i], [id, n, price] = offer || [], sale = bought.includes(i);
+    if (!offer) inspect = null;
+    else {
+      const d = describe(id);
+      ({ name, kind, note } = d); name += n > 1 ? ' ×' + n : ''; lines = [...d.lines, 'Price: ' + price + ' gold' + (n > 1 ? ' for ' + n : '')];
+      acts = [[sale ? 'Sold out' : 'Buy for ' + price, () => doBuy(i), sale || player.gold < price]];
+    }
+  } else if (typeof ref === 'string' && ref.startsWith('back:')) {
+    const i = Number(ref.slice(5)), entry = sold[i];
+    if (!entry) inspect = null;
+    else {
+      const [key, n, extra] = entry, price = worth(key, n), gear = typeof key === 'string';
+      name = gear ? gearInfo(key, n, extra).name : TILES[key].name + (n > 1 ? ' ×' + n : ''); kind = 'Sold to the trader';
+      lines = ['Buy back for ' + price + ' gold']; acts = [['Buy back for ' + price, () => doBack(i), player.gold < price]];
+    }
+  } else if (ref !== null) {
+    const key = refKey(ref);
+    if (key === null) inspect = null;
+    else {
+      const d = describe(key); ({ name, kind, lines, note } = d);
+      const worn = typeof ref === 'string';
+      if (worn) acts.push(['Take off', () => { takeOff(ref); inspect = null; renderInv(); }]);
+      else if (wearable(key)) acts.push(['Wear', () => { wear(key); inspect = null; renderInv(); }]);
+      else if (ref < BAR) acts.push(['Hold', () => { selectSlot(ref); renderInv(); }, ref === player.hand]);
+      const sell = sellOf(key);
+      if (typeof key === 'number') lines = [...lines, SELL[key] ? 'Worth ' + SELL[key] + ' gold each' : 'Worth nothing to the trader'];
+      if (shopMode) {
+        if (sell && !sell.gear) {
+          acts.push(['Sell all (+' + worth(key, sell.n) + ')', () => doSell(ref, false)]);
+          if (sell.n > 1) acts.push(['Sell 1 (+' + worth(key, 1) + ')', () => doSell(ref, true)]);
+        } else if (sell) acts.push([confirmSell === ref ? 'Tap again to sell' : 'Sell (+0)', () => doSell(ref, false)]);
+      }
+    }
+  }
+  if (inspect === null) {
+    box.replaceChildren(el('p', { className: 'hint', textContent: shopMode ? 'Tap something to see what it is and what it costs.' : 'Tap an item to see what it is. Tap it again to put it away.' }));
+    return;
+  }
+  box.replaceChildren(el('strong', { textContent: name }), el('em', { textContent: kind }), ...lines.map(l => el('div', { textContent: l })),
+    ...(note ? [el('p', { textContent: note })] : []), el('div', { className: 'acts' }, ...acts.map(([label, onclick, disabled]) => el('button', { textContent: label, onclick, disabled: !!disabled }))));
+}
 function renderInv() {
   updateHotbar();
+  $('invTitle').textContent = shopMode ? 'Wandering trader' : 'Inventory';
+  $('invGold').textContent = 'Gold ' + player.gold;
+  $('invShop').style.display = shopMode ? 'block' : 'none';
+  if (shopMode) {
+    const shelf = (picture, price, ref, done) => {
+      const b = el('button', { className: 'slot' + (done ? ' none' : '') + (inspect === ref ? ' on' : '') }, picture);
+      b.addEventListener('click', () => { inspect = inspect === ref ? null : ref; confirmSell = null; renderInv(); });
+      return el('div', {}, b, el('small', { textContent: price }));
+    };
+    $('shopGoods').replaceChildren(...offers().map(([id, n, price], i) => shelf(icon(id), bought.includes(i) ? 'sold' : price + 'g', 'buy:' + i, bought.includes(i))));
+    $('shopSold').replaceChildren(...(sold.length ? sold.map(([key, n, extra], i) => shelf(typeof key === 'string' ? gearInfo(key, n, extra).icon() : icon(key), worth(key, n) + 'g', 'back:' + i, false)) : [el('small', { textContent: 'Nothing yet' })]));
+  }
   // a row or so of empty places is always there to drag into
   const size = BAR + Math.ceil((Math.max(0, player.slots.length - BAR) + 3) / 5) * 5;
   const place = i => {
     const b = slotButton(player.slots[i] ?? null);
     b.dataset.slot = i;
     if (i === player.hand) b.classList.add('held');
+    if (i === inspect) b.classList.add('on');
     b.addEventListener('pointerdown', e => startDrag(e, i));
     return b;
   };
-  $('invWorn').replaceChildren(...WEAR_SPOTS.map(spot => {
+  const wornSlot = spot => {
     const key = wornAt(spot), b = slotButton(key);
     b.dataset.worn = spot;
+    if (spot === inspect) b.classList.add('on');
     b.addEventListener('pointerdown', e => startDrag(e, spot));
-    return el('div', {}, b, el('small', { textContent: spot === 'armor' ? 'Armor' : spot === 'wings' ? 'Wings' : 'Charm' }));
-  }));
+    return el('div', {}, b, el('small', { textContent: SPOT_NAMES[spot] }));
+  };
+  $('invWorn').replaceChildren(
+    el('div', { className: 'wrow' }, ...['head', 'body', 'feet'].map(wornSlot)),
+    el('div', { className: 'wrow' }, ...['wings', 'charm0', 'charm1', 'charm2'].map(wornSlot)),
+    el('small', { textContent: 'Armor takes ' + Math.round(armorDef() * 100) + '% off damage' }));
   $('invBar').replaceChildren(...Array.from({ length: BAR }, (_, i) => place(i)));
   $('invPack').replaceChildren(...Array.from({ length: size - BAR }, (_, i) => place(BAR + i)));
-  renderGear();
+  renderGear(); renderInfo();
 }
 // from is a bag place (a number) or the name of a worn place.
 function startDrag(e, from) {
@@ -3740,11 +3934,9 @@ addEventListener('pointermove', e => {
   }
   drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
 });
-function tapSlot(from, key) {
-  if (typeof from !== 'number') takeOff(from);
-  else if (wearable(key)) wear(key);
-  else if (from < BAR) selectSlot(from);
-  else toast('Move it to the hotbar to use it');
+// A tap picks an item to read about; tapping it again puts it away.
+function tapSlot(from) {
+  inspect = inspect === from ? null : from; confirmSell = null;
 }
 function dropSlot(from, key, target) {
   if (!target) return;
@@ -3766,7 +3958,7 @@ function endDrag(e) {
   const { from, key, ghost } = drag;
   drag = null; ghost?.remove();
   if (e.type !== 'pointerup') return;
-  if (!ghost) tapSlot(from, key);
+  if (!ghost) tapSlot(from);
   else dropSlot(from, key, document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-slot], [data-worn]'));
   renderInv();
 }
@@ -3778,9 +3970,10 @@ function moveSlot(from, to) {
   [slots[from], slots[to]] = [slots[to], slots[from]];
   mining = null; changed();
 }
-function openInv() { saveNow(); stopInput(); $('inv').style.display = 'flex'; renderInv(); }
-$('openInv').onclick = openInv;
-$('closeInv').onclick = () => { drag?.ghost?.remove(); drag = null; $('inv').style.display = 'none'; saveNow(); };
+function openInv() { saveNow(); stopInput(); inspect = null; confirmSell = null; $('inv').style.display = 'flex'; renderInv(); }
+function openShop() { shopMode = true; openInv(); }
+$('openInv').onclick = () => { shopMode = false; openInv(); };
+$('closeInv').onclick = () => { drag?.ghost?.remove(); drag = null; shopMode = false; $('inv').style.display = 'none'; saveNow(); };
 
 function eat() {
   if (!(player.inv[FRUIT] > 0)) return;
@@ -3817,11 +4010,13 @@ function useLabel() {
 let useSig = '';
 function updatePotion() {
   const key = handKey(), wait = key === POTION && player.potionWait > 0 ? Math.ceil(player.potionWait) : 0;
-  const sig = [key, player.pick, player.bow, player.wand, player.armor, wait].join('|');
+  const sig = [key, player.pick, player.bow, player.wand, player.dressed.body, wait].join('|');
   if (sig === useSig) return;
   useSig = sig;
-  $('attack').replaceChildren(key === null ? el('b', { textContent: '✊' }) : slotIcon(key), ...(wait ? [el('span', { textContent: wait })] : []));
-  $('attack').setAttribute('aria-label', useLabel());
+  for (const id of ['attack', 'attack2']) {
+    $(id).replaceChildren(key === null ? el('b', { textContent: '✊' }) : slotIcon(key), ...(wait ? [el('span', { textContent: wait })] : []));
+    $(id).setAttribute('aria-label', useLabel());
+  }
 }
 
 // ---------- Charms ----------
@@ -3920,7 +4115,8 @@ function cost(recipe) {
 }
 // Returns why a recipe cannot be made, or an empty string if it can.
 function blocker(r) {
-  for (const gear of ['pick', 'sword', 'armor'])
+  if (r.piece && player.pieces.includes(r.piece)) return 'You have this';
+  for (const gear of ['pick', 'sword'])
     if (r[gear] && player[gear] >= r[gear]) return player[gear] === r[gear] ? 'You have this' : 'You have a better one';
   for (const gear of ['bow', 'wand'])
     if (r[gear] && player[gear] >= r[gear]) return player[gear] === r[gear] ? 'You have this' : 'You have a better one';
@@ -3936,14 +4132,20 @@ function craft(r) {
   if (r.bow || r.wand) { const gear = r.bow ? 'bow' : 'wand'; player[gear] = r[gear]; }
   else if (r.flight) { player.flights.push(r.flight); player.flight = r.flight; }
   else if (r.pick) player.pick = r.pick;
-  else if (r.armor) { player.armor = r.armor; player.armorOn = true; }
+  else if (r.piece) givePiece(r.piece);
   else if (r.sword) { player.sword = r.sword; if (SWORDS[r.sword].damage > activeSword().damage) player.equip = ''; }
   else { player.inv[r.gives] = (player.inv[r.gives] || 0) + (r.count || 1); }
   sfx.place(); changed(); updateHotbar(); updateWeapon(); renderBag();
   toast('Made: ' + recipeName(r));
 }
-const recipeName = r => r.armor ? ARMOR[r.armor].name : r.bow ? BOWS[r.bow].name : r.wand ? WANDS[r.wand].name : r.flight ? FLIGHT[r.flight].name : r.pick ? PICKS[r.pick].name : r.sword ? SWORDS[r.sword].name : TILES[r.gives].name + (r.count > 1 ? ' ×' + r.count : '');
-const recipeIcon = r => r.armor ? gearIcon('armor', ARMOR[r.armor].color) : r.bow ? gearIcon('bow', BOWS[r.bow].color) : r.wand ? gearIcon('wand', WANDS[r.wand].color) : r.flight ? flightIcon(r.flight) : r.pick ? pickIcon(r.pick) : r.sword ? swordIcon(SWORDS[r.sword]) : icon(r.gives);
+// A new piece is put on at once if it is at least as good as what is worn there.
+function givePiece(piece) {
+  const [part, t] = piece.split(':');
+  if (!player.pieces.includes(piece)) player.pieces.push(piece);
+  if (Number(t) >= player.dressed[part]) player.dressed[part] = Number(t);
+}
+const recipeName = r => r.piece ? pieceName(r.piece) : r.bow ? BOWS[r.bow].name : r.wand ? WANDS[r.wand].name : r.flight ? FLIGHT[r.flight].name : r.pick ? PICKS[r.pick].name : r.sword ? SWORDS[r.sword].name : TILES[r.gives].name + (r.count > 1 ? ' ×' + r.count : '');
+const recipeIcon = r => r.piece ? gearIcon(r.piece.split(':')[0], ARMOR[r.piece.split(':')[1]].color) : r.bow ? gearIcon('bow', BOWS[r.bow].color) : r.wand ? gearIcon('wand', WANDS[r.wand].color) : r.flight ? flightIcon(r.flight) : r.pick ? pickIcon(r.pick) : r.sword ? swordIcon(SWORDS[r.sword]) : icon(r.gives);
 
 // Sword fusion appears once you own three unique swords.
 let fuseOpen = false, fusePicks = [];
@@ -3976,8 +4178,7 @@ function renderGear() {
   $('items').replaceChildren(
     ...player.worn.map(key => el('p', { className: 'hint', textContent: CHARMS[key].name + ': ' + CHARMS[key].note })),
     el('p', { className: 'hint', textContent: 'Charms found: ' + found + ' of ' + all + (found < all ? ' · look in the chests of the hidden pockets' : '') }),
-    ...Object.entries(player.ench).filter(([, key]) => key).map(([slot, key]) => el('div', { className: 'chip' }, '✦ ' + enchantInfo(slot, key)[0])),
-    el('div', { className: 'chip' }, 'Gold ' + player.gold));
+    ...Object.entries(player.ench).filter(([, key]) => key).map(([slot, key]) => el('div', { className: 'chip' }, '✦ ' + enchantInfo(slot, key)[0])));
   renderFusion();
 }
 function renderBag() {
@@ -3985,7 +4186,7 @@ function renderBag() {
   const rows = RECIPES.filter(r => recipeName(r).toLowerCase().includes(want)).map(recipe => {
     const why = blocker(recipe);
     const gear = recipe.sword ? SWORDS[recipe.sword] : BOWS[recipe.bow] || WANDS[recipe.wand];
-    const does = recipe.armor ? ARMOR[recipe.armor].def * 100 + '% less damage · ' : gear ? gear.damage + ' damage' + (gear.note ? ', ' + gear.note : '') + ' · ' : recipe.flight ? FLIGHT[recipe.flight].time + 's of flight · ' : '';
+    const does = recipe.piece ? Math.round(ARMOR[recipe.piece.split(':')[1]].def * PARTS[recipe.piece.split(':')[0]].share * 100) + '% less damage · ' : gear ? gear.damage + ' damage' + (gear.note ? ', ' + gear.note : '') + ' · ' : recipe.flight ? FLIGHT[recipe.flight].time + 's of flight · ' : '';
     const needs = does + cost(recipe).map(([id, n]) => n + ' ' + TILES[id].name.toLowerCase()).join(', ');
     return el('div', { className: 'recipe' }, recipeIcon(recipe),
       el('div', {}, recipeName(recipe), el('small', { textContent: needs }),
