@@ -11,6 +11,11 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <style>
+  #shop { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box;
+    padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); overflow: auto; }
+  #shop button { touch-action: manipulation; }
+  #shop button.chip { background: #2a241a; }
+  #shopBuy, #shopSell, #shopBack { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; min-height: 40px; }
   #chest { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box;
     padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); overflow: auto; }
   #chest button { touch-action: manipulation; }
@@ -84,6 +89,16 @@
 <button class="hud" id="openBag">Craft</button>
 <div class="hud" id="toast"></div>
 <div class="hud" id="boss">The Rootbound<div id="bossTrack"><div id="bossHp"></div></div></div>
+<div class="hud" id="shop">
+  <div class="row"><strong>Wandering trader</strong><button id="closeShop">Close</button></div>
+  <p id="shopGold"></p>
+  <p>Today's goods. Tap to buy.</p>
+  <div id="shopBuy"></div>
+  <p>Your items. Tap to sell the whole stack.</p>
+  <div id="shopSell"></div>
+  <p>Buy back what you sold.</p>
+  <div id="shopBack"></div>
+</div>
 <div class="hud" id="chest">
   <div class="row"><strong id="chestName">Chest</strong><button id="closeChest">Close</button></div>
   <p>In the chest. Tap to take.</p>
@@ -118,7 +133,7 @@ const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COPPER = 4, TIN = 5, IRON = 6, TR
 const SILVER = 11, GOLD = 12, COBALT = 13, JADE = 14, EMBER = 15, VOID = 16, TABLE = 17, ANVIL = 18, RUNE = 19;
 const CHEST = 20, VINE_CHEST = 21, SUN_CHEST = 22, MIRE_CHEST = 23, FROST_CHEST = 24, IRON_CHEST = 25;
 const MOSS = 26, SAND = 27, SNOW = 28, MUD = 29, BRICK = 30, VINE = 31, CACTUS = 32, REED = 33, ICICLE = 34, SCONCE = 35, BUSH = 36, FRUIT = 37;
-const WOOD_WALL = 38, STONE_WALL = 39, PLATFORM = 40, DOOR = 41, DOOR_TOP = 42, STAIR_R = 43, STAIR_L = 44, ROOF_R = 45, ROOF_L = 46;
+const WOOD_WALL = 38, STONE_WALL = 39, PLATFORM = 40, DOOR = 41, DOOR_TOP = 42, STAIR_R = 43, STAIR_L = 44, ROOF_R = 45, ROOF_L = 46, BED = 47;
 const TILES = [
   null,
   { name: 'Grass', solid: true, time: .45, gives: DIRT },
@@ -162,14 +177,15 @@ const TILES = [
   { name: 'Stairs', solid: true, time: .4, gives: STAIR_R },
   { name: 'Stairs', solid: true, time: .4, gives: STAIR_R },
   { name: 'Roof', solid: true, time: .4, gives: ROOF_R },
-  { name: 'Roof', solid: true, time: .4, gives: ROOF_R }
+  { name: 'Roof', solid: true, time: .4, gives: ROOF_R },
+  { name: 'Bed', solid: false, time: .8, gives: BED }
 ];
 // Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
 const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
 const FULL = [[0, 0, 1, 1]], THIN = [[.35, 0, .3, 1]];
 const SHAPES = { [WOOD_WALL]: THIN, [STONE_WALL]: THIN, [DOOR]: THIN, [DOOR_TOP]: THIN, [PLATFORM]: [[0, 0, 1, .4]],
   [STAIR_R]: STEP_R, [STAIR_L]: STEP_L, [ROOF_R]: STEP_R, [ROOF_L]: STEP_L };
-const PIECES = [WOOD_WALL, STONE_WALL, PLATFORM, DOOR, STAIR_R, ROOF_R];
+const PIECES = [WOOD_WALL, STONE_WALL, PLATFORM, DOOR, STAIR_R, ROOF_R, BED];
 const CHESTS = [CHEST, VINE_CHEST, SUN_CHEST, MIRE_CHEST, FROST_CHEST, IRON_CHEST];
 const FRUIT_HEAL = 25;
 const ORE_COLORS = { [COPPER]: '#d4804a', [TIN]: '#cfd8d6', [IRON]: '#c9a58c' };
@@ -205,6 +221,7 @@ const RECIPES = [
   { gives: DOOR, count: 1, at: TABLE, grid: [wood2, 0, 0, wood2, 0, 0, 0, 0, 0] },
   { gives: STAIR_R, count: 4, at: TABLE, grid: [0, 0, [PLANK, 1], 0, [PLANK, 1], 0, [PLANK, 1], 0, 0] },
   { gives: ROOF_R, count: 4, at: TABLE, grid: [0, [PLANK, 1], 0, [PLANK, 1], 0, [PLANK, 1], 0, 0, 0] },
+  { gives: BED, at: TABLE, grid: [0, 0, 0, wood2, wood2, wood2, 0, 0, 0] },
   { gives: ANVIL, at: TABLE, grid: [[IRON, 2], [IRON, 2], [IRON, 2], 0, [STONE, 2], 0, 0, [STONE, 2], 0] },
   ...PICKS.slice(1).flatMap((p, i) => [
     { sword: i + 1, at: ANVIL, grid: [0, [p.ore, 3], 0, 0, [p.ore, 3], 0, 0, wood2, 0] },
@@ -242,6 +259,7 @@ const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, i
 let mobs = [], drops = [], spawnTimer = 6;
 let bossDead = false, boss = null, hazards = [];
 let chests = {}, shots = [], openedChest = '', inPocket = null;
+let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
 function gainSword(key) {
   if (!player.uniques.includes(key)) player.uniques.push(key);
   if (UNIQUES[key].damage >= activeSword().damage) player.equip = key;
@@ -316,6 +334,7 @@ function generate(newSeed) {
   }
   bossDead = false;
   chests = {};
+  resetTime();
   buildArena();
   buildPockets();
 }
@@ -459,6 +478,143 @@ function rumors() {
     .map(p => p.name + ': ' + (p.cx < W / 2 - 30 ? 'west' : p.cx > W / 2 + 30 ? 'east' : 'below the start') + ', layer ' + (layerAt(p.cy) + 1));
 }
 
+// ---------- Days, home, raids and the trader ----------
+const DAY = 360, NIGHT = 240, CYCLE = DAY + NIGHT;
+const RAID_CHANCE = .3, BATTER = { [STONE_WALL]: 16 };
+const isNight = () => clock >= DAY;
+// 0 in daylight, 1 deep in the night, with twenty seconds of dusk and dawn.
+const darkness = () => Math.max(0, Math.min(1, Math.min(clock - DAY, CYCLE - clock) / 20 + .2)) * (isNight() ? 1 : 0);
+function resetTime() { clock = 30; day = 1; home = null; raid = null; raidDay = 0; sold = []; bought = []; trader = null; }
+
+function tickTime(dt) {
+  const was = isNight();
+  clock += dt;
+  if (clock >= CYCLE) { clock -= CYCLE; day++; bought = []; if (raid) endRaid('Dawn breaks and the raiders flee'); else toast('Day ' + day); }
+  if (!was && isNight()) { trader = null; toast('Night falls'); maybeRaid(); }
+  updateRaid(dt);
+  updateTrader(dt);
+}
+
+const homeStands = () => home && get(home.x, home.y) === BED;
+const nearHome = far => homeStands() && Math.hypot(player.x - home.x, player.y - home.y) < far;
+
+// Raids are rare, never on the first night, and only come for a home at the surface while you are there.
+function maybeRaid() {
+  if (day < 2 || day - raidDay < 2 || !nearHome(30) || home.y > surface[home.x] + 3 || Math.random() > RAID_CHANCE) return;
+  startRaid();
+}
+function startRaid() {
+  raidDay = day;
+  raid = { left: Math.min(10, 4 + Math.floor(day / 2)), timer: 2, side: Math.random() < .5 ? -1 : 1 };
+  toast('Raiders are coming for your home!'); sfx.roar();
+}
+function endRaid(text) { raid = null; mobs = mobs.filter(m => m.kind !== 'raider'); toast(text); changed(); }
+function updateRaid(dt) {
+  if (!raid) return;
+  if (!nearHome(55)) { endRaid('The raiders lose interest'); return; }
+  if (raid.left > 0 && (raid.timer -= dt) <= 0) {
+    raid.timer = 4;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      raid.side = -raid.side;
+      const x = home.x + raid.side * (13 + Math.floor(Math.random() * 6));
+      if (x < 1 || x >= W - 1) continue;
+      const y = surface[x] - 2;
+      if (hits(x + .05, y, KINDS.raider.w, KINDS.raider.h, undefined, true) || sheltered(x, y)) continue;
+      mobs.push(makeMob('raider', x + .05, y, true));
+      raid.left--;
+      break;
+    }
+  }
+  if (raid.left <= 0 && !mobs.some(m => m.kind === 'raider')) {
+    const reward = 20 + day * 5;
+    player.gold += reward; sfx.coin(); endRaid('Raid beaten off. You earn ' + reward + ' gold');
+  }
+}
+// A raider held up by a building piece beats on it until it gives way. The piece comes back to you.
+function batter(m, dir, dt) {
+  const x = Math.floor(dir > 0 ? m.x + m.w + .4 : m.x - .4);
+  for (let y = Math.floor(m.y + m.h - .1); y >= Math.floor(m.y); y--) {
+    const t = get(x, y);
+    if (t < WOOD_WALL || t > ROOF_L || t === PLATFORM) continue;
+    if (m.target !== x + ',' + y) { m.target = x + ',' + y; m.work = 0; }
+    if ((m.work += dt) % 1 < dt) sfx.tick();
+    if (m.work >= (BATTER[t] || 8)) { breakTile(x, y); m.work = 0; toast('Raiders broke through! The piece returns to your pack'); }
+    return true;
+  }
+  return false;
+}
+
+// The trader walks the surface by day, around your home or the start.
+function arriveTrader() {
+  const centre = homeStands() ? home.x : W / 2;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const x = centre + (Math.random() < .5 ? -1 : 1) * (4 + Math.floor(Math.random() * 8));
+    if (x < 2 || x >= W - 2) continue;
+    let y = 0;
+    while (y < H - 3 && !solidAt(x, y)) y++;
+    if (sheltered(x, y - 1) || hits(x + .1, y - 1.61, .8, 1.6)) continue;
+    trader = { x: x + .1, y: y - 1.61, w: .8, h: 1.6, vy: 0, dir: Math.random() < .5 ? -1 : 1, centre, wait: 3 };
+    return;
+  }
+}
+function updateTrader(dt) {
+  if (isNight()) return;
+  if (!trader) { if (clock > 35) arriveTrader(); return; }
+  const t = trader;
+  t.wait -= dt;
+  if (t.wait <= 0) { t.wait = 2 + Math.random() * 5; t.dir = Math.abs(t.x - t.centre) > 12 ? Math.sign(t.centre - t.x) : [-1, 0, 1][Math.floor(Math.random() * 3)]; }
+  t.vy = Math.min(t.vy + GRAVITY * dt, 20);
+  const nx = t.x + t.dir * 1.2 * dt;
+  if (!hits(nx, t.y, t.w, t.h)) t.x = nx;
+  else {
+    const lift = t.grounded && [.52, 1.02].find(l => !hits(nx, t.y - l, t.w, t.h));
+    if (lift) { t.x = nx; t.y -= lift; } else t.dir = -t.dir;
+  }
+  const ny = t.y + t.vy * dt, feet = t.vy > 0 ? t.y + t.h : undefined;
+  const blocked = v => hits(t.x, v, t.w, t.h, feet);
+  t.grounded = false;
+  if (!blocked(ny)) t.y = ny;
+  else { t.grounded = t.vy > 0; t.y = slide(t.y, ny, blocked); t.vy = 0; }
+}
+
+const SELL = { [PLANK]: 1, [STONE]: 1, [FRUIT]: 4, [COPPER]: 3, [TIN]: 3, [IRON]: 4, [SILVER]: 7, [GOLD]: 9, [COBALT]: 14, [JADE]: 16, [EMBER]: 24, [VOID]: 30 };
+const GOODS = [[FRUIT, 3, 36], [PLANK, 20, 60], [COPPER, 6, 54], [TIN, 6, 54], [IRON, 6, 72], [SILVER, 6, 130], [GOLD, 6, 170],
+  [BED, 1, 30], [CHEST, 1, 30], [DOOR, 2, 30], [STONE_WALL, 12, 24], [BRICK, 15, 45], [MOSS, 15, 30], [SNOW, 15, 30], [SAND, 15, 30]];
+// Fruit is always for sale; three other goods change every day.
+function offers() {
+  const r = rng(seed + day * 131), pool = GOODS.slice(1);
+  return [GOODS[0], ...[0, 1, 2].map(() => pool.splice(Math.floor(r() * pool.length), 1)[0])];
+}
+function openShop() { saveNow(); stopInput(); $('shop').style.display = 'flex'; renderShop(); }
+function renderShop() {
+  const chip = (picture, label, onclick, disabled) => el('button', { className: 'chip', onclick, disabled }, picture, label);
+  const after = () => { sfx.coin(); changed(); updateHotbar(); renderShop(); };
+  $('shopGold').textContent = 'You have ' + player.gold + ' gold';
+  $('shopBuy').replaceChildren(...offers().map(([id, n, price], i) => chip(icon(id),
+    bought.includes(i) ? TILES[id].name + ': sold out' : TILES[id].name + ' ×' + n + ' for ' + price + ' gold',
+    () => { player.gold -= price; player.inv[id] = (player.inv[id] || 0) + n; bought.push(i); after(); },
+    bought.includes(i) || player.gold < price)));
+  const sellable = ITEMS.filter(id => SELL[id] && player.inv[id] > 0);
+  $('shopSell').replaceChildren(...(sellable.length ? sellable.map(id => chip(icon(id), TILES[id].name + ' ' + player.inv[id] + ' for ' + player.inv[id] * SELL[id], () => {
+    const n = player.inv[id];
+    player.gold += n * SELL[id]; player.inv[id] = 0; sold.unshift([id, n]); sold.length = Math.min(sold.length, 6); after();
+  })) : ['Nothing the trader wants']));
+  $('shopBack').replaceChildren(...(sold.length ? sold.map(([id, n], i) => chip(icon(id), TILES[id].name + ' ×' + n + ' for ' + n * SELL[id], () => {
+    player.gold -= n * SELL[id]; player.inv[id] = (player.inv[id] || 0) + n; sold.splice(i, 1); after();
+  }, player.gold < n * SELL[id])) : ['Nothing sold yet']));
+}
+$('closeShop').onclick = () => { $('shop').style.display = 'none'; saveNow(); };
+const onTrader = (x, y) => trader && x > trader.x - .4 && x < trader.x + trader.w + .4 && y > trader.y - .3 && y < trader.y + trader.h + .3
+  && Math.hypot(trader.x - player.x, trader.y - player.y) < 6;
+
+// Wake in your bed if it still stands and has room, otherwise at the start.
+function respawn() {
+  spawn();
+  if (!homeStands()) return;
+  const x = home.x + .5 - PW / 2, y = home.y + 1 - PH - .01;
+  if (!hits(x, y)) { player.x = x; player.y = y; settle(); }
+}
+
 function spawn() {
   player.x = W / 2 - PW / 2;
   let y = 0;
@@ -495,7 +651,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ v: 4, bossDead, chests, seed, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ v: 5, bossDead, chests, clock, day, home, raidDay, sold, bought, seed, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, gold: player.gold });
 
 // Decodes everything before changing anything, so a damaged save leaves the game as it was.
@@ -529,6 +685,13 @@ function apply(w, p) {
     chests[key] = clean;
   }
   bossDead = w.bossDead === true;
+  resetTime();
+  if (Number.isFinite(w.clock) && w.clock >= 0 && w.clock < CYCLE) clock = w.clock;
+  if (Number.isSafeInteger(w.day) && w.day > 0) day = w.day;
+  if (Number.isSafeInteger(w.raidDay) && w.raidDay >= 0) raidDay = w.raidDay;
+  if (Number.isInteger(w.home?.x) && Number.isInteger(w.home?.y) && inside(w.home.x, w.home.y)) home = { x: w.home.x, y: w.home.y };
+  if (Array.isArray(w.sold)) sold = w.sold.filter(e => Array.isArray(e) && SELL.hasOwnProperty(e[0]) && Number.isSafeInteger(e[1]) && e[1] > 0).slice(0, 6);
+  if (Array.isArray(w.bought)) bought = w.bought.filter(i => [0, 1, 2, 3].includes(i));
   if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
   if (w.v < 3) buildArena();
   if (w.v < 4) { buildPockets(); if (hits(player.x, player.y)) spawn(); }
@@ -602,6 +765,7 @@ function tileImage(id, layer) {
     if (id === ROOF_L) { g.translate(8, 0); g.scale(-1, 1); }
     for (let x = 0; x < 8; x++) { fill('#9c4a35', x, 7 - x, 1, 3); fill('#c4654a', x, 7 - x, 1, 1); }
   }
+  else if (id === BED) { fill('#6a4b29', 0, 3, 1, 5); fill('#6a4b29', 7, 5, 1, 3); fill('#6a4b29', 0, 6, 8, 1); fill('#a03f3f', 1, 4, 6, 2); fill('#e8dfcc', 1, 3, 2, 1); }
   else if (id === ANVIL) { fill('#8d9096', 0, 3, 8, 2); fill('#62656b', 2, 5, 4, 1); fill('#62656b', 1, 6, 6, 2); } else if (id === TRUNK) { fill('#5b4028', 2, 0, 4, 8); fill('#46301d', 3, 0, 1, 8); speckle('#6e5033', 3); }
   else if (id === LEAVES) { fill('#3f5a2c'); speckle('#2f451f', 12); speckle('#56753a', 8); }
   else if (id === PLANK) { fill('#8a6439'); fill('#6a4b29', 0, 3, 8, 1); fill('#6a4b29', 0, 7, 8, 1); fill('#6a4b29', 2, 0, 1, 3); fill('#6a4b29', 5, 4, 1, 3); }
@@ -705,13 +869,16 @@ const stick = { id: null, dx: 0, dy: 0 };
 const pointer = { id: null, x: 0, y: 0, mode: null }; // the finger that mines or places
 const stickCentre = () => ({ x: Math.max(92, width * .12), y: height - 112 });
 const keys = new Set();
-const inMenu = () => ['menu', 'bag', 'chest'].some(id => $(id).style.display === 'flex');
+const inMenu = () => ['menu', 'bag', 'chest', 'shop'].some(id => $(id).style.display === 'flex');
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
   const c = stickCentre();
   if (stick.id === null && !pinch && Math.hypot(e.clientX - c.x, e.clientY - c.y) < 88) {
     stick.id = e.pointerId; moveStick(e);
+  } else if (!pinch && !fingers.size && onTrader((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
+    openShop();
+    return;
   } else {
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size === 2) {
@@ -738,9 +905,10 @@ function release(e) {
   if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; }
   if (e.pointerId === pointer.id) {
     const x = Math.floor((pointer.x + camX) / TS), y = Math.floor((pointer.y + camY) / TS);
-    if (e.type === 'pointerup' && TILES[get(x, y)]?.chest && performance.now() - pointer.start < 300 && inReach(x, y) && explored[idx(x, y)] && !boss) {
+    if (e.type === 'pointerup' && usable(get(x, y)) && performance.now() - pointer.start < 300 && inReach(x, y) && explored[idx(x, y)] && !boss) {
       pointer.id = null; mining = null; fingers.delete(e.pointerId);
-      openChest(x, y);
+      if (get(x, y) === BED) { home = { x, y }; changed(); sfx.heart(); toast('Home set. You will wake here'); }
+      else openChest(x, y);
       return;
     }
     // A tap shorter than the delay still places a block.
@@ -785,6 +953,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------- Mining and placing ----------
 let mining = null; // { x, y, done, tick }
+const usable = t => t === BED || !!TILES[t]?.chest;
 const inReach = (x, y) => Math.hypot(x + .5 - (player.x + PW / 2), y + .5 - (player.y + PH / 2)) <= PICKS[player.pick].reach;
 
 function breakTile(x, y) {
@@ -799,13 +968,14 @@ function breakTile(x, y) {
   const item = TILES[t].gives;
   if (item) { player.inv[item] = (player.inv[item] || 0) + cells.length; updateHotbar(); }
   if (TILES[t].chest) delete chests[x + ',' + y];
+  if (t === BED && home?.x === x && home?.y === y) home = null;
   sfx.broke(); changed();
 }
 
 function canPlace(x, y) {
   if (!inside(x, y) || get(x, y) !== AIR || !(player.inv[player.selected] > 0)) return false;
   if ([{ x: player.x, y: player.y, w: PW, h: PH }, ...mobs].some(b => x + 1 > b.x && x < b.x + b.w && y + 1 > b.y && y < b.y + b.h)) return false;
-  if (player.selected === TABLE || player.selected === ANVIL || TILES[player.selected].chest) return solidAt(x, y + 1);
+  if (player.selected === TABLE || player.selected === ANVIL || player.selected === BED || TILES[player.selected].chest) return solidAt(x, y + 1);
   if (player.selected === DOOR) // two tiles tall, standing on something
     return solidAt(x, y + 1) && get(x, y - 1) === AIR && !(x + 1 > player.x && x < player.x + PW && y > player.y && y - 1 < player.y + PH);
   // Stairs and roofs climb diagonally, so they may also hang from a corner.
@@ -835,8 +1005,8 @@ function act(dt) {
     return;
   }
   if (t === AIR || TILES[t].time === Infinity) { mining = null; return; }
-  if (TILES[t].chest) {
-    if (performance.now() - pointer.start < 300) { mining = null; return; } // a short tap opens it
+  if (usable(t)) {
+    if (performance.now() - pointer.start < 300) { mining = null; return; } // a short tap uses it
     if (Object.keys(chests[x + ',' + y] || {}).length) { toast('Empty the chest before breaking it'); mining = null; return; }
   }
   if (!mining || mining.x !== x || mining.y !== y) mining = { x, y, done: 0, tick: 0 };
@@ -927,6 +1097,8 @@ const KINDS = {
   slime: { ai: 'hop', w: .9, h: .7, hp: 22, damage: 7, gold: 2, speed: 2.6 },
   bat: { ai: 'fly', w: .8, h: .55, hp: 15, damage: 7, gold: 3, speed: 3.2, flies: true },
   brute: { ai: 'walk', w: .85, h: 1.4, hp: 40, damage: 11, gold: 5, speed: 2.2 },
+  shade: { ai: 'walk', w: .8, h: 1.3, hp: 30, damage: 11, gold: 5, speed: 2.8, tint: '#453a68' },
+  raider: { ai: 'walk', w: .85, h: 1.5, hp: 30, damage: 8, gold: 6, speed: 2.1, tint: '#a8443a' },
   // pocket dwellers
   stinger: { ai: 'fly', w: .75, h: .5, hp: 20, damage: 9, gold: 6, speed: 4.2, flies: true, tint: '#d8c23a' },
   scarab: { ai: 'walk', w: .95, h: .6, hp: 34, damage: 10, gold: 6, speed: 4, tint: '#c8702a' },
@@ -937,7 +1109,9 @@ const KINDS = {
 const TINTS = ['#6fa04a', '#7f8f9a', '#4f9d8e', '#8a68b8', '#b8567c'];
 
 function makeMob(kind, x, y, surfaceMob) {
-  const k = KINDS[kind], layer = layerAt(y), power = surfaceMob ? 1 : POWER[layer] * (k.tint ? 1.1 : 1);
+  // Surface mobs grow stronger after dark. Raiders also toughen a little as days pass.
+  const k = KINDS[kind], layer = layerAt(y);
+  const power = !surfaceMob ? POWER[layer] * (k.tint ? 1.1 : 1) : kind === 'raider' ? 1 + Math.min(1, day * .08) : isNight() ? 1.6 : 1;
   return { kind, x, y, w: k.w, h: k.h, vx: 0, vy: 0, kx: 0, hp: Math.round(k.hp * power), maxHp: Math.round(k.hp * power),
     damage: Math.round(k.damage * power), gold: Math.round(k.gold * power), tint: k.tint || TINTS[surfaceMob ? 0 : layer], poison: 0, tick: 0, slow: 0,
     grounded: false, wait: Math.random(), flash: 0 };
@@ -948,10 +1122,10 @@ function trySpawn() {
   const px = player.x + PW / 2, py = player.y + PH / 2;
   const atSurface = py < surface[Math.floor(px)] + 6;
   const here = !atSurface && pocketAt(Math.floor(px), Math.floor(py));
-  if (mobs.length >= (atSurface ? 3 : here ? 7 : 5)) return;
+  if (mobs.length >= (atSurface ? (isNight() ? 5 : 3) : here ? 7 : 5)) return;
   // Choose the kind first, so flyers don't win just because they fit in more places.
   const roll = Math.random();
-  const kind = atSurface ? 'slime' : here && roll < .75 ? here.mob : roll < .4 ? 'slime' : roll < .65 ? 'bat' : 'brute';
+  const kind = atSurface ? (isNight() && roll < .5 ? 'shade' : 'slime') : here && roll < .75 ? here.mob : roll < .4 ? 'slime' : roll < .65 ? 'bat' : 'brute';
   const k = KINDS[kind];
   for (let attempt = 0; attempt < 60; attempt++) {
     const angle = Math.random() * Math.PI * 2, far = here ? 9 + Math.random() * 8 : 11 + Math.random() * 7;
@@ -972,7 +1146,10 @@ function trySpawn() {
 function moveMob(m, dt) {
   const k = KINDS[m.kind];
   const dx = player.x + PW / 2 - (m.x + m.w / 2), dy = player.y + PH / 2 - (m.y + m.h / 2);
-  const near = Math.hypot(dx, dy) < 11, speed = k.speed * (m.slow > 0 ? .4 : 1);
+  // Raiders head for your home unless you are close by.
+  const raiding = m.kind === 'raider' && home && Math.hypot(dx, dy) > 6;
+  const goal = raiding ? home.x + .5 - (m.x + m.w / 2) : dx;
+  const near = raiding || m.kind === 'raider' || Math.hypot(dx, dy) < 11, speed = k.speed * (m.slow > 0 ? .4 : 1);
   m.slow = Math.max(0, m.slow - dt);
   if (k.flies) {
     const d = Math.hypot(dx, dy) || 1;
@@ -984,12 +1161,16 @@ function moveMob(m, dt) {
     if (k.ai === 'hop') {
       if (m.grounded) m.vx = 0;
       if (m.grounded && near && m.wait <= 0) { m.vy = -9; m.vx = Math.sign(dx) * speed; m.wait = .8 + Math.random() * .6; }
-    } else m.vx = near && Math.abs(dx) > .3 ? Math.sign(dx) * speed : 0;
+    } else m.vx = near && Math.abs(goal) > .3 ? Math.sign(goal) * speed : 0;
   }
   const nx = m.x + (m.vx + m.kx) * dt;
   m.kx *= Math.max(0, 1 - 7 * dt);
   if (!hits(nx, m.y, m.w, m.h, undefined, true)) m.x = nx;
-  else if (k.ai === 'walk' && m.grounded) m.vy = -10; // hop up ledges
+  else {
+    // A raider stands and batters a building piece; anything else in the way gets hopped.
+    const battering = m.kind === 'raider' && batter(m, Math.sign(m.vx), dt);
+    if (!battering && k.ai === 'walk' && m.grounded) m.vy = -10; // hop up ledges
+  }
   const ny = m.y + m.vy * dt, feet = !k.flies && m.vy > 0 ? m.y + m.h : undefined;
   const blocked = v => hits(m.x, v, m.w, m.h, feet, true);
   m.grounded = false;
@@ -1067,7 +1248,7 @@ function hurt(amount, push, ignoreCooldown) {
   if (player.hp > 0) return;
   const lost = Math.ceil(player.gold * .25);
   player.gold -= lost; player.hp = MAX_HP;
-  stopInput(); spawn(); seenAt = ''; saveNow();
+  raid = null; stopInput(); respawn(); seenAt = ''; saveNow(); // dying ends a raid with no reward
   toast(lost ? 'You died and lost ' + lost + ' gold' : 'You died');
 }
 
@@ -1205,10 +1386,11 @@ function updateCombat(dt) {
   player.cooldown = Math.max(0, player.cooldown - dt);
   if (attackHeld || keys.has('KeyJ')) attack();
 
+  tickTime(dt);
   updateBoss(dt);
   if ((spawnTimer -= dt) <= 0) { spawnTimer = 2.5; if (!boss) trySpawn(); }
   const px = player.x + PW / 2, py = player.y + PH / 2;
-  mobs = mobs.filter(m => Math.hypot(m.x - px, m.y - py) < 30);
+  mobs = mobs.filter(m => m.kind === 'raider' || Math.hypot(m.x - px, m.y - py) < 30);
   for (const m of mobs) {
     moveMob(m, dt);
     if (m.x < player.x + PW && m.x + m.w > player.x && m.y < player.y + PH && m.y + m.h > player.y)
@@ -1263,6 +1445,25 @@ function draw() {
     for (let cx = Math.floor(camX / size); cx * size < camX + width; cx++)
       ctx.drawImage(chunkImage(cx, cy), cx * size - camX, cy * size - camY, size + .5, size + .5);
 
+  // Night falls on the surface only.
+  if (isNight()) {
+    ctx.fillStyle = `rgba(6,10,38,${.58 * darkness()})`;
+    for (let x = Math.floor(camX / TS); x * TS < camX + width; x++)
+      if (inside(x, 0)) { // whole-pixel edges, so neighbouring columns never overlap into stripes
+        const left = Math.round(x * TS - camX);
+        ctx.fillRect(left, 0, Math.round((x + 1) * TS - camX) - left, Math.max(0, (surface[x] + 1) * TS - camY));
+      }
+  }
+  if (trader) {
+    const x = trader.x * TS - camX, y = trader.y * TS - camY, w = trader.w * TS, h = trader.h * TS;
+    if (explored[idx(Math.floor(trader.x + .4), Math.floor(trader.y + .8))]) {
+      ctx.fillStyle = '#6b4a8a'; ctx.fillRect(x, y + h * .32, w, h * .68);
+      ctx.fillStyle = '#d9a77a'; ctx.fillRect(x + w * .2, y + h * .1, w * .6, h * .22);
+      ctx.fillStyle = '#e0b050'; ctx.fillRect(x - w * .1, y + h * .08, w * 1.2, h * .06); ctx.fillRect(x + w * .2, y, w * .6, h * .1);
+      ctx.fillStyle = '#8a6439'; ctx.fillRect(x + (trader.dir > 0 ? -w * .3 : w * .85), y + h * .35, w * .45, h * .4);
+      ctx.fillStyle = '#fff'; ctx.font = '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Trader', x + w / 2, y - 6);
+    }
+  }
   // Door panels swing open as you pass.
   for (let y = Math.floor(camY / TS); y * TS < camY + height; y++)
     for (let x = Math.floor(camX / TS); x * TS < camX + width; x++) {
@@ -1513,7 +1714,7 @@ $('closeBag').onclick = () => { $('bag').style.display = 'none'; };
 let hudText = '';
 function updateDepth() {
   const x = Math.floor(player.x + PW / 2), d = Math.max(0, Math.round(player.y + PH - surface[x]));
-  const text = d < 3 ? 'Surface' : 'Layer ' + (layerAt(player.y + PH / 2) + 1) + ' · depth ' + d;
+  const text = d < 3 ? (raid ? 'Raid!' : (isNight() ? 'Night ' : 'Day ') + day) : 'Layer ' + (layerAt(player.y + PH / 2) + 1) + ' · depth ' + d;
   if (text !== hudText) $('depth').textContent = hudText = text;
   $('hp').style.width = Math.max(0, player.hp) / MAX_HP * 100 + '%';
   const vitals = Math.ceil(player.hp) + ' HP · ' + player.gold + ' gold';
