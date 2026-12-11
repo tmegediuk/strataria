@@ -371,7 +371,7 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 let world, explored, surface, seed;
 const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, gold: 0,
   uniques: [], equip: '', fused: [], armor: 0, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', ench: { weapon: '', tool: '', body: '' },
-  mana: MAX_MANA, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
+  mana: MAX_MANA, run: 0, early: 0, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
 let mobs = [], drops = [], spawnTimer = 6;
 let bossDead = false, boss = null, hazards = [];
 let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
@@ -814,7 +814,8 @@ function spawn() {
 }
 // Clears motion and nearby danger after the player is moved.
 function settle() {
-  player.vx = player.vy = player.kx = 0;
+  player.vx = player.vy = player.kx = player.run = player.early = 0;
+  bits = []; floats = []; shake = freeze = ease = 0;
   player.fallTop = player.y; player.hurtFor = 1.5;
   mobs = []; drops = []; spawnTimer = 6;
   boss = null; hazards = []; shots = []; player.slow = 0;
@@ -1025,6 +1026,40 @@ function reveal() {
   }
 }
 
+// ---------- Impact ----------
+// Debris, damage numbers, screen shake and a brief freeze when a blow lands.
+let bits = [], floats = [], shake = 0, freeze = 0, ease = 0;
+const jolt = pixels => { shake = Math.max(shake, pixels); };
+const pause = seconds => { freeze = Math.max(freeze, seconds); };
+function burst(x, y, color, n = 6, speed = 4) {
+  for (let i = 0; i < n; i++) bits.push({ x: x + (Math.random() - .5) * .4, y: y + (Math.random() - .5) * .4,
+    vx: (Math.random() - .5) * speed * 2, vy: -Math.random() * speed, size: .08 + Math.random() * .1, color, life: .3 + Math.random() * .3 });
+  if (bits.length > 200) bits.splice(0, bits.length - 200);
+}
+function number(x, y, text, color) {
+  floats.push({ x: x + (Math.random() - .5) * .5, y, text: String(text), color, life: .7 });
+  if (floats.length > 30) floats.shift();
+}
+function updateFx(dt) {
+  for (const b of bits) { b.life -= dt; b.vy += 22 * dt; b.x += b.vx * dt; b.y += b.vy * dt; }
+  for (const f of floats) { f.life -= dt; f.y -= 1.6 * dt; }
+  bits = bits.filter(b => b.life > 0); floats = floats.filter(f => f.life > 0);
+}
+function drawFx() {
+  for (const b of bits) {
+    ctx.globalAlpha = Math.min(1, b.life * 4); ctx.fillStyle = b.color;
+    ctx.fillRect(b.x * TS - camX, b.y * TS - camY, b.size * TS, b.size * TS);
+  }
+  ctx.font = 'bold ' + Math.max(12, Math.round(TS * .45)) + 'px system-ui'; ctx.textAlign = 'center';
+  ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.lineJoin = 'round';
+  for (const f of floats) {
+    ctx.globalAlpha = Math.min(1, f.life * 3);
+    ctx.strokeText(f.text, f.x * TS - camX, f.y * TS - camY);
+    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x * TS - camX, f.y * TS - camY);
+  }
+  ctx.globalAlpha = 1;
+}
+
 // ---------- Sound ----------
 let audio;
 function unlockAudio() {
@@ -1054,8 +1089,8 @@ const sfx = {
   hurt: () => beep(130, 55, .22, .12, 'sawtooth'),
   heart: () => beep(520, 990, .16, .07, 'sine'),
   coin: () => beep(880, 1320, .07, .04),
-  roar: () => beep(90, 40, .7, .16, 'sawtooth'),
-  slam: () => beep(80, 30, .3, .2, 'sine'),
+  roar: () => jolt(5) || beep(90, 40, .7, .16, 'sawtooth'),
+  slam: () => jolt(9) || beep(80, 30, .3, .2, 'sine'),
   spike: () => beep(160, 320, .12, .07, 'sawtooth'),
   spit: () => beep(300, 140, .1, .06)
 };
@@ -1154,7 +1189,8 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('atta
 
 let jumpHeld = false;
 function jump() {
-  if (player.jumps >= 2) return;
+  if (player.jumps >= 2) { player.early = .13; return; } // remember it, in case the ground is close
+  if (player.jumps === 1 && !player.grounded) burst(player.x + PW / 2, player.y + PH, '#e8dfcc', 7, 2.5);
   player.vy = -JUMP; player.jumps++; player.grounded = false;
   player.fallTop = player.y; // a jump in mid-air breaks the fall
   sfx.jump();
@@ -1177,14 +1213,15 @@ const usable = t => t === BED || t === ENCHANTER || t === RUNE || !!TILES[t]?.ch
 const inReach = (x, y) => Math.hypot(x + .5 - (player.x + PW / 2), y + .5 - (player.y + PH / 2)) <= PICKS[player.pick].reach;
 
 function breakTile(x, y) {
-  const t = get(x, y);
+  const t = get(x, y), color = mapColor(x, y);
   // Cutting a trunk fells everything above the cut.
   const cells = [[x, y]];
   if (t === TRUNK) for (let yy = y - 1; get(x, yy) === TRUNK; yy--) cells.push([x, yy]);
   // A door comes out in one piece.
   if (t === DOOR && get(x, y - 1) === DOOR_TOP) { world[idx(x, y - 1)] = AIR; invalidate(x, y - 1); }
   if (t === DOOR_TOP && get(x, y + 1) === DOOR) { world[idx(x, y + 1)] = AIR; invalidate(x, y + 1); }
-  for (const [cx, cy] of cells) { world[idx(cx, cy)] = AIR; invalidate(cx, cy); }
+  for (const [cx, cy] of cells) { world[idx(cx, cy)] = AIR; invalidate(cx, cy); burst(cx + .5, cy + .5, color, 9); }
+  jolt(1.5);
   const item = TILES[t].gives;
   if (item) {
     const extra = ORE_COLORS[t] ? (has('greed') ? 1 : has('lucky') && Math.random() < .2 ? 1 : 0) : 0;
@@ -1223,7 +1260,7 @@ function act(dt) {
       world[idx(x, y)] = player.selected + (left ? 1 : 0); player.inv[player.selected]--;
       if (player.selected === DOOR) { world[idx(x, y - 1)] = DOOR_TOP; invalidate(x, y - 1); }
       if (TILES[player.selected].chest) chests[x + ',' + y] = {};
-      invalidate(x, y); updateHotbar(); sfx.place(); changed();
+      invalidate(x, y); updateHotbar(); sfx.place(); changed(); burst(x + .5, y + .9, '#9a8a70', 4, 2);
     }
     return;
   }
@@ -1235,7 +1272,7 @@ function act(dt) {
   if (!mining || mining.x !== x || mining.y !== y) mining = { x, y, done: 0, tick: 0 };
   if ((TILES[t].tier || 0) > PICKS[player.pick].tier) { toast('Needs ' + NEEDS[TILES[t].tier]); mining = null; return; }
   mining.done += dt * PICKS[player.pick].speed * (has('swift') ? 1.35 : has('greed') ? .6 : 1) / TILES[t].time;
-  if ((mining.tick -= dt) <= 0) { sfx.tick(); mining.tick = .18; }
+  if ((mining.tick -= dt) <= 0) { sfx.tick(); mining.tick = .18; burst(x + .5, y + .5, mapColor(x, y), 2, 3); }
   if (mining.done >= 1) { breakTile(x, y); mining = null; }
 }
 
@@ -1279,7 +1316,12 @@ function update(dt) {
   const key = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
   const move = key || (Math.abs(stick.dx) > .2 ? stick.dx : 0);
   if (move) player.face = Math.sign(move);
-  player.vx = move * SPEED * (player.slow > 0 ? .55 : 1) + player.kx;
+  // Ease into and out of a run: quick to answer, but not instant. Less grip in the air.
+  const want = move * SPEED * (player.slow > 0 ? .55 : 1);
+  const grip = (!player.grounded ? 40 : move ? 55 : 70) * dt;
+  player.run += Math.max(-grip, Math.min(grip, want - player.run));
+  player.vx = player.run + player.kx;
+  player.early -= dt; ease *= Math.exp(-14 * dt);
   player.kx *= Math.max(0, 1 - 8 * dt);
 
   const nx = player.x + player.vx * dt;
@@ -1287,8 +1329,8 @@ function update(dt) {
   else {
     // Walk up stairs and single-block ledges without needing to jump.
     const lift = player.grounded && [.27, .52, 1.02].find(l => !hits(nx, player.y - l) && !hits(player.x, player.y - l));
-    if (lift) { player.x = nx; player.y -= lift; }
-    else player.x = slide(player.x, nx, v => hits(v, player.y));
+    if (lift) { player.x = nx; player.y -= lift; ease += lift; } // the view glides up the step
+    else { player.x = slide(player.x, nx, v => hits(v, player.y)); player.run = 0; }
   }
 
   player.vy = Math.min(player.vy + GRAVITY * dt, 24);
@@ -1315,11 +1357,15 @@ function update(dt) {
     if (wasGrounded && player.jumps === 0 && player.vy > 3) player.jumps = 1; // walked off a ledge: one jump left
   } else if (player.vy > 0) {
     player.y = slide(player.y, ny2, v => hits(player.x, v, PW, PH, feet));
-    if (player.vy > 9) sfx.land();
+    if (player.vy > 9) {
+      sfx.land(); burst(player.x + PW / 2, player.y + PH, '#9a8a70', Math.min(12, Math.round(player.vy / 2)), 3);
+      if (player.vy > 17) jolt(4);
+    }
     const fall = player.y - player.fallTop;
     player.vy = 0; player.grounded = true; player.jumps = 0;
     const safe = FLIGHT[player.flight]?.boots ? 16 : 8; // the boots cushion a landing
     if (fall > safe) hurt(Math.round((fall - safe) * 6), 0, true);
+    if (player.early > 0 && player.grounded) { player.early = 0; jump(); } // tapped a moment before landing
   } else {
     player.y = slide(player.y, ny2, v => hits(player.x, v)); player.vy = 0;
   }
@@ -1504,11 +1550,18 @@ function strike(m, damage, fx = {}, repeat = false) {
   if (m === boss) {
     // Bark and scale turn most of a blow aside unless the heart is showing.
     const open = boss.kind === 'warden' || boss.state === 'exposed';
-    boss.hp -= open ? damage : Math.ceil(damage * (boss.kind === 'root' ? .3 : .4));
+    const dealt = open ? damage : Math.ceil(damage * (boss.kind === 'root' ? .3 : .4));
+    boss.hp -= dealt;
     boss.flash = .1;
+    number(boss.x + boss.w / 2, boss.y, dealt, open ? '#ffd27a' : '#bdb6a8');
+    burst(boss.x + boss.w / 2, boss.y + boss.h / 2, open ? '#ffd27a' : '#8a7a60', 5);
+    if (!repeat) { jolt(open ? 4 : 2); pause(.05); }
     if (boss.hp <= 0) killBoss();
   } else {
     m.hp -= damage;
+    number(m.x + m.w / 2, m.y, damage, fx.poison ? '#8fe87a' : '#fff');
+    burst(m.x + m.w / 2, m.y + m.h / 2, m.tint, 4);
+    if (!repeat) { jolt(2); pause(.045); }
     m.kx = away * 9 * Math.max(fx.knock || 1, has('heavy') ? 2 : 1); m.vy = Math.min(m.vy, -4);
     if (fx.poison) m.poison = 3;
     if (fx.slow || has('rime')) m.slow = 2.5;
@@ -1522,6 +1575,7 @@ function kill(m) {
   mobs.splice(mobs.indexOf(m), 1);
   const x = m.x + m.w / 2, y = m.y + m.h / 2;
   drops.push({ x, y, vy: -6, gold: m.gold, age: 0 });
+  burst(x, y, m.tint, 16, 6); jolt(3.5); pause(.06);
   if (has('siphon')) player.mana = Math.min(MAX_MANA, player.mana + 25);
   if (Math.random() < .3) drops.push({ x: x + .3, y, vy: -8, heart: true, age: 0 });
 }
@@ -1534,6 +1588,8 @@ function hurt(amount, push, ignoreCooldown) {
   amount = Math.max(1, Math.round(amount * (has('guard') ? .8 : has('glass') ? 1.5 : 1) * (1 - armor)));
   if (has('steady')) push = 0;
   player.hp -= amount; player.hurtFor = .9; sfx.hurt(); changed();
+  number(player.x + PW / 2, player.y, amount, '#ff7060'); burst(player.x + PW / 2, player.y + PH / 2, '#b4332a', 7);
+  jolt(Math.min(10, 3 + amount / 3)); pause(.07);
   if (push) { player.kx = push; player.vy = Math.min(player.vy, -5); }
   if (player.hp > 0) return;
   const lost = Math.ceil(player.gold * .25);
@@ -1917,7 +1973,10 @@ function updateCombat(dt) {
 function draw() {
   const clamp = (v, max) => Math.max(0, Math.min(max, v));
   camX = Math.round(clamp((player.x + PW / 2) * TS - width / 2, W * TS - width) * scale) / scale;
-  camY = Math.round(clamp((player.y + PH / 2) * TS - height / 2, H * TS - height) * scale) / scale;
+  camY = Math.round(clamp((player.y + ease + PH / 2) * TS - height / 2, H * TS - height) * scale) / scale;
+  // Shake only what is drawn, so taps still land where they did.
+  const steady = [camX, camY];
+  camX += Math.round((Math.random() - .5) * shake * 2); camY += Math.round((Math.random() - .5) * shake * 2);
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#0d0b09'; ctx.fillRect(0, 0, width, height);
@@ -2009,7 +2068,7 @@ function draw() {
     }
     ctx.globalAlpha = 1;
   }
-  const px = player.x * TS - camX, py = player.y * TS - camY, pw = PW * TS, ph = PH * TS;
+  const px = player.x * TS - camX, py = (player.y + ease) * TS - camY, pw = PW * TS, ph = PH * TS;
   const gear = FLIGHT[player.flight];
   if (gear && !gear.boots) { // wings sit behind the body and beat while flying
     const beat = player.flying ? Math.sin(performance.now() / 60) * ph * .12 : player.grounded ? ph * .08 : -ph * .08;
@@ -2066,6 +2125,8 @@ function draw() {
     ctx.stroke();
   }
 
+  drawFx();
+  [camX, camY] = steady;
   const c = stickCentre();
   ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.beginPath(); ctx.arc(c.x, c.y, 58, 0, 7); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(c.x + stick.dx * 36, c.y, 26, 0, 7); ctx.fill();
@@ -2639,7 +2700,13 @@ let last = 0;
 function frame(now) {
   const dt = Math.min((now - last) / 1000, .05);
   last = now;
-  if (!inMenu()) { update(dt); updateCombat(dt); reveal(); act(dt); updateDepth(); draw(); drawMinimap(); }
+  if (!inMenu()) {
+    updateFx(dt);
+    shake = shake > .3 ? shake * Math.exp(-14 * dt) : 0;
+    if (freeze > 0) freeze -= dt; // hold the picture for an instant so a hit registers
+    else { update(dt); updateCombat(dt); reveal(); act(dt); updateDepth(); }
+    draw(); drawMinimap();
+  }
   requestAnimationFrame(frame);
 }
 addEventListener('resize', resize);
