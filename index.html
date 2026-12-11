@@ -48,9 +48,9 @@
   #hpBar { width: 110px; height: 8px; background: #3a1d18; border-radius: 4px; overflow: hidden; }
   #hp { height: 100%; width: 100%; background: #d4523f; }
   #attack { right: calc(env(safe-area-inset-right) + 150px); bottom: 83px;
-    width: 58px; height: 58px; padding: 0; border-radius: 50%; opacity: .85; background: rgba(100,102,108,.7); display: flex; align-items: center; justify-content: center; }
+    width: 58px; height: 58px; padding: 0; border-radius: 50%; opacity: .85; background: rgba(62,64,70,.55); display: flex; align-items: center; justify-content: center; }
   #attack2 { left: calc(env(safe-area-inset-left) + max(92px, 12vw) - 29px); bottom: 178px;
-    width: 58px; height: 58px; padding: 0; border-radius: 50%; opacity: .85; background: rgba(100,102,108,.7); display: flex; align-items: center; justify-content: center; }
+    width: 58px; height: 58px; padding: 0; border-radius: 50%; opacity: .85; background: rgba(62,64,70,.55); display: flex; align-items: center; justify-content: center; }
   #attack2 canvas, #attack2 b { width: 30px; height: 30px; image-rendering: pixelated; font-size: 24px; line-height: 30px; text-align: center; }
   #attack2 span { position: absolute; right: 8px; bottom: 6px; font-size: 13px; font-weight: 700; text-shadow: 0 1px 2px #000; }
   #attack canvas, #attack b { width: 30px; height: 30px; image-rendering: pixelated; font-size: 24px; line-height: 30px; text-align: center; }
@@ -74,13 +74,13 @@
   #recipes small.short { color: #e08a74; }
   #openBag, #openInv { top: calc(env(safe-area-inset-top) + 166px); width: 46px; height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; }
   #openInv { left: calc(env(safe-area-inset-left) + 10px); }
-  #openBag { top: calc(env(safe-area-inset-top) + 148px); right: calc(env(safe-area-inset-right) + 29px); }
+  #openBag { top: calc(env(safe-area-inset-top) + 148px); right: calc(env(safe-area-inset-right) + 10px); }
   #openBag svg, #openInv svg { width: 30px; height: 30px; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0b09; color: #e8dfcc;
     font: 14px/1.4 -apple-system, system-ui, sans-serif;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   #game { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
-  button { font: inherit; color: #fff; background: rgba(100,102,108,.72); border: 0; border-radius: 10px;
+  button { font: inherit; color: #fff; background: rgba(62,64,70,.55); border: 0; border-radius: 10px;
     padding: 10px 14px; touch-action: none; }
   .hud { position: fixed; }
   #top { top: calc(env(safe-area-inset-top) + 8px); left: calc(env(safe-area-inset-left) + 10px);
@@ -457,11 +457,11 @@ function fusedSword() {
 const swordFor = key => key === 'fused' && player.fused.length === 3 ? fusedSword() : UNIQUES[key] || SWORDS[player.sword];
 const activeSword = () => swordFor(player.equip);
 const STATION_RANGE = 5, SIGHT = 7;
-const PW = .7, PH = 1.7, GRAVITY = 32, SPEED = 6.5;
+const PW = .7, PH = 1.7, GRAVITY = 32, SPEED = 8.2;
 // You jump higher and fall faster than everything else does. Holding jump goes about three blocks;
 // letting go early cuts the rise short.
 const LEAP = 50, JUMP = 18, JUMP_CUT = 6, MIN_JUMP = .07;
-const DASH_SPEED = 18, DASH_TIME = .16, DASH_REST = .6;
+const DASH_SPEED = 21, DASH_TIME = .16, DASH_REST = .6;
 const worldKey = n => 'strataria.world.' + n, SAVE_PLAYER = 'strataria.player', SAVE_SLOT = 'strataria.slot';
 // Stone and cave wall per depth layer: warm near the surface, stranger further down.
 const LAYERS = [
@@ -1974,7 +1974,7 @@ function update(dt) {
   }
 
   // a dash in mid-air holds its height
-  player.vy = dashing && !player.grounded ? 0 : Math.min(player.vy + LEAP * dt, 26);
+  player.vy = dashing && !player.grounded ? 0 : Math.min(player.vy + LEAP * dt, 30);
   const wasGrounded = player.grounded;
   // Holding down drops through platforms.
   const down = keys.has('KeyS') || keys.has('ArrowDown') || stick.dy > .75;
