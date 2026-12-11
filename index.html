@@ -11,10 +11,16 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <style>
-  #shop { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box;
+  #shop, #enchant { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box;
     padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); overflow: auto; }
-  #shop button { touch-action: manipulation; }
-  #shop button.chip { background: #2a241a; }
+  #shop button, #enchant button { touch-action: manipulation; }
+  #shop button.chip, #enchant button.chip { background: #2a241a; }
+  #enchant button.chip.on { outline: 2px solid #b48cff; }
+  #enchantList h4 { margin: 12px 0 6px; font-size: 13px; }
+  #enchantList div { display: flex; flex-wrap: wrap; gap: 6px; }
+  #manaBar { width: 110px; height: 5px; background: #1b2140; border-radius: 3px; overflow: hidden; margin-top: 2px; display: none; }
+  #mana { height: 100%; background: #5a7fe8; }
+  #weapon { right: calc(env(safe-area-inset-right) + 116px); bottom: calc(env(safe-area-inset-bottom) + 112px); width: 74px; padding: 7px 0; font-size: 12px; display: none; }
   #shopBuy, #shopSell, #shopBack { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; min-height: 40px; }
   #chest { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box;
     padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); overflow: auto; }
@@ -82,11 +88,12 @@
 </head>
 <body>
 <canvas id="game"></canvas>
-<div class="hud" id="top"><span id="depth"></span><div id="vitals"><div id="hpBar"><div id="hp"></div></div><span id="vitalText"></span></div><button id="openMenu">Menu</button></div>
+<div class="hud" id="top"><span id="depth"></span><div id="vitals"><div id="hpBar"><div id="hp"></div></div><div id="manaBar"><div id="mana"></div></div><span id="vitalText"></span></div><button id="openMenu">Menu</button></div>
 <div class="hud" id="hotbar"></div>
 <button class="hud" id="jump">Jump</button>
 <button class="hud" id="attack">Attack</button>
 <button class="hud" id="openBag">Craft</button>
+<button class="hud" id="weapon">Sword</button>
 <div class="hud" id="toast"></div>
 <div class="hud" id="boss">The Rootbound<div id="bossTrack"><div id="bossHp"></div></div></div>
 <div class="hud" id="shop">
@@ -98,6 +105,12 @@
   <div id="shopSell"></div>
   <p>Buy back what you sold.</p>
   <div id="shopBack"></div>
+</div>
+<div class="hud" id="enchant">
+  <div class="row"><strong>Enchanting table</strong><button id="closeEnchant">Close</button></div>
+  <p id="enchantGold"></p>
+  <p>One enchantment each for your weapons, pickaxe and body. A new one replaces the old.</p>
+  <div id="enchantList"></div>
 </div>
 <div class="hud" id="chest">
   <div class="row"><strong id="chestName">Chest</strong><button id="closeChest">Close</button></div>
@@ -133,7 +146,7 @@ const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COPPER = 4, TIN = 5, IRON = 6, TR
 const SILVER = 11, GOLD = 12, COBALT = 13, JADE = 14, EMBER = 15, VOID = 16, TABLE = 17, ANVIL = 18, RUNE = 19;
 const CHEST = 20, VINE_CHEST = 21, SUN_CHEST = 22, MIRE_CHEST = 23, FROST_CHEST = 24, IRON_CHEST = 25;
 const MOSS = 26, SAND = 27, SNOW = 28, MUD = 29, BRICK = 30, VINE = 31, CACTUS = 32, REED = 33, ICICLE = 34, SCONCE = 35, BUSH = 36, FRUIT = 37;
-const WOOD_WALL = 38, STONE_WALL = 39, PLATFORM = 40, DOOR = 41, DOOR_TOP = 42, STAIR_R = 43, STAIR_L = 44, ROOF_R = 45, ROOF_L = 46, BED = 47;
+const WOOD_WALL = 38, STONE_WALL = 39, PLATFORM = 40, DOOR = 41, DOOR_TOP = 42, STAIR_R = 43, STAIR_L = 44, ROOF_R = 45, ROOF_L = 46, BED = 47, ARROW = 48, ENCHANTER = 49;
 const TILES = [
   null,
   { name: 'Grass', solid: true, time: .45, gives: DIRT },
@@ -178,7 +191,9 @@ const TILES = [
   { name: 'Stairs', solid: true, time: .4, gives: STAIR_R },
   { name: 'Roof', solid: true, time: .4, gives: ROOF_R },
   { name: 'Roof', solid: true, time: .4, gives: ROOF_R },
-  { name: 'Bed', solid: false, time: .8, gives: BED }
+  { name: 'Bed', solid: false, time: .8, gives: BED },
+  { name: 'Arrows', solid: false, time: 0, gives: 0 },
+  { name: 'Enchanting table', solid: false, time: .8, gives: ENCHANTER }
 ];
 // Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
 const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
@@ -190,8 +205,8 @@ const CHESTS = [CHEST, VINE_CHEST, SUN_CHEST, MIRE_CHEST, FROST_CHEST, IRON_CHES
 const FRUIT_HEAL = 25;
 const ORE_COLORS = { [COPPER]: '#d4804a', [TIN]: '#cfd8d6', [IRON]: '#c9a58c' };
 for (let id = SILVER; id <= VOID; id++) ORE_COLORS[id] = TILES[id].color;
-const ITEMS = [FRUIT, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID];
-const PLACEABLE = [DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK];
+const ITEMS = [FRUIT, ARROW, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID];
+const PLACEABLE = [DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK];
 // Best pickaxe is used automatically. Order matters: saves store the position in this list.
 const PICKS = [
   { name: 'Wooden pickaxe', tier: 0, speed: 1, reach: 4.5, color: '#8a6439' },
@@ -222,13 +237,63 @@ const RECIPES = [
   { gives: STAIR_R, count: 4, at: TABLE, grid: [0, 0, [PLANK, 1], 0, [PLANK, 1], 0, [PLANK, 1], 0, 0] },
   { gives: ROOF_R, count: 4, at: TABLE, grid: [0, [PLANK, 1], 0, [PLANK, 1], 0, [PLANK, 1], 0, 0, 0] },
   { gives: BED, at: TABLE, grid: [0, 0, 0, wood2, wood2, wood2, 0, 0, 0] },
+  { gives: ARROW, count: 12, at: TABLE, grid: [[STONE, 1], 0, 0, [PLANK, 1], 0, 0, 0, 0, 0] },
+  { gives: ENCHANTER, at: TABLE, grid: [0, [SILVER, 3], 0, [STONE, 2], [STONE, 2], [STONE, 2], 0, 0, 0] },
+  { bow: 1, at: TABLE, grid: [0, wood2, 0, wood2, 0, 0, 0, wood2, 0] },
+  { wand: 1, at: TABLE, grid: [0, 0, [COPPER, 5], 0, wood2, 0, wood2, 0, 0] },
+  { flight: 'patch', at: TABLE, grid: [wood2, 0, wood2, wood2, [IRON, 4], wood2, wood2, 0, wood2] },
+  { bow: 2, at: ANVIL, grid: [0, [IRON, 3], 0, [IRON, 3], 0, 0, 0, [IRON, 2], 0] },
+  { wand: 2, at: ANVIL, grid: [0, 0, [JADE, 6], 0, [SNOW, 10], 0, wood2, 0, 0] },
+  { flight: 'silver', at: ANVIL, grid: [[SILVER, 5], 0, [SILVER, 5], [SNOW, 4], 0, [SNOW, 4], 0, 0, 0] },
+  { bow: 3, at: ANVIL, grid: [0, [COBALT, 3], 0, [COBALT, 3], 0, 0, 0, [COBALT, 3], 0] },
+  { flight: 'boots', at: ANVIL, grid: [[GOLD, 4], 0, [GOLD, 4], [IRON, 3], 0, [IRON, 3], 0, 0, 0] },
+  { bow: 4, at: ANVIL, grid: [0, [EMBER, 3], 0, [EMBER, 3], 0, 0, 0, [EMBER, 3], 0] },
+  { wand: 3, at: ANVIL, grid: [0, 0, [VOID, 8], 0, [GOLD, 4], 0, wood2, 0, 0] },
+  { flight: 'ember', at: ANVIL, grid: [[EMBER, 5], 0, [EMBER, 5], [VOID, 2], 0, [VOID, 2], 0, 0, 0] },
   { gives: ANVIL, at: TABLE, grid: [[IRON, 2], [IRON, 2], [IRON, 2], 0, [STONE, 2], 0, 0, [STONE, 2], 0] },
   ...PICKS.slice(1).flatMap((p, i) => [
     { sword: i + 1, at: ANVIL, grid: [0, [p.ore, 3], 0, 0, [p.ore, 3], 0, 0, wood2, 0] },
     { pick: i + 1, at: ANVIL, grid: [[p.ore, 2], [p.ore, 2], [p.ore, 2], 0, wood2, 0, 0, wood2, 0] }
   ])
 ];
-const MAX_HP = 100, SWORD_RANGE = 2.3;
+const MAX_HP = 100, SWORD_RANGE = 2.3, SHOT_RANGE = 11, MAX_MANA = 100;
+// Index 0 means none. As with pickaxes, saves store the position and the best one made is used.
+const BOWS = [null,
+  { name: 'Wooden bow', damage: 8, color: '#8a6439' },
+  { name: 'Iron bow', damage: 14, color: '#c9a58c' },
+  { name: 'Cobalt bow', damage: 24, color: '#4f7fe0' },
+  { name: 'Ember bow', damage: 36, color: '#ff6a2a' }];
+const WANDS = [null,
+  { name: 'Spark wand', damage: 15, cost: 10, color: '#ffd45a' },
+  { name: 'Frost wand', damage: 24, cost: 13, color: '#9adfff', slow: true, note: 'slows' },
+  { name: 'Void wand', damage: 38, cost: 18, color: '#d08cff', pierce: true, note: 'passes through foes' }];
+// Wings glide and spare you from falls. Rocket boots are a short hard burst instead.
+const FLIGHT = {
+  patch: { name: 'Patchwork wings', time: 1.3, speed: 5.5, color: '#c9b98a' },
+  silver: { name: 'Silver wings', time: 2.4, speed: 6.5, color: '#e6ecf5' },
+  ember: { name: 'Ember wings', time: 4, speed: 8, color: '#ff7a3a' },
+  boots: { name: 'Rocket boots', time: .7, speed: 13, color: '#f0c43c', boots: true }
+};
+const ENCHANTS = {
+  weapon: { label: 'Weapons', list: {
+    sharp: ['Sharpness', 80, '+25% damage'], keen: ['Keen edge', 90, '1 in 5 hits lands double'], heavy: ['Heavy', 60, 'strong knockback'],
+    echo: ['Echo', 120, '1 in 4 hits repeats'], siphon: ['Siphon', 70, 'kills restore 25 mana'], rime: ['Frost', 90, 'slows enemies'],
+    storm: ['Chain lightning', 140, 'arcs to a second enemy'] } },
+  tool: { label: 'Pickaxe', list: {
+    swift: ['Swift hands', 80, 'mine 35% faster'], seek: ['Prospector', 60, 'nearby ores glow'], lucky: ['Lucky', 90, '1 in 5 ores gives an extra'] } },
+  body: { label: 'Yourself', list: {
+    guard: ['Guard', 120, 'take 20% less damage'], mend: ['Mending', 140, 'slowly heal'], steady: ['Steadfast', 50, 'no knockback'],
+    sight: ['Far sight', 70, 'see further'], thorns: ['Thorns', 80, 'attackers are hurt'], feather: ['Featherfall', 60, 'softer falls'] } }
+};
+// Cursed: strong, with a drawback. You only learn which one after paying.
+const CURSES = {
+  blood: ['weapon', 'Blood pact', '+60% damage, but each hit costs 2 HP'],
+  greed: ['tool', 'Greed', 'double ore, but mine 40% slower'],
+  glass: ['body', 'Glass heart', 'heal quickly, but take 50% more damage']
+};
+const CURSE_PRICE = 45;
+const enchantInfo = (slot, key) => CURSES[key]?.[0] === slot ? [CURSES[key][1], CURSE_PRICE, CURSES[key][2]] : ENCHANTS[slot].list[key];
+const has = key => Object.values(player.ench).includes(key);
 // Swords that cannot be forged. One lies in a chest in each pocket; the first boss drops Thornheart.
 const UNIQUES = {
   thorn: { name: 'Thornheart', damage: 22, color: '#b8d04a', heals: 2, note: 'heals on every hit' },
@@ -255,10 +320,11 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 // ---------- State ----------
 let world, explored, surface, seed;
 const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, gold: 0,
-  uniques: [], equip: '', slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
+  uniques: [], equip: '', weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', ench: { weapon: '', tool: '', body: '' },
+  mana: MAX_MANA, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
 let mobs = [], drops = [], spawnTimer = 6;
 let bossDead = false, boss = null, hazards = [];
-let chests = {}, shots = [], openedChest = '', inPocket = null;
+let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
 let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
 function gainSword(key) {
   if (!player.uniques.includes(key)) player.uniques.push(key);
@@ -416,7 +482,7 @@ function pocketAt(x, y) {
 }
 
 function buildPockets() {
-  const keep = t => t === TABLE || t === ANVIL || TILES[t]?.chest;
+  const keep = t => t === TABLE || t === ANVIL || t === ENCHANTER || TILES[t]?.chest;
   const set = (x, y, t) => { if (inside(x, y) && !keep(world[idx(x, y)])) world[idx(x, y)] = t; };
   pockets().forEach((p, n) => {
     const r = rng(seed + 31 + n), bumps = noise2(seed + 50 + n);
@@ -578,7 +644,7 @@ function updateTrader(dt) {
 }
 
 const SELL = { [PLANK]: 1, [STONE]: 1, [FRUIT]: 4, [COPPER]: 3, [TIN]: 3, [IRON]: 4, [SILVER]: 7, [GOLD]: 9, [COBALT]: 14, [JADE]: 16, [EMBER]: 24, [VOID]: 30 };
-const GOODS = [[FRUIT, 3, 36], [PLANK, 20, 60], [COPPER, 6, 54], [TIN, 6, 54], [IRON, 6, 72], [SILVER, 6, 130], [GOLD, 6, 170],
+const GOODS = [[FRUIT, 3, 36], [ARROW, 30, 30], [PLANK, 20, 60], [COPPER, 6, 54], [TIN, 6, 54], [IRON, 6, 72], [SILVER, 6, 130], [GOLD, 6, 170],
   [BED, 1, 30], [CHEST, 1, 30], [DOOR, 2, 30], [STONE_WALL, 12, 24], [BRICK, 15, 45], [MOSS, 15, 30], [SNOW, 15, 30], [SAND, 15, 30]];
 // Fruit is always for sale; three other goods change every day.
 function offers() {
@@ -652,7 +718,8 @@ function unrle(text, length, max) {
   return a;
 }
 const worldData = () => ({ v: 5, bossDead, chests, clock, day, home, raidDay, sold, bought, seed, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
-const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, gold: player.gold });
+const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, gold: player.gold,
+  weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, ench: player.ench });
 
 // Decodes everything before changing anything, so a damaged save leaves the game as it was.
 function apply(w, p) {
@@ -671,6 +738,15 @@ function apply(w, p) {
   player.hp = Number.isFinite(p?.hp) ? Math.max(1, Math.min(MAX_HP, p.hp)) : MAX_HP;
   player.gold = Number.isSafeInteger(p?.gold) && p.gold > 0 ? p.gold : 0;
   settle();
+  player.bow = BOWS[p?.bow] ? p.bow : 0;
+  player.wand = WANDS[p?.wand] ? p.wand : 0;
+  player.weapon = ['bow', 'wand'].includes(p?.weapon) && player[p.weapon] ? p.weapon : 'sword';
+  player.flights = Array.isArray(p?.flights) ? p.flights.filter(k => FLIGHT.hasOwnProperty(k)) : [];
+  player.flight = player.flights.includes(p?.flight) ? p.flight : '';
+  for (const slot of Object.keys(ENCHANTS)) {
+    const key = p?.ench?.[slot];
+    player.ench[slot] = typeof key === 'string' && (ENCHANTS[slot].list.hasOwnProperty(key) || CURSES[key]?.[0] === slot) ? key : '';
+  }
   player.uniques = Array.isArray(p?.uniques) ? p.uniques.filter(k => UNIQUES.hasOwnProperty(k)) : [];
   player.equip = player.uniques.includes(p?.equip) ? p.equip : '';
   // Older saves only knew whether Thornheart had been won.
@@ -766,6 +842,8 @@ function tileImage(id, layer) {
     for (let x = 0; x < 8; x++) { fill('#9c4a35', x, 7 - x, 1, 3); fill('#c4654a', x, 7 - x, 1, 1); }
   }
   else if (id === BED) { fill('#6a4b29', 0, 3, 1, 5); fill('#6a4b29', 7, 5, 1, 3); fill('#6a4b29', 0, 6, 8, 1); fill('#a03f3f', 1, 4, 6, 2); fill('#e8dfcc', 1, 3, 2, 1); }
+  else if (id === ENCHANTER) { fill('#4a3a66', 1, 4, 6, 2); fill('#2e2442', 2, 6, 4, 2); fill('#e8dfcc', 2, 3, 4, 1); fill('#b48cff', 3, 1, 1, 1); fill('#b48cff', 5, 0, 1, 1); }
+  else if (id === ARROW) { for (let n = 0; n < 5; n++) fill('#8a6439', 1 + n, 6 - n, 1, 1); fill('#cfd8d6', 5, 1, 2, 2); fill('#e8dfcc', 0, 6, 1, 1); fill('#e8dfcc', 1, 7, 1, 1); }
   else if (id === ANVIL) { fill('#8d9096', 0, 3, 8, 2); fill('#62656b', 2, 5, 4, 1); fill('#62656b', 1, 6, 6, 2); } else if (id === TRUNK) { fill('#5b4028', 2, 0, 4, 8); fill('#46301d', 3, 0, 1, 8); speckle('#6e5033', 3); }
   else if (id === LEAVES) { fill('#3f5a2c'); speckle('#2f451f', 12); speckle('#56753a', 8); }
   else if (id === PLANK) { fill('#8a6439'); fill('#6a4b29', 0, 3, 8, 1); fill('#6a4b29', 0, 7, 8, 1); fill('#6a4b29', 2, 0, 1, 3); fill('#6a4b29', 5, 4, 1, 3); }
@@ -804,8 +882,9 @@ function reveal() {
   const px = Math.floor(player.x + PW / 2), py = Math.floor(player.y + PH / 2);
   if (seenAt === px + ',' + py) return;
   seenAt = px + ',' + py;
-  for (let y = py - SIGHT; y <= py + SIGHT; y++) for (let x = px - SIGHT; x <= px + SIGHT; x++) {
-    if (!inside(x, y) || explored[idx(x, y)] || (x - px) ** 2 + (y - py) ** 2 > SIGHT * SIGHT + 2) continue;
+  const sight = SIGHT + (has('sight') ? 3 : 0);
+  for (let y = py - sight; y <= py + sight; y++) for (let x = px - sight; x <= px + sight; x++) {
+    if (!inside(x, y) || explored[idx(x, y)] || (x - px) ** 2 + (y - py) ** 2 > sight * sight + 2) continue;
     explored[idx(x, y)] = 1; invalidate(x, y); changed();
   }
 }
@@ -828,6 +907,7 @@ function beep(freq, to, length, volume = .08, type = 'square') {
   o.start(t); o.stop(t + length);
 }
 const sfx = {
+  bolt: () => beep(720, 240, .12, .06, 'sine'),
   tick: () => beep(180, 90, .05, .05),
   broke: () => beep(140, 50, .14),
   place: () => beep(220, 330, .07, .06, 'triangle'),
@@ -869,7 +949,7 @@ const stick = { id: null, dx: 0, dy: 0 };
 const pointer = { id: null, x: 0, y: 0, mode: null }; // the finger that mines or places
 const stickCentre = () => ({ x: Math.max(92, width * .12), y: height - 112 });
 const keys = new Set();
-const inMenu = () => ['menu', 'bag', 'chest', 'shop'].some(id => $(id).style.display === 'flex');
+const inMenu = () => ['menu', 'bag', 'chest', 'shop', 'enchant'].some(id => $(id).style.display === 'flex');
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
@@ -908,6 +988,7 @@ function release(e) {
     if (e.type === 'pointerup' && usable(get(x, y)) && performance.now() - pointer.start < 300 && inReach(x, y) && explored[idx(x, y)] && !boss) {
       pointer.id = null; mining = null; fingers.delete(e.pointerId);
       if (get(x, y) === BED) { home = { x, y }; changed(); sfx.heart(); toast('Home set. You will wake here'); }
+      else if (get(x, y) === ENCHANTER) openEnchant();
       else openChest(x, y);
       return;
     }
@@ -926,7 +1007,7 @@ canvas.addEventListener('lostpointercapture', release);
 document.addEventListener('gesturestart', e => e.preventDefault());
 addEventListener('wheel', e => { if (!inMenu()) { zoom *= e.deltaY > 0 ? .92 : 1.08; applyZoom(); } });
 function stopInput() {
-  keys.clear(); fingers.clear(); pinch = null; mining = null; attackHeld = false;
+  keys.clear(); fingers.clear(); pinch = null; mining = null; attackHeld = jumpHeld = false;
   pointer.id = stick.id = null; stick.dx = stick.dy = 0;
 }
 
@@ -934,13 +1015,15 @@ let attackHeld = false;
 $('attack').addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); attackHeld = true; attack(); });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('attack').addEventListener(type, () => { attackHeld = false; });
 
+let jumpHeld = false;
 function jump() {
   if (player.jumps >= 2) return;
   player.vy = -JUMP; player.jumps++; player.grounded = false;
   player.fallTop = player.y; // a jump in mid-air breaks the fall
   sfx.jump();
 }
-$('jump').addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); jump(); });
+$('jump').addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); jumpHeld = true; jump(); });
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('jump').addEventListener(type, () => { jumpHeld = false; });
 addEventListener('keydown', e => {
   if (e.target.tagName === 'TEXTAREA' || inMenu()) return;
   keys.add(e.code);
@@ -948,12 +1031,12 @@ addEventListener('keydown', e => {
   if (!e.repeat && e.code === 'KeyJ') attack();
 });
 addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); attackHeld = false; });
+addEventListener('blur', () => { keys.clear(); attackHeld = jumpHeld = false; });
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------- Mining and placing ----------
 let mining = null; // { x, y, done, tick }
-const usable = t => t === BED || !!TILES[t]?.chest;
+const usable = t => t === BED || t === ENCHANTER || !!TILES[t]?.chest;
 const inReach = (x, y) => Math.hypot(x + .5 - (player.x + PW / 2), y + .5 - (player.y + PH / 2)) <= PICKS[player.pick].reach;
 
 function breakTile(x, y) {
@@ -966,7 +1049,10 @@ function breakTile(x, y) {
   if (t === DOOR_TOP && get(x, y + 1) === DOOR) { world[idx(x, y + 1)] = AIR; invalidate(x, y + 1); }
   for (const [cx, cy] of cells) { world[idx(cx, cy)] = AIR; invalidate(cx, cy); }
   const item = TILES[t].gives;
-  if (item) { player.inv[item] = (player.inv[item] || 0) + cells.length; updateHotbar(); }
+  if (item) {
+    const extra = ORE_COLORS[t] ? (has('greed') ? 1 : has('lucky') && Math.random() < .2 ? 1 : 0) : 0;
+    player.inv[item] = (player.inv[item] || 0) + cells.length + extra; updateHotbar();
+  }
   if (TILES[t].chest) delete chests[x + ',' + y];
   if (t === BED && home?.x === x && home?.y === y) home = null;
   sfx.broke(); changed();
@@ -975,7 +1061,7 @@ function breakTile(x, y) {
 function canPlace(x, y) {
   if (!inside(x, y) || get(x, y) !== AIR || !(player.inv[player.selected] > 0)) return false;
   if ([{ x: player.x, y: player.y, w: PW, h: PH }, ...mobs].some(b => x + 1 > b.x && x < b.x + b.w && y + 1 > b.y && y < b.y + b.h)) return false;
-  if (player.selected === TABLE || player.selected === ANVIL || player.selected === BED || TILES[player.selected].chest) return solidAt(x, y + 1);
+  if (player.selected === TABLE || player.selected === ANVIL || player.selected === BED || player.selected === ENCHANTER || TILES[player.selected].chest) return solidAt(x, y + 1);
   if (player.selected === DOOR) // two tiles tall, standing on something
     return solidAt(x, y + 1) && get(x, y - 1) === AIR && !(x + 1 > player.x && x < player.x + PW && y > player.y && y - 1 < player.y + PH);
   // Stairs and roofs climb diagonally, so they may also hang from a corner.
@@ -1011,7 +1097,7 @@ function act(dt) {
   }
   if (!mining || mining.x !== x || mining.y !== y) mining = { x, y, done: 0, tick: 0 };
   if ((TILES[t].tier || 0) > PICKS[player.pick].tier) { toast('Needs ' + NEEDS[TILES[t].tier]); mining = null; return; }
-  mining.done += dt * PICKS[player.pick].speed / TILES[t].time;
+  mining.done += dt * PICKS[player.pick].speed * (has('swift') ? 1.35 : has('greed') ? .6 : 1) / TILES[t].time;
   if ((mining.tick -= dt) <= 0) { sfx.tick(); mining.tick = .18; }
   if (mining.done >= 1) { breakTile(x, y); mining = null; }
 }
@@ -1069,25 +1155,39 @@ function update(dt) {
   }
 
   player.vy = Math.min(player.vy + GRAVITY * dt, 24);
-  const ny = player.y + player.vy * dt;
   const wasGrounded = player.grounded;
   // Holding down drops through platforms.
   const down = keys.has('KeyS') || keys.has('ArrowDown') || stick.dy > .75;
+  // Holding jump flies while there is fuel, which refills on the ground.
+  const gear = FLIGHT[player.flight];
+  const held = jumpHeld || keys.has('Space') || keys.has('KeyW') || keys.has('ArrowUp');
+  player.flying = !!gear && !wasGrounded && held && player.fuel > 0 && (player.flying || player.vy > -4);
+  if (player.flying) {
+    player.fuel -= dt;
+    player.vy = Math.max(-gear.speed, player.vy - (GRAVITY + (gear.boots ? 120 : 40)) * dt);
+    player.fallTop = player.y;
+  } else if (gear && !gear.boots && player.vy > 0) { // wings slow the descent; hold down to drop faster
+    player.vy = Math.min(player.vy, down ? 15 : 4);
+    player.fallTop = player.y;
+  }
+  const ny2 = player.y + player.vy * dt;
   const feet = player.vy > 0 && !down ? player.y + PH : undefined;
   player.grounded = false;
-  if (!hits(player.x, ny, PW, PH, feet)) {
-    player.y = ny;
+  if (!hits(player.x, ny2, PW, PH, feet)) {
+    player.y = ny2;
     if (wasGrounded && player.jumps === 0 && player.vy > 3) player.jumps = 1; // walked off a ledge: one jump left
   } else if (player.vy > 0) {
-    player.y = slide(player.y, ny, v => hits(player.x, v, PW, PH, feet));
+    player.y = slide(player.y, ny2, v => hits(player.x, v, PW, PH, feet));
     if (player.vy > 9) sfx.land();
     const fall = player.y - player.fallTop;
     player.vy = 0; player.grounded = true; player.jumps = 0;
-    if (fall > 8) hurt(Math.round((fall - 8) * 6), 0, true);
+    const safe = FLIGHT[player.flight]?.boots ? 16 : 8; // the boots cushion a landing
+    if (fall > safe) hurt(Math.round((fall - safe) * 6), 0, true);
   } else {
-    player.y = slide(player.y, ny, v => hits(player.x, v)); player.vy = 0;
+    player.y = slide(player.y, ny2, v => hits(player.x, v)); player.vy = 0;
   }
   if (player.grounded || player.vy < 0) player.fallTop = player.y;
+  if (player.grounded) player.fuel = FLIGHT[player.flight]?.time || 0;
   if (move || !player.grounded) changed();
 }
 
@@ -1191,46 +1291,87 @@ function clearLine(ax, ay, bx, by) {
   return true;
 }
 
-function attack() {
-  if (inMenu() || player.cooldown > 0) return;
-  player.cooldown = .38; player.swing = .18; sfx.swing();
+const foes = () => boss ? [boss, ...mobs] : mobs;
+// Nearest enemy in range with nothing solid in the way.
+function aim(range) {
   const px = player.x + PW / 2, py = player.y + PH / 2;
-  let target = null, best = SWORD_RANGE;
-  for (const m of boss ? [boss, ...mobs] : mobs) {
-    const mx = m.x + m.w / 2, my = m.y + m.h / 2;
+  let target = null, best = range;
+  for (const m of foes()) {
     // distance to the closest edge of the mob
     const d = Math.hypot(Math.max(m.x - px, 0, px - m.x - m.w), Math.max(m.y - py, 0, py - m.y - m.h));
-    if (d < best && clearLine(px, py, mx, my)) { target = m; best = d; }
+    if (d < best && clearLine(px, py, m.x + m.w / 2, m.y + m.h / 2)) { target = m; best = d; }
   }
-  const blade = activeSword();
   if (target) {
     const dx = target.x + target.w / 2 - px;
     player.face = Math.sign(dx) || player.face;
     player.aim = Math.atan2(target.y + target.h / 2 - py, dx);
-    sfx.hit();
-    const reachable = m => Math.hypot(m.x + m.w / 2 - px, m.y + m.h / 2 - py) < SWORD_RANGE + .5 && clearLine(px, py, m.x + m.w / 2, m.y + m.h / 2);
-    const struck = blade.cleave ? [...new Set([target, ...(boss ? [boss] : []).concat(mobs).filter(reachable)])] : [target];
-    for (const m of struck) strike(m, blade.damage);
-    if (blade.heals) player.hp = Math.min(MAX_HP, player.hp + blade.heals);
   } else player.aim = player.face > 0 ? 0 : Math.PI;
-  if (blade.bolt) shots.push({ x: px, y: py, vx: Math.cos(player.aim) * 14, vy: Math.sin(player.aim) * 14, damage: Math.ceil(blade.damage * .5), life: .5 });
+  return target;
+}
+function loose(speed, extra) {
+  shots.push({ x: player.x + PW / 2, y: player.y + PH / 2, vx: Math.cos(player.aim) * speed, vy: Math.sin(player.aim) * speed, struck: [], ...extra });
 }
 
-function strike(m, damage) {
-  const blade = activeSword(), away = Math.sign(m.x + m.w / 2 - player.x - PW / 2) || player.face;
+function attack() {
+  if (inMenu() || player.cooldown > 0) return;
+  if (player.weapon === 'bow' && player.bow) {
+    // Arrows and mana are only spent when there is something to aim at.
+    if (!aim(SHOT_RANGE)) return;
+    player.cooldown = .5;
+    if (!(player.inv[ARROW] > 0)) { toast('Out of arrows'); return; }
+    player.inv[ARROW]--; player.swing = .18; sfx.swing(); changed(); updateWeapon();
+    loose(20, { damage: BOWS[player.bow].damage, life: .65, arrow: true });
+    return;
+  }
+  if (player.weapon === 'wand' && player.wand) {
+    const wand = WANDS[player.wand];
+    if (!aim(SHOT_RANGE)) return;
+    player.cooldown = .45;
+    if (player.mana < wand.cost) { toast('Not enough mana'); return; }
+    player.mana -= wand.cost; player.castWait = 1; player.swing = .18; sfx.bolt();
+    loose(15, { damage: wand.damage, life: .8, color: wand.color, slow: wand.slow, pierce: wand.pierce });
+    return;
+  }
+  player.cooldown = .38; player.swing = .18; sfx.swing();
+  const blade = activeSword(), target = aim(SWORD_RANGE);
+  if (target) {
+    const px = player.x + PW / 2, py = player.y + PH / 2;
+    sfx.hit();
+    const reachable = m => Math.hypot(m.x + m.w / 2 - px, m.y + m.h / 2 - py) < SWORD_RANGE + .5 && clearLine(px, py, m.x + m.w / 2, m.y + m.h / 2);
+    const struck = blade.cleave ? [...new Set([target, ...foes().filter(reachable)])] : [target];
+    for (const m of struck) strike(m, blade.damage, blade);
+    if (blade.heals) player.hp = Math.min(MAX_HP, player.hp + blade.heals);
+  }
+  if (blade.bolt) loose(14, { damage: Math.ceil(blade.damage * .5), life: .5 });
+}
+
+// fx are the weapon's own effects; enchantments apply to every weapon. A repeat adds no further repeats.
+function strike(m, damage, fx = {}, repeat = false) {
+  const away = Math.sign(m.x + m.w / 2 - player.x - PW / 2) || player.face;
+  if (m !== boss && !mobs.includes(m)) return;
+  damage *= has('sharp') ? 1.25 : has('blood') ? 1.6 : 1;
+  if (has('keen') && Math.random() < .2) damage *= 2;
+  damage = Math.round(damage);
   m.flash = .12;
+  if (!repeat) {
+    if (has('blood')) { player.hp = Math.max(1, player.hp - 2); changed(); }
+    if (has('storm')) {
+      const next = foes().find(o => o !== m && Math.hypot(o.x - m.x, o.y - m.y) < 4);
+      if (next) { arcs.push({ ax: m.x + m.w / 2, ay: m.y + m.h / 2, bx: next.x + next.w / 2, by: next.y + next.h / 2, life: .15 }); strike(next, damage * .5, {}, true); }
+    }
+  }
   if (m === boss) {
-    if (!boss) return;
     // Bark turns most of a blow aside unless the heart is showing.
     boss.hp -= boss.state === 'exposed' ? damage : Math.ceil(damage * .3);
     if (boss.hp <= 0) killBoss();
-    return;
+  } else {
+    m.hp -= damage;
+    m.kx = away * 9 * Math.max(fx.knock || 1, has('heavy') ? 2 : 1); m.vy = Math.min(m.vy, -4);
+    if (fx.poison) m.poison = 3;
+    if (fx.slow || has('rime')) m.slow = 2.5;
+    if (m.hp <= 0) kill(m);
   }
-  m.hp -= damage;
-  m.kx = away * 9 * (blade.knock || 1); m.vy = Math.min(m.vy, -4);
-  if (blade.poison) m.poison = 3;
-  if (blade.slow) m.slow = 2.5;
-  if (m.hp <= 0) kill(m);
+  if (!repeat && has('echo') && Math.random() < .25 && (m === boss || mobs.includes(m))) strike(m, damage, fx, true);
 }
 
 function kill(m) {
@@ -1238,11 +1379,16 @@ function kill(m) {
   mobs.splice(mobs.indexOf(m), 1);
   const x = m.x + m.w / 2, y = m.y + m.h / 2;
   drops.push({ x, y, vy: -6, gold: m.gold, age: 0 });
+  if (has('siphon')) player.mana = Math.min(MAX_MANA, player.mana + 25);
   if (Math.random() < .3) drops.push({ x: x + .3, y, vy: -8, heart: true, age: 0 });
 }
 
 function hurt(amount, push, ignoreCooldown) {
   if (!ignoreCooldown && player.hurtFor > 0) return;
+  // ignoreCooldown marks a fall
+  if (ignoreCooldown && has('feather')) amount *= .6;
+  amount = Math.max(1, Math.round(amount * (has('guard') ? .8 : has('glass') ? 1.5 : 1)));
+  if (has('steady')) push = 0;
   player.hp -= amount; player.hurtFor = .9; sfx.hurt(); changed();
   if (push) { player.kx = push; player.vy = Math.min(player.vy, -5); }
   if (player.hp > 0) return;
@@ -1396,7 +1542,9 @@ function updateCombat(dt) {
     if (m.x < player.x + PW && m.x + m.w > player.x && m.y < player.y + PH && m.y + m.h > player.y)
     {
       if (KINDS[m.kind].chills && player.hurtFor <= 0) player.slow = 2;
+      const fresh = player.hurtFor <= 0;
       hurt(m.damage, Math.sign(px - (m.x + m.w / 2)) * 9 || 9);
+      if (fresh && has('thorns') && mobs.includes(m)) { m.hp -= 8; m.flash = .12; if (m.hp <= 0) kill(m); }
     }
   }
   // Poison ticks twice a second.
@@ -1407,11 +1555,17 @@ function updateCombat(dt) {
   }
   for (const b of shots) {
     b.life -= dt; b.x += b.vx * dt; b.y += b.vy * dt;
-    if (solidAt(Math.floor(b.x), Math.floor(b.y))) b.life = 0;
-    const hit = b.life > 0 && (boss ? [boss] : []).concat(mobs).find(m => b.x > m.x && b.x < m.x + m.w && b.y > m.y && b.y < m.y + m.h);
-    if (hit) { strike(hit, b.damage); b.life = 0; }
+    if (hits(b.x - .05, b.y - .05, .1, .1, undefined, true)) b.life = 0;
+    const hit = b.life > 0 && foes().find(m => !b.struck.includes(m) && b.x > m.x && b.x < m.x + m.w && b.y > m.y && b.y < m.y + m.h);
+    if (hit) { b.struck.push(hit); strike(hit, b.damage, { slow: b.slow }); if (!b.pierce) b.life = 0; }
   }
   shots = shots.filter(b => b.life > 0);
+  for (const a of arcs) a.life -= dt;
+  arcs = arcs.filter(a => a.life > 0);
+  // Mana returns after a short pause; some enchantments mend you.
+  if ((player.castWait -= dt) <= 0) player.mana = Math.min(MAX_MANA, player.mana + 12 * dt);
+  const mend = has('glass') ? 1.5 : has('mend') ? .6 : 0;
+  if (mend && player.hp < MAX_HP) player.hp = Math.min(MAX_HP, player.hp + mend * dt);
   for (const d of drops) {
     d.age += dt;
     const dist = Math.hypot(px - d.x, py - d.y);
@@ -1504,9 +1658,36 @@ function draw() {
   }
 
   drawBoss();
-  ctx.fillStyle = '#ffe9a0';
-  for (const b of shots) ctx.fillRect(b.x * TS - camX - TS * .18, b.y * TS - camY - TS * .08, TS * .36, TS * .16);
+  for (const b of shots) {
+    ctx.save(); ctx.translate(b.x * TS - camX, b.y * TS - camY); ctx.rotate(Math.atan2(b.vy, b.vx));
+    if (b.arrow) { ctx.fillStyle = '#c9b98a'; ctx.fillRect(-TS * .35, -TS * .04, TS * .7, TS * .08); ctx.fillStyle = '#e6ecf5'; ctx.fillRect(TS * .25, -TS * .09, TS * .16, TS * .18); }
+    else { ctx.fillStyle = b.color || '#ffe9a0'; ctx.fillRect(-TS * .18, -TS * .1, TS * .36, TS * .2); }
+    ctx.restore();
+  }
+  ctx.strokeStyle = '#cfe4ff'; ctx.lineWidth = 2;
+  for (const a of arcs) {
+    ctx.beginPath(); ctx.moveTo(a.ax * TS - camX, a.ay * TS - camY);
+    ctx.lineTo((a.ax + a.bx) / 2 * TS - camX + TS * .2, (a.ay + a.by) / 2 * TS - camY - TS * .25);
+    ctx.lineTo(a.bx * TS - camX, a.by * TS - camY); ctx.stroke();
+  }
+  // Prospector: ores nearby shine, even through rock you have not seen.
+  if (has('seek')) {
+    const cx = Math.floor(player.x), cy = Math.floor(player.y);
+    ctx.globalAlpha = .45 + .35 * Math.sin(performance.now() / 250);
+    for (let y = cy - 9; y <= cy + 9; y++) for (let x = cx - 9; x <= cx + 9; x++) {
+      const color = ORE_COLORS[get(x, y)];
+      if (color) { ctx.fillStyle = color; ctx.fillRect((x + .35) * TS - camX, (y + .35) * TS - camY, TS * .3, TS * .3); }
+    }
+    ctx.globalAlpha = 1;
+  }
   const px = player.x * TS - camX, py = player.y * TS - camY, pw = PW * TS, ph = PH * TS;
+  const gear = FLIGHT[player.flight];
+  if (gear && !gear.boots) { // wings sit behind the body and beat while flying
+    const beat = player.flying ? Math.sin(performance.now() / 60) * ph * .12 : player.grounded ? ph * .08 : -ph * .08;
+    const back = px + (player.face > 0 ? 0 : pw);
+    ctx.fillStyle = gear.color; ctx.beginPath(); ctx.moveTo(back, py + ph * .38);
+    ctx.lineTo(back - player.face * pw * 1.2, py + ph * .12 + beat); ctx.lineTo(back - player.face * pw * .8, py + ph * .62 + beat * .5); ctx.fill();
+  }
   ctx.globalAlpha = player.hurtFor > 0 && Math.floor(player.hurtFor * 12) % 2 ? .35 : 1;
   ctx.fillStyle = '#d9a77a'; ctx.fillRect(px + pw * .15, py, pw * .7, ph * .3);
   ctx.fillStyle = '#4a2f1d'; ctx.fillRect(px + pw * .1, py, pw * .8, ph * .09);
@@ -1515,8 +1696,23 @@ function draw() {
   ctx.fillStyle = '#3d4a5c'; ctx.fillRect(px + pw * .08, py + ph * .72, pw * .34, ph * .28);
   ctx.fillRect(px + pw * .58, py + ph * .72, pw * .34, ph * .28);
   ctx.globalAlpha = 1;
+  if (gear?.boots) {
+    ctx.fillStyle = gear.color; ctx.fillRect(px, py + ph * .9, pw * .45, ph * .1); ctx.fillRect(px + pw * .55, py + ph * .9, pw * .45, ph * .1);
+    if (player.flying) { ctx.fillStyle = '#ff6a2a'; ctx.fillRect(px + pw * .1, py + ph, pw * .25, ph * .2); ctx.fillRect(px + pw * .65, py + ph, pw * .25, ph * .2); }
+  }
+  if (gear && player.fuel < gear.time) { // the flight meter
+    ctx.fillStyle = '#1c1812'; ctx.fillRect(px - 2, py - 8, pw + 4, 4);
+    ctx.fillStyle = gear.color; ctx.fillRect(px - 2, py - 8, (pw + 4) * Math.max(0, player.fuel / gear.time), 4);
+  }
 
-  if (player.swing > 0) {
+  if (player.swing > 0 && player.weapon !== 'sword' && player[player.weapon]) {
+    const w = player.weapon === 'bow' ? BOWS[player.bow] : WANDS[player.wand];
+    ctx.save(); ctx.translate(px + pw / 2, py + ph * .45); ctx.rotate(player.aim);
+    ctx.fillStyle = w.color;
+    if (player.weapon === 'bow') { ctx.strokeStyle = w.color; ctx.lineWidth = Math.max(2, TS * .1); ctx.beginPath(); ctx.arc(TS * .25, 0, TS * .45, -1.2, 1.2); ctx.stroke(); }
+    else { ctx.fillRect(TS * .35, -TS * .05, TS * .7, TS * .1); ctx.fillRect(TS * 1.0, -TS * .13, TS * .26, TS * .26); }
+    ctx.restore();
+  } else if (player.swing > 0) {
     const blade = activeSword();
     const angle = player.aim + (.5 - player.swing / .18) * 1.8 * (Math.cos(player.aim) < 0 ? -1 : 1);
     ctx.save(); ctx.translate(px + pw / 2, py + ph * .45); ctx.rotate(angle);
@@ -1573,6 +1769,25 @@ function swordIcon(w) {
   g.fillStyle = '#6a4b29'; g.fillRect(1, 4, 1, 1); g.fillRect(2, 5, 1, 1); g.fillRect(3, 6, 1, 1); g.fillRect(0, 7, 1, 1); g.fillRect(1, 6, 1, 1);
   return c;
 }
+// Small pictures for bows, wands, wings and boots.
+const GEAR_ART = {
+  bow: [[2, 0, 2, 1], [4, 1, 1, 1], [5, 2, 1, 4], [4, 6, 1, 1], [2, 7, 2, 1]],
+  wand: [[1, 6, 1, 1], [2, 5, 1, 1], [3, 4, 1, 1], [4, 3, 1, 1]],
+  wing: [[0, 1, 3, 1], [5, 1, 3, 1], [0, 2, 4, 2], [4, 2, 4, 2], [1, 4, 2, 2], [5, 4, 2, 2]],
+  boots: [[1, 1, 2, 4], [1, 4, 3, 2], [5, 1, 2, 4], [5, 4, 3, 2]]
+};
+function gearIcon(kind, color) {
+  const c = document.createElement('canvas');
+  c.className = 'icon'; c.width = c.height = 8;
+  const g = c.getContext('2d');
+  g.fillStyle = color; for (const [x, y, w, h] of GEAR_ART[kind]) g.fillRect(x, y, w, h);
+  if (kind === 'bow') { g.fillStyle = '#e8dfcc'; g.fillRect(2, 1, 1, 6); }
+  if (kind === 'wand') g.fillRect(5, 0, 2, 3);
+  if (kind === 'boots') { g.fillStyle = '#ff6a2a'; g.fillRect(2, 6, 1, 2); g.fillRect(6, 6, 1, 2); }
+  return c;
+}
+const flightIcon = key => gearIcon(FLIGHT[key].boots ? 'boots' : 'wing', FLIGHT[key].color);
+
 function el(tag, props, ...children) {
   const e = Object.assign(document.createElement(tag), props);
   e.append(...children);
@@ -1581,6 +1796,7 @@ function el(tag, props, ...children) {
 
 // The hotbar holds dirt, stone and wood, plus any workstations you are carrying.
 function updateHotbar() {
+  updateWeapon();
   const shown = [FRUIT, ...PLACEABLE].filter(id => id === DIRT || id === STONE || id === PLANK || player.inv[id] > 0);
   if (!shown.includes(player.selected)) player.selected = DIRT;
   $('hotbar').replaceChildren(...shown.map(id => {
@@ -1633,6 +1849,32 @@ function renderChest() {
 $('takeAll').onclick = () => { for (const key of Object.keys(held())) take(key); changed(); updateHotbar(); renderChest(); };
 $('closeChest').onclick = () => { $('chest').style.display = 'none'; saveNow(); };
 
+// ---------- Enchanting ----------
+function openEnchant() { saveNow(); stopInput(); $('enchant').style.display = 'flex'; renderEnchant(); sfx.heart(); }
+function enchant(slot, key, price) {
+  player.gold -= price; player.ench[slot] = key; seenAt = '';
+  const [name, , note] = enchantInfo(slot, key);
+  toast(name + ': ' + note); sfx.heart(); changed(); renderEnchant();
+}
+function renderEnchant() {
+  $('enchantGold').textContent = 'You have ' + player.gold + ' gold';
+  const chip = (label, onclick, disabled, on) => el('button', { className: 'chip' + (on ? ' on' : ''), onclick, disabled }, label);
+  const parts = Object.entries(ENCHANTS).flatMap(([slot, group]) => {
+    const now = player.ench[slot];
+    const buttons = Object.entries(group.list).map(([key, [name, price, note]]) =>
+      chip(name + ': ' + note + (now === key ? ' (yours)' : ' · ' + price + ' gold'), () => enchant(slot, key, price), now === key || player.gold < price, now === key));
+    return [el('h4', { textContent: group.label + (now ? ' — ' + enchantInfo(slot, now)[0] : '') }), el('div', {}, ...buttons)];
+  });
+  // A curse lands in a random slot and is never one you already carry.
+  const open = Object.keys(CURSES).filter(key => !has(key));
+  parts.push(el('h4', { textContent: 'Cursed' }), el('div', {}, chip('A random curse: great power, a real price · ' + CURSE_PRICE + ' gold', () => {
+    const key = open[Math.floor(Math.random() * open.length)];
+    enchant(CURSES[key][0], key, CURSE_PRICE);
+  }, player.gold < CURSE_PRICE || !open.length)));
+  $('enchantList').replaceChildren(...parts);
+}
+$('closeEnchant').onclick = () => { $('enchant').style.display = 'none'; saveNow(); };
+
 // ---------- Crafting ----------
 function nearStation(id) {
   if (!id) return true;
@@ -1651,6 +1893,9 @@ function cost(recipe) {
 function blocker(r) {
   for (const gear of ['pick', 'sword'])
     if (r[gear] && player[gear] >= r[gear]) return player[gear] === r[gear] ? 'You have this' : 'You have a better one';
+  for (const gear of ['bow', 'wand'])
+    if (r[gear] && player[gear] >= r[gear]) return player[gear] === r[gear] ? 'You have this' : 'You have a better one';
+  if (r.flight && player.flights.includes(r.flight)) return 'You have this';
   const missing = cost(r).filter(([id, n]) => (player.inv[id] || 0) < n);
   if (missing.length) return 'Missing ' + missing.map(([id, n]) => n - (player.inv[id] || 0) + ' ' + TILES[id].name.toLowerCase()).join(', ');
   if (!nearStation(r.at)) return 'Stand near ' + (r.at === TABLE ? 'a crafting table' : 'an anvil');
@@ -1659,23 +1904,34 @@ function blocker(r) {
 function craft(r) {
   if (blocker(r)) return;
   for (const [id, n] of cost(r)) player.inv[id] -= n;
-  if (r.pick) player.pick = r.pick;
+  if (r.bow || r.wand) { const gear = r.bow ? 'bow' : 'wand'; player[gear] = r[gear]; player.weapon = gear; }
+  else if (r.flight) { player.flights.push(r.flight); player.flight = r.flight; }
+  else if (r.pick) player.pick = r.pick;
   else if (r.sword) { player.sword = r.sword; if (SWORDS[r.sword].damage > activeSword().damage) player.equip = ''; }
   else { player.inv[r.gives] = (player.inv[r.gives] || 0) + (r.count || 1); player.selected = r.gives; }
-  sfx.place(); changed(); updateHotbar(); renderBag();
+  sfx.place(); changed(); updateHotbar(); updateWeapon(); renderBag();
   toast('Made: ' + recipeName(r));
 }
-const recipeName = r => r.pick ? PICKS[r.pick].name : r.sword ? SWORDS[r.sword].name : TILES[r.gives].name + (r.count > 1 ? ' ×' + r.count : '');
-const recipeIcon = r => r.pick ? pickIcon(r.pick) : r.sword ? swordIcon(SWORDS[r.sword]) : icon(r.gives);
+const recipeName = r => r.bow ? BOWS[r.bow].name : r.wand ? WANDS[r.wand].name : r.flight ? FLIGHT[r.flight].name : r.pick ? PICKS[r.pick].name : r.sword ? SWORDS[r.sword].name : TILES[r.gives].name + (r.count > 1 ? ' ×' + r.count : '');
+const recipeIcon = r => r.bow ? gearIcon('bow', BOWS[r.bow].color) : r.wand ? gearIcon('wand', WANDS[r.wand].color) : r.flight ? flightIcon(r.flight) : r.pick ? pickIcon(r.pick) : r.sword ? swordIcon(SWORDS[r.sword]) : icon(r.gives);
 
 let chosen = 1;
 function renderBag() {
   $('items').replaceChildren(
     ...['', ...player.uniques].map(key => {
       const w = UNIQUES[key] || SWORDS[player.sword];
-      return el('button', { className: 'chip' + (player.equip === key ? ' on' : ''), onclick: () => { player.equip = key; changed(); renderBag(); toast(w.name + (w.note ? ': ' + w.note : '')); } },
+      return el('button', { className: 'chip' + (player.weapon === 'sword' && player.equip === key ? ' on' : ''), onclick: () => { player.equip = key; player.weapon = 'sword'; changed(); updateWeapon(); renderBag(); toast(w.name + (w.note ? ': ' + w.note : '')); } },
         swordIcon(w), w.name + ' ' + w.damage);
     }),
+    ...[['bow', BOWS], ['wand', WANDS]].filter(([gear]) => player[gear]).map(([gear, list]) => {
+      const w = list[player[gear]];
+      return el('button', { className: 'chip' + (player.weapon === gear ? ' on' : ''), onclick: () => { player.weapon = gear; changed(); updateWeapon(); renderBag(); toast(w.name + (w.note ? ': ' + w.note : '')); } },
+        gearIcon(gear, w.color), w.name + ' ' + w.damage);
+    }),
+    ...player.flights.map(key => el('button', { className: 'chip' + (player.flight === key ? ' on' : ''),
+      onclick: () => { player.flight = player.flight === key ? '' : key; player.fuel = 0; changed(); renderBag(); toast(player.flight ? FLIGHT[key].name + ' on' : 'Taken off'); } },
+      flightIcon(key), FLIGHT[key].name)),
+    ...Object.entries(player.ench).filter(([, key]) => key).map(([slot, key]) => el('div', { className: 'chip' }, '✦ ' + enchantInfo(slot, key)[0])),
     el('div', { className: 'chip' }, pickIcon(player.pick), PICKS[player.pick].name),
     el('div', { className: 'chip' }, 'Gold ' + player.gold),
     ...ITEMS.filter(id => player.inv[id] > 0).map(id => el('div', { className: 'chip', title: TILES[id].name }, icon(id), TILES[id].name + ' ' + player.inv[id])));
@@ -1695,7 +1951,8 @@ function renderBag() {
   const list = $('recipes'), scroll = list.scrollTop;
   list.replaceChildren(...RECIPES.map((recipe, i) => {
     const why = blocker(recipe);
-    const needs = (recipe.sword ? SWORDS[recipe.sword].damage + ' damage · ' : '') + cost(recipe).map(([id, n]) => n + ' ' + TILES[id].name.toLowerCase()).join(', ');
+    const gear = recipe.sword ? SWORDS[recipe.sword] : BOWS[recipe.bow] || WANDS[recipe.wand];
+    const needs = (gear ? gear.damage + ' damage · ' : recipe.flight ? FLIGHT[recipe.flight].time + 's of flight · ' : '') + cost(recipe).map(([id, n]) => n + ' ' + TILES[id].name.toLowerCase()).join(', ');
     const b = el('button', { className: i === chosen ? 'on' : '' }, recipeIcon(recipe),
       el('div', {}, recipeName(recipe), el('small', { textContent: needs }),
         el('small', { className: why && !why.startsWith('You') ? 'short' : '', textContent: why || 'Ready to craft' })));
@@ -1711,8 +1968,23 @@ function openBag() {
 $('openBag').onclick = openBag;
 $('closeBag').onclick = () => { $('bag').style.display = 'none'; };
 
+// The switch only appears once there is something to switch to.
+function updateWeapon() {
+  if (!player[player.weapon] && player.weapon !== 'sword') player.weapon = 'sword';
+  $('weapon').style.display = player.bow || player.wand ? 'block' : 'none';
+  $('weapon').textContent = player.weapon === 'bow' ? 'Bow · ' + (player.inv[ARROW] || 0) : player.weapon === 'wand' ? 'Wand' : 'Sword';
+  $('manaBar').style.display = player.wand ? 'block' : 'none';
+}
+$('weapon').addEventListener('pointerdown', e => {
+  e.preventDefault(); unlockAudio();
+  const owned = ['sword', 'bow', 'wand'].filter(w => w === 'sword' || player[w]);
+  player.weapon = owned[(owned.indexOf(player.weapon) + 1) % owned.length];
+  updateWeapon(); changed();
+});
+
 let hudText = '';
 function updateDepth() {
+  $('mana').style.width = player.mana / MAX_MANA * 100 + '%';
   const x = Math.floor(player.x + PW / 2), d = Math.max(0, Math.round(player.y + PH - surface[x]));
   const text = d < 3 ? (raid ? 'Raid!' : (isNight() ? 'Night ' : 'Day ') + day) : 'Layer ' + (layerAt(player.y + PH / 2) + 1) + ' · depth ' + d;
   if (text !== hudText) $('depth').textContent = hudText = text;
@@ -1730,7 +2002,7 @@ function openMenu() {
   $('saveText').value = ''; $('newWorld').textContent = 'New world';
   $('menu').style.display = 'flex';
 }
-function enterWorld() { settle(); chunks.clear(); seenAt = ''; hudText = ''; updateHotbar(); }
+function enterWorld() { settle(); chunks.clear(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
 $('openMenu').onclick = openMenu;
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 $('export').onclick = () => {
