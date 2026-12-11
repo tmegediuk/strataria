@@ -221,7 +221,9 @@ const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COPPER = 4, TIN = 5, IRON = 6, TR
 const SILVER = 11, GOLD = 12, COBALT = 13, JADE = 14, EMBER = 15, VOID = 16, TABLE = 17, ANVIL = 18, RUNE = 19;
 const CHEST = 20, VINE_CHEST = 21, SUN_CHEST = 22, MIRE_CHEST = 23, FROST_CHEST = 24, IRON_CHEST = 25;
 const MOSS = 26, SAND = 27, SNOW = 28, MUD = 29, BRICK = 30, VINE = 31, CACTUS = 32, REED = 33, ICICLE = 34, SCONCE = 35, BUSH = 36, FRUIT = 37;
-const WOOD_WALL = 38, STONE_WALL = 39, PLATFORM = 40, DOOR = 41, DOOR_TOP = 42, STAIR_R = 43, STAIR_L = 44, ROOF_R = 45, ROOF_L = 46, BED = 47, ARROW = 48, ENCHANTER = 49, POTION = 50;
+const WOOD_WALL = 38, STONE_WALL = 39, PLATFORM = 40, DOOR = 41, DOOR_TOP = 42, STAIR_R = 43, STAIR_L = 44, ROOF_R = 45, ROOF_L = 46, BED = 47, ARROW = 48, ENCHANTER = 49, POTION = 50, WATER = 51, LAVA = 52;
+// Pools lie still: they never flow, and a block placed into one takes its place.
+const isLiquid = t => t === WATER || t === LAVA;
 // A potion heals far more than fruit, but you can't gulp them one after another.
 const POTION_HEAL = 60, POTION_WAIT = 20;
 const TILES = [
@@ -271,7 +273,9 @@ const TILES = [
   { name: 'Bed', solid: false, time: .8, gives: BED },
   { name: 'Arrows', solid: false, time: 0, gives: 0 },
   { name: 'Enchanting table', solid: false, time: .8, gives: ENCHANTER },
-  { name: 'Healing potion', solid: false, time: 0, gives: 0 }
+  { name: 'Healing potion', solid: false, time: 0, gives: 0 },
+  { name: 'Water', solid: false, time: Infinity, gives: 0 },
+  { name: 'Lava', solid: false, time: Infinity, gives: 0 }
 ];
 // Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
 const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
@@ -577,6 +581,37 @@ function generate(newSeed) {
   buildArena();
   buildPockets();
   buildHollow();
+  fillPools();
+}
+
+// Water, and deeper down lava, settles into hollows in the cave floors.
+function fillPools() {
+  const rand = rng(seed + 31);
+  const free = (x, y) => inside(x, y) && get(x, y) === AIR && y > surface[x] + 8 && !pocketAt(x, y) && !insideArena(x, y) && !insideHollow(x, y);
+  // One row of a pool: open cells walled in at both ends, with something to rest on.
+  const row = (x, y, kind) => {
+    let l = x, r = x;
+    while (free(l - 1, y) && r - l < 18) l--;
+    while (free(r + 1, y) && r - l < 18) r++;
+    if (r - l >= 18 || r - l < 2 || !solidAt(l - 1, y) || !solidAt(r + 1, y)) return null;
+    for (let i = l; i <= r; i++) if (!solidAt(i, y + 1) && get(i, y + 1) !== kind) return null; // water never sits on lava
+    return [l, r];
+  };
+  const left = { [WATER]: 70, [LAVA]: 55 };
+  for (let tries = 0; tries < 30000 && (left[WATER] || left[LAVA]); tries++) {
+    const x = 1 + Math.floor(rand() * (W - 2));
+    let y = 30 + Math.floor(rand() * (H - 33));
+    if (!free(x, y)) continue;
+    while (free(x, y + 1)) y++;
+    const kind = y > H * .62 && rand() < .75 ? LAVA : WATER;
+    if (!left[kind]) continue;
+    let filled = false;
+    for (let level = y, ends; level > y - (kind === LAVA ? 2 : 3) && free(x, level) && (ends = row(x, level, kind)); level--) {
+      for (let i = ends[0]; i <= ends[1]; i++) world[idx(i, level)] = kind;
+      filled = true;
+    }
+    if (filled) left[kind]--;
+  }
 }
 
 // Two ores for each of layers 2 to 4. Only replaces stone, so it can also upgrade an older world.
@@ -1308,7 +1343,7 @@ function chunkImage(cx, cy) {
   for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
     const x = cx * CHUNK + i, y = cy * CHUNK + j, px = i * 16, py = j * 16;
     if (!inside(x, y) || !(open(x, y) || nearOpen(x, y))) continue; // the fog covers these completely
-    const t = world[idx(x, y)], here = y > surface[x] && pocketAt(x, y), version = versionAt(x, y);
+    const wet = isLiquid(world[idx(x, y)]), t = wet ? AIR : world[idx(x, y)], here = y > surface[x] && pocketAt(x, y), version = versionAt(x, y);
     // Below ground there is a wall behind anything that doesn't fill its square.
     const wall = y > surface[x] ? wallImage(layerAt(y), y < surface[x] + 7 ? 1 : 0, version) : null;
     const backdrop = () => {
@@ -1335,7 +1370,7 @@ function chunkImage(cx, cy) {
     }
     if (t === LEAVES) g.drawImage(ragged(x, y, version), px, py);
     else if (t) g.drawImage(tileImage(t, layerAt(y)), px, py);
-    else drawPlant(g, x, y, px, py);
+    else if (!wet) drawPlant(g, x, y, px, py);
   }
   chunks.set(key, c);
   if (chunks.size > 48) chunks.delete(chunks.keys().next().value); // iOS limits canvas memory
@@ -1412,6 +1447,7 @@ const sfx = {
   broke: () => beep(140, 50, .14),
   place: () => beep(220, 330, .07, .06, 'triangle'),
   jump: () => beep(260, 520, .1, .05, 'triangle'),
+  splash: () => beep(300, 90, .18, .05, 'sine'),
   land: () => beep(110, 60, .06, .06, 'sine'),
   swing: () => beep(420, 160, .08, .03, 'triangle'),
   hit: () => beep(200, 70, .09, .09),
@@ -1606,7 +1642,7 @@ function breakTile(x, y) {
 }
 
 function canPlace(x, y) {
-  if (!inside(x, y) || get(x, y) !== AIR || !(player.inv[player.selected] > 0)) return false;
+  if (!inside(x, y) || !(get(x, y) === AIR || isLiquid(get(x, y))) || !(player.inv[player.selected] > 0)) return false;
   if ([{ x: player.x, y: player.y, w: PW, h: PH }, ...mobs].some(b => x + 1 > b.x && x < b.x + b.w && y + 1 > b.y && y < b.y + b.h)) return false;
   if (player.selected === TABLE || player.selected === ANVIL || player.selected === BED || player.selected === ENCHANTER || TILES[player.selected].chest) return solidAt(x, y + 1);
   if (player.selected === DOOR) // two tiles tall, standing on something
@@ -1614,7 +1650,7 @@ function canPlace(x, y) {
   // Stairs and roofs climb diagonally, so they may also hang from a corner.
   const around = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   if (player.selected === STAIR_R || player.selected === ROOF_R) around.push([1, 1], [-1, 1], [1, -1], [-1, -1]);
-  return around.some(([dx, dy]) => inside(x + dx, y + dy) && get(x + dx, y + dy) !== AIR);
+  return around.some(([dx, dy]) => inside(x + dx, y + dy) && get(x + dx, y + dy) !== AIR && !isLiquid(get(x + dx, y + dy)));
 }
 
 function act(dt) {
@@ -1624,7 +1660,7 @@ function act(dt) {
   const t = get(x, y);
   if (boss && reachable) { toast(boss.kind === 'root' ? 'The roots hold fast' : 'Not while it hunts you'); mining = null; return; }
   // A touch either mines or places until the finger lifts, so mining never refills the hole.
-  pointer.mode ||= reachable ? (t === AIR ? 'place' : 'mine') : null;
+  pointer.mode ||= reachable ? (t === AIR || isLiquid(t) ? 'place' : 'mine') : null;
   if (!reachable) { mining = null; return; }
   if (pointer.mode === 'place') {
     if (canPlace(x, y)) {
@@ -1690,7 +1726,12 @@ function update(dt) {
   const move = key || (Math.abs(stick.dx) > .2 ? stick.dx : 0);
   if (move) player.face = Math.sign(move);
   // Ease into and out of a run: quick to answer, but not instant. Less grip in the air.
-  const pace = SPEED * (wears('desert') ? 1.2 : 1), want = move * pace * (player.slow > 0 ? .55 : 1);
+  // What you are wading or swimming in, judged a little below the middle.
+  const wet = (() => { const t = get(Math.floor(player.x + PW / 2), Math.floor(player.y + PH * .65)); return isLiquid(t) ? t : 0; })();
+  if (wet && !player.wet) { sfx.splash(); burst(player.x + PW / 2, player.y + PH * .65, wet === LAVA ? '#ff9a3a' : '#a8d8ff', 10, 4); }
+  player.wet = wet;
+  const drag = wet === LAVA ? .45 : wet ? .65 : 1;
+  const pace = SPEED * (wears('desert') ? 1.2 : 1) * drag, want = move * pace * (player.slow > 0 ? .55 : 1);
   const grip = (!player.grounded ? 40 : move ? 55 : 70) * dt;
   player.run += Math.max(-grip, Math.min(grip, want - player.run));
   player.dashRest -= dt;
@@ -1732,6 +1773,12 @@ function update(dt) {
   } else if (gear && !gear.boots && player.vy > 0) { // wings slow the descent; hold down to drop faster
     player.vy = Math.min(player.vy, down ? 15 : 4);
     player.fallTop = player.y;
+  }
+  if (wet) { // sink slowly, hold jump to swim up, and no fall can hurt you
+    if (held && player.vy > -5) player.vy = Math.max(-5, player.vy - 80 * dt);
+    player.vy = Math.max(-10, Math.min(wet === LAVA ? 2 : down ? 6 : 3, player.vy));
+    player.fallTop = player.y; player.jumps = 0; player.flying = false;
+    if (wet === LAVA) hurt(14, 0);
   }
   const ny2 = player.y + player.vy * dt;
   const feet = player.vy > 0 && !down ? player.y + PH : undefined;
@@ -2781,6 +2828,7 @@ function drawLight() {
       if (ORE_GLOW[t]) glow(x + .5, y + .5, 1.3, ORE_COLORS[t], ORE_GLOW[t] * (.85 + .15 * Math.sin(performance.now() / 700 + x * 3 + y * 5)));
       else if (TILE_GLOW[t]) glow(x + .5, y + .4, TILE_GLOW[t][1], TILE_GLOW[t][0], TILE_GLOW[t][2] * flicker);
       else if (TILES[t]?.chest) glow(x + .5, y + .6, 1.4, '#ffd060', .2);
+      else if (t === LAVA && get(x, y - 1) !== LAVA) glow(x + .5, y + .3, 1.7, '#ff7a28', .22);
     }
   const seen = (x, y) => inside(Math.floor(x), Math.floor(y)) && explored[idx(Math.floor(x), Math.floor(y))];
   for (const d of drops) if (seen(d.x, d.y)) glow(d.x, d.y, .8, d.heart ? '#ff5a70' : '#ffd050', .35);
@@ -3015,6 +3063,22 @@ function paintTrader(now) {
 }
 
 // ---------- Drawing ----------
+function drawPools() {
+  const now = performance.now();
+  for (let y = Math.floor(camY / TS); y * TS < camY + height; y++)
+    for (let x = Math.floor(camX / TS); x * TS < camX + width; x++) {
+      const t = get(x, y);
+      if (!isLiquid(t) || !explored[idx(x, y)]) continue;
+      const lava = t === LAVA, surfaceRow = get(x, y - 1) !== t;
+      const left = Math.round(x * TS - camX), wide = Math.round((x + 1) * TS - camX) - left;
+      const bottom = Math.round((y + 1) * TS - camY);
+      const top = Math.round((y + (surfaceRow ? .16 + Math.sin(now / (lava ? 700 : 350) + x * 1.7) * .05 : 0)) * TS - camY);
+      ctx.fillStyle = lava ? 'rgba(232,92,24,.92)' : 'rgba(52,120,200,.55)';
+      ctx.fillRect(left, top, wide, bottom - top);
+      if (surfaceRow) { ctx.fillStyle = lava ? '#ffd060' : 'rgba(190,230,255,.8)'; ctx.fillRect(left, top, wide, Math.max(2, TS * .1)); }
+      if (lava && (x * 7 + y * 13 + Math.floor(now / 500)) % 5 === 0) { ctx.fillStyle = '#ffb040'; ctx.fillRect(left + wide * .3, top + (bottom - top) * .45, wide * .3, TS * .12); }
+    }
+}
 function draw() {
   const clamp = (v, max) => Math.max(0, Math.min(max, v));
   if (!focus) followCamera(0);
@@ -3099,6 +3163,7 @@ function draw() {
     ctx.lineTo((a.ax + a.bx) / 2 * TS - camX + TS * .2, (a.ay + a.by) / 2 * TS - camY - TS * .25);
     ctx.lineTo(a.bx * TS - camX, a.by * TS - camY); ctx.stroke();
   }
+  drawPools();
   drawLight();
   drawFog();
   drawMotes();
@@ -3707,7 +3772,7 @@ const mapImage = document.createElement('canvas');
 mapImage.width = W; mapImage.height = H;
 const mapPen = mapImage.getContext('2d');
 const MAP_TILES = { [GRASS]: '#6f9440', [DIRT]: '#7d5a3a', [TRUNK]: '#6e5033', [LEAVES]: '#456332', [PLANK]: '#b0814c', [BEDROCK]: '#2a272c',
-  [TABLE]: '#ffd27a', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [BED]: '#d05050', [ENCHANTER]: '#b48cff' };
+  [TABLE]: '#ffd27a', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [BED]: '#d05050', [ENCHANTER]: '#b48cff', [WATER]: '#3a78c8', [LAVA]: '#ff6a1a' };
 function mapColor(x, y) {
   const t = world[idx(x, y)];
   if (t) {
