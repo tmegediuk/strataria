@@ -385,7 +385,11 @@ function fusedSword() {
 const swordFor = key => key === 'fused' && player.fused.length === 3 ? fusedSword() : UNIQUES[key] || SWORDS[player.sword];
 const activeSword = () => swordFor(player.equip);
 const STATION_RANGE = 5, SIGHT = 7;
-const PW = .7, PH = 1.7, GRAVITY = 32, JUMP = 12, SPEED = 6.5;
+const PW = .7, PH = 1.7, GRAVITY = 32, SPEED = 6.5;
+// You jump higher and fall faster than everything else does. Holding jump goes about three blocks;
+// letting go early cuts the rise short.
+const LEAP = 50, JUMP = 18, JUMP_CUT = 6, MIN_JUMP = .07;
+const DASH_SPEED = 18, DASH_TIME = .16, DASH_REST = .6;
 const worldKey = n => 'strataria.world.' + n, SAVE_PLAYER = 'strataria.player', SAVE_SLOT = 'strataria.slot';
 // Stone and cave wall per depth layer: warm near the surface, stranger further down.
 const LAYERS = [
@@ -401,7 +405,7 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 let world, explored, surface, seed;
 const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, gold: 0,
   uniques: [], equip: '', slots: ['s:', DIRT, STONE, PLANK], fused: [], armor: 0, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', ench: { weapon: '', tool: '', body: '' },
-  mana: MAX_MANA, walked: 0, squash: 0, run: 0, early: 0, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
+  mana: MAX_MANA, walked: 0, squash: 0, run: 0, early: 0, jumping: false, jumpTime: 0, dash: 0, dashWay: 0, dashRest: 0, airDash: true, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
 let mobs = [], drops = [], spawnTimer = 6;
 let bossDead = false, boss = null, hazards = [];
 let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
@@ -934,7 +938,8 @@ function spawn() {
 }
 // Clears motion and nearby danger after the player is moved.
 function settle() {
-  player.vx = player.vy = player.kx = player.run = player.early = 0;
+  player.vx = player.vy = player.kx = player.run = player.early = player.dash = player.dashRest = 0;
+  player.jumping = false; focus = null;
   bits = []; floats = []; shake = freeze = ease = 0;
   player.fallTop = player.y; player.hurtFor = 1.5;
   mobs = []; drops = []; spawnTimer = 6;
@@ -1228,6 +1233,17 @@ const sfx = {
 // ---------- Input ----------
 const canvas = $('game'), ctx = canvas.getContext('2d');
 let width = 0, height = 0, scale = 1, TS = 30, camX = 0, camY = 0;
+// The camera lets you move a little before it glides after you.
+let focus = null, goal = null; // in tiles
+function followCamera(dt) {
+  const x = player.x + PW / 2, y = player.y + ease + PH / 2;
+  // after waking, travelling or switching worlds, go straight there
+  if (!focus || Math.hypot(x - focus.x, y - focus.y) > 8) { focus = { x, y }; goal = { x, y }; return; }
+  const near = (v, to, slack) => Math.max(to - slack, Math.min(to + slack, v));
+  goal.x = near(goal.x, x, .6); goal.y = near(goal.y, y, .6);
+  focus.x = near(focus.x + (goal.x - focus.x) * (1 - Math.exp(-8 * dt)), x, 2);
+  focus.y = near(focus.y + (goal.y - focus.y) * (1 - Math.exp(-9 * dt)), y, 2.5);
+}
 function resize() {
   width = innerWidth; height = innerHeight; scale = Math.min(devicePixelRatio || 1, 3);
   canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
@@ -1274,6 +1290,23 @@ canvas.addEventListener('pointerdown', e => {
 function moveStick(e) {
   const c = stickCentre(), clamp = v => Math.max(-1, Math.min(1, v / 46));
   stick.dx = clamp(e.clientX - c.x); stick.dy = clamp(e.clientY - c.y);
+  // a flick is the stick going out to one side from the middle; two in a row dash
+  const side = Math.abs(stick.dx) > .6 ? Math.sign(stick.dx) : 0;
+  if (Math.abs(stick.dx) < .3) flickReady = true;
+  else if (side && flickReady) { flickReady = false; flick(side); }
+}
+let flickReady = true, lastFlick = { side: 0, at: 0 };
+function flick(side) {
+  const now = performance.now();
+  if (side === lastFlick.side && now - lastFlick.at < 350) { lastFlick.side = 0; dash(side); }
+  else lastFlick = { side, at: now };
+}
+function dash(side) {
+  if (player.dashRest > 0 || (!player.grounded && !player.airDash)) return;
+  if (!player.grounded) player.airDash = false; // one in the air until you land
+  player.dash = DASH_TIME; player.dashWay = player.face = side; player.dashRest = DASH_REST; player.jumping = false;
+  burst(player.x + PW / 2, player.y + PH * .6, '#e8dfcc', 8, 3);
+  sfx.swing(); changed();
 }
 canvas.addEventListener('pointermove', e => {
   if (e.pointerId === stick.id) moveStick(e);
@@ -1283,7 +1316,7 @@ canvas.addEventListener('pointermove', e => {
   if (e.pointerId === pointer.id) { pointer.x = e.clientX; pointer.y = e.clientY; }
 });
 function release(e) {
-  if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; }
+  if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; flickReady = true; }
   if (e.pointerId === pointer.id) {
     const x = Math.floor((pointer.x + camX) / TS), y = Math.floor((pointer.y + camY) / TS);
     if (e.type === 'pointerup' && usable(get(x, y)) && performance.now() - pointer.start < 300 && inReach(x, y) && explored[idx(x, y)] && !boss) {
@@ -1310,7 +1343,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 addEventListener('wheel', e => { if ($('map').style.display === 'block') zoomMap(e.deltaY > 0 ? .9 : 1.1, e.clientX, e.clientY); else if (!inMenu()) { zoom *= e.deltaY > 0 ? .92 : 1.08; applyZoom(); } });
 function stopInput() {
   keys.clear(); fingers.clear(); pinch = null; mining = null; attackHeld = jumpHeld = false;
-  pointer.id = stick.id = null; stick.dx = stick.dy = 0;
+  pointer.id = stick.id = null; stick.dx = stick.dy = 0; flickReady = true;
 }
 
 let attackHeld = false;
@@ -1322,6 +1355,7 @@ function jump() {
   if (player.jumps >= 2) { player.early = .13; return; } // remember it, in case the ground is close
   if (player.jumps === 1 && !player.grounded) burst(player.x + PW / 2, player.y + PH, '#e8dfcc', 7, 2.5);
   player.vy = -JUMP; player.jumps++; player.grounded = false;
+  player.jumping = true; player.jumpTime = 0; player.dash = 0; // a jump ends a dash
   player.fallTop = player.y; // a jump in mid-air breaks the fall
   sfx.jump();
 }
@@ -1332,6 +1366,8 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   if (!e.repeat && ['Space', 'KeyW', 'ArrowUp'].includes(e.code)) { e.preventDefault(); jump(); }
   if (!e.repeat && e.code === 'KeyJ') attack();
+  if (!e.repeat && ['KeyA', 'ArrowLeft'].includes(e.code)) flick(-1);
+  if (!e.repeat && ['KeyD', 'ArrowRight'].includes(e.code)) flick(1);
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); attackHeld = jumpHeld = false; });
@@ -1462,7 +1498,13 @@ function update(dt) {
   const want = move * SPEED * (player.slow > 0 ? .55 : 1);
   const grip = (!player.grounded ? 40 : move ? 55 : 70) * dt;
   player.run += Math.max(-grip, Math.min(grip, want - player.run));
-  player.vx = player.run + player.kx;
+  player.dashRest -= dt;
+  const dashing = player.dash > 0;
+  if (dashing) {
+    player.dash -= dt; player.run = player.dashWay * SPEED; player.face = player.dashWay;
+    burst(player.x + PW / 2, player.y + PH * (.3 + Math.random() * .6), '#c9bda8', 1, .6);
+  }
+  player.vx = (dashing ? player.dashWay * DASH_SPEED * (player.slow > 0 ? .55 : 1) : player.run) + player.kx;
   player.early -= dt; ease *= Math.exp(-14 * dt);
   player.squash -= dt; if (player.grounded) player.walked += Math.abs(player.vx) * dt;
   player.kx *= Math.max(0, 1 - 8 * dt);
@@ -1473,20 +1515,24 @@ function update(dt) {
     // Walk up stairs without jumping. A full block needs a jump.
     const lift = player.grounded && [.27, .52].find(l => !hits(nx, player.y - l) && !hits(player.x, player.y - l));
     if (lift) { player.x = nx; player.y -= lift; ease += lift; } // the view glides up the step
-    else { player.x = slide(player.x, nx, v => hits(v, player.y)); player.run = 0; }
+    else { player.x = slide(player.x, nx, v => hits(v, player.y)); player.run = player.dash = 0; }
   }
 
-  player.vy = Math.min(player.vy + GRAVITY * dt, 24);
+  // a dash in mid-air holds its height
+  player.vy = dashing && !player.grounded ? 0 : Math.min(player.vy + LEAP * dt, 26);
   const wasGrounded = player.grounded;
   // Holding down drops through platforms.
   const down = keys.has('KeyS') || keys.has('ArrowDown') || stick.dy > .75;
   // Holding jump flies while there is fuel, which refills on the ground.
   const gear = FLIGHT[player.flight];
   const held = jumpHeld || keys.has('Space') || keys.has('KeyW') || keys.has('ArrowUp');
+  player.jumpTime += dt;
+  if (player.jumping && !held && player.jumpTime >= MIN_JUMP && player.vy < -JUMP_CUT) player.vy = -JUMP_CUT;
+  if (player.vy >= 0) player.jumping = false;
   player.flying = !!gear && !wasGrounded && held && player.fuel > 0 && (player.flying || player.vy > -4);
   if (player.flying) {
     player.fuel -= dt;
-    player.vy = Math.max(-gear.speed, player.vy - (GRAVITY + (gear.boots ? 120 : 40)) * dt);
+    player.vy = Math.max(-gear.speed, player.vy - (LEAP + (gear.boots ? 120 : 40)) * dt);
     player.fallTop = player.y;
   } else if (gear && !gear.boots && player.vy > 0) { // wings slow the descent; hold down to drop faster
     player.vy = Math.min(player.vy, down ? 15 : 4);
@@ -1500,9 +1546,9 @@ function update(dt) {
     if (wasGrounded && player.jumps === 0 && player.vy > 3) player.jumps = 1; // walked off a ledge: one jump left
   } else if (player.vy > 0) {
     player.y = slide(player.y, ny2, v => hits(player.x, v, PW, PH, feet));
-    if (player.vy > 9) {
+    if (player.vy > 12) {
       player.squash = .12; sfx.land(); burst(player.x + PW / 2, player.y + PH, '#9a8a70', Math.min(12, Math.round(player.vy / 2)), 3);
-      if (player.vy > 17) jolt(4);
+      if (player.vy > 22) jolt(4);
     }
     const fall = player.y - player.fallTop;
     player.vy = 0; player.grounded = true; player.jumps = 0;
@@ -1513,7 +1559,7 @@ function update(dt) {
     player.y = slide(player.y, ny2, v => hits(player.x, v)); player.vy = 0;
   }
   if (player.grounded || player.vy < 0) player.fallTop = player.y;
-  if (player.grounded) player.fuel = FLIGHT[player.flight]?.time || 0;
+  if (player.grounded) { player.fuel = FLIGHT[player.flight]?.time || 0; player.airDash = true; }
   if (move || !player.grounded) changed();
 }
 
@@ -2643,8 +2689,9 @@ function paintTrader(now) {
 // ---------- Drawing ----------
 function draw() {
   const clamp = (v, max) => Math.max(0, Math.min(max, v));
-  camX = Math.round(clamp((player.x + PW / 2) * TS - width / 2, W * TS - width) * scale) / scale;
-  camY = Math.round(clamp((player.y + ease + PH / 2) * TS - height / 2, H * TS - height) * scale) / scale;
+  if (!focus) followCamera(0);
+  camX = Math.round(clamp(focus.x * TS - width / 2, W * TS - width) * scale) / scale;
+  camY = Math.round(clamp(focus.y * TS - height / 2, H * TS - height) * scale) / scale;
   // Shake only what is drawn, so taps still land where they did.
   const steady = [camX, camY];
   camX += Math.round((Math.random() - .5) * shake * 2); camY += Math.round((Math.random() - .5) * shake * 2);
@@ -3450,7 +3497,7 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000, .05);
   last = now;
   if (!inMenu()) {
-    updateFx(dt);
+    updateFx(dt); followCamera(dt);
     shake = shake > .3 ? shake * Math.exp(-14 * dt) : 0;
     if (freeze > 0) freeze -= dt; // hold the picture for an instant so a hit registers
     else { update(dt); updateCombat(dt); reveal(); act(dt); updateDepth(); }
