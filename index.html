@@ -1974,7 +1974,8 @@ function wake() {
 function nextMove() {
   const rage = boss.hp < BOSS_HP / 2, move = ['roots', 'seeds', 'leap'][boss.step++ % 3];
   const a = arena(), px = player.x + PW / 2;
-  boss.state = move;
+  boss.state = move; boss.mark = null;
+  boss.move = { roots: 'Root spears', seeds: 'Seed toss', leap: 'Great leap' }[move];
   if (move === 'roots') {
     // Warnings first, then spikes: where you stand, then to either side.
     const offsets = rage ? [0, -3, 3, -6, 6] : [0, -3, 3];
@@ -1985,12 +1986,16 @@ function nextMove() {
     boss.time = 1.9;
   } else if (move === 'seeds') {
     const dx = px - (boss.x + boss.w / 2);
-    for (const spread of rage ? [-6, -3, 0, 3, 6] : [-4, 0, 4])
-      hazards.push({ type: 'seed', x: boss.x + boss.w / 2, y: boss.y + .4, vx: (dx + spread) / 1.1, vy: -11, t: 0 });
-    sfx.spit(); boss.time = 1.6;
+    for (const spread of rage ? [-6, -3, 0, 3, 6] : [-4, 0, 4]) {
+      const x = boss.x + boss.w / 2, y = boss.y + .4, vx = (dx + spread) / 1.1, vy = -11;
+      const air = (-vy + Math.sqrt(vy * vy + 40 * (a.floor - y))) / 20; // when it reaches the floor
+      hazards.push({ type: 'seed', x, y, vx, vy, t: rage ? -.35 : -.5, to: Math.max(a.left + .5, Math.min(a.right - .5, x + vx * air)) });
+    }
+    sfx.spit(); boss.time = 2.1;
   } else {
+    boss.state = 'crouch'; boss.time = rage ? .45 : .65;
     boss.vx = Math.max(-9, Math.min(9, (px - (boss.x + boss.w / 2)) / .8));
-    boss.vy = -13; boss.time = 9;
+    boss.mark = { kind: 'spot', x: landing(boss.vx, -13, a.left, a.right), y: a.floor, r: boss.w / 2 };
   }
 }
 
@@ -2007,10 +2012,11 @@ function updateRoot(dt) {
     if (boss.y >= a.floor - boss.h && boss.vy > 0) {
       boss.y = a.floor - boss.h; boss.vx = boss.vy = 0;
       for (const dir of [-1, 1]) hazards.push({ type: 'wave', x: boss.x + boss.w / 2 + dir * boss.w / 2, dir, t: 0 });
-      sfx.slam(); boss.state = 'exposed'; boss.time = 2.4;
+      sfx.slam(); boss.state = 'exposed'; boss.time = 2.4; boss.mark = null;
     }
   } else if (boss.time <= 0) {
-    if (boss.state === 'exposed' || boss.state === 'wake') { boss.state = 'rest'; boss.time = boss.hp < BOSS_HP / 2 ? .5 : 1; }
+    if (boss.state === 'crouch') { boss.state = 'leap'; boss.vy = -13; boss.time = 9; boss.mark = { ...boss.mark }; sfx.jump(); }
+    else if (boss.state === 'exposed' || boss.state === 'wake') { boss.state = 'rest'; boss.time = boss.hp < BOSS_HP / 2 ? .5 : 1; }
     else if (boss.state === 'rest') nextMove();
     else { boss.state = 'rest'; boss.time = .6; }
   }
@@ -2035,7 +2041,15 @@ function wakeWarden() {
   sfx.roar(); toast('The Hollow Warden: break its crystals'); changed();
 }
 const dropShard = (x, y, delay) => hazards.push({ type: 'shard', x, y, y0: y, vy: 0, t: -delay });
-function orb(x, y, angle, speed) { hazards.push({ type: 'orb', x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, t: 0 }); }
+// A shot waits where it was aimed, showing its path, before it flies.
+function orb(x, y, angle, speed, delay = boss.hp < boss.max / 2 ? .4 : .6) { hazards.push({ type: 'orb', x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, t: -delay }); }
+// Where a leap will come down, and how far something travels before it meets rock.
+const landing = (vx, vy, left, right) => Math.max(left, Math.min(right - boss.w, boss.x + vx * (-2 * vy / GRAVITY))) + boss.w / 2;
+function rayEnd(x, y, vx, vy, far = 24) {
+  const d = Math.hypot(vx, vy) || 1, dx = vx / d * .25, dy = vy / d * .25;
+  for (let i = 0; i < far * 4 && !solidAt(Math.floor(x + dx), Math.floor(y + dy)); i++) { x += dx; y += dy; }
+  return [x, y];
+}
 function updateWarden(dt) {
   const a = hollow(), px = player.x + PW / 2, py = player.y + PH / 2, rage = boss.hp < boss.max / 2;
   boss.time -= dt;
@@ -2051,6 +2065,7 @@ function updateWarden(dt) {
   if (boss.state === 'shield' && !pylons().length) { boss.state = 'fallen'; boss.time = 6; hazards = []; sfx.slam(); toast('The shield breaks'); return; }
   if (boss.time <= 0) {
     boss.state = 'shield';
+    boss.move = boss.step % 2 ? 'Void bolts' : 'Falling shards';
     if (boss.step++ % 2) {
       const aimed = Math.atan2(py - cy, px - cx);
       for (const turn of rage ? [-.5, -.25, 0, .25, .5] : [-.3, 0, .3]) orb(cx, cy, aimed + turn, 7);
@@ -2086,21 +2101,25 @@ function updateUnburied(dt) {
   const glide = (tx, ty, rate) => { b.x += (tx - cx) * Math.min(1, rate * dt); b.y += (ty - cy) * Math.min(1, rate * dt); };
   const side = Math.sign(cx - px) || 1;
   if (b.state === 'rise' || b.state === 'circle') glide(px + Math.sin(performance.now() / 600) * 7, py - 6, 2);
-  else if (b.state === 'aim') glide(px + side * 8, py - 2, 3);
+  else if (b.state === 'aim') {
+    glide(px + side * 8, py - 2, 3);
+    if (b.time > .4) b.target = { x: px, y: py }; // the aim settles before the charge
+  }
   else if (b.state === 'charge') { b.x += b.vx * dt; b.y += b.vy * dt; }
   else if (b.state === 'exposed') glide(px + side * 2.2, py - .8, 2.5);
   else glide(cx, py - 7, 2); // stars and rings, from above
 
   if (b.time <= 0) {
     if (b.state === 'aim') {
-      const d = Math.hypot(px - cx, py - cy) || 1, speed = rage ? 20 : 16;
-      b.vx = (px - cx) / d * speed; b.vy = (py - cy) / d * speed; b.state = 'charge'; b.time = .9; sfx.slam();
+      const to = b.target || { x: px, y: py }, d = Math.hypot(to.x - cx, to.y - cy) || 1, speed = rage ? 20 : 16;
+      b.vx = (to.x - cx) / d * speed; b.vy = (to.y - cy) / d * speed; b.state = 'charge'; b.time = .9; sfx.slam();
     } else if (b.state === 'charge' && rage && b.charges++ < 1) { b.state = 'aim'; b.time = .55; }
     else if (['charge', 'stars', 'burst'].includes(b.state)) { b.state = 'exposed'; b.time = rage ? 2.2 : 2.8; b.charges = 0; }
     else if (b.state === 'rise' || b.state === 'exposed') { b.state = 'circle'; b.time = rage ? .8 : 1.3; }
     else {
       const move = ['aim', 'stars', 'burst'][b.step++ % 3];
-      b.state = move; b.time = move === 'aim' ? .85 : 1.7;
+      b.state = move; b.time = move === 'aim' ? .95 : 1.7;
+      b.move = { aim: 'Death charge', stars: 'Star fall', burst: 'Ring of fire' }[move];
       if (move === 'stars') for (let i = 0; i < (rage ? 11 : 7); i++) {
         const x = px + (i ? (Math.random() - .5) * 18 : 0);
         dropShard(x, py - 11, .7 + i * .1);
@@ -2154,7 +2173,7 @@ function keeperTakes() {
 }
 const spike = (x, delay) => hazards.push({ type: 'spike', x, t: -delay, floor: boss.hall.floor });
 const waves = () => { for (const dir of [-1, 1]) hazards.push({ type: 'wave', x: boss.x + boss.w / 2 + dir * boss.w / 2, dir, t: 0, floor: boss.hall.floor, l: boss.hall.left, r: boss.hall.right }); };
-function setState(state, time) { boss.state = state; boss.time = time; }
+function setState(state, time, move) { boss.state = state; boss.time = time; boss.mark = null; if (move) boss.move = move; }
 function updateKeeper(dt) {
   const b = boss, a = b.hall, px = player.x + PW / 2, py = player.y + PH / 2, rage = b.hp < b.max / 2;
   const floorY = a.floor - b.h, across = v => Math.max(a.left, Math.min(a.right - b.w, v));
@@ -2171,17 +2190,21 @@ function updateKeeper(dt) {
         if (move === 'spores') for (const turn of rage ? [-.6, -.3, 0, .3, .6] : [-.4, 0, .4]) orb(cx, b.y + .6, aimed + turn, 6);
         if (move === 'vines') for (let i = 0; i < (rage ? 5 : 3); i++) spike(Math.floor(across(px + (i ? (i % 2 ? 1 : -1) * 3 * Math.ceil(i / 2) : 0))), .8 + i * .15);
         if (move === 'brood') for (const dx of [-3, 3]) if (mobs.filter(m => m.kind === 'stinger').length < 3) mobs.push(makeMob('stinger', cx + dx, a.top + 1, false));
-        sfx.spit(); setState('attack', 1.7);
+        sfx.spit(); setState('attack', 1.7, { spores: 'Spore volley', vines: 'Grasping vines', brood: 'Wasp brood' }[move]);
       } else setState('exposed', rage ? 2 : 2.6);
     }
   } else if (b.key === 'desert') { // dives under the sand and erupts beneath you
     if (b.state === 'burrow') {
       b.x = across(b.x + Math.sign(px - cx) * Math.min(Math.abs(px - cx), (rage ? 9 : 6.5) * dt));
-      if (done) { setState('warn', rage ? .35 : .55); sfx.spike(); }
+      if (done) {
+        const delay = rage ? .5 : .7;
+        setState('warn', delay, 'Sand burst'); sfx.spike();
+        b.mark = { kind: 'column', x: b.x + b.w / 2, y: a.floor, r: b.w / 2, h: 5 };
+        for (const turn of rage ? [-2.4, -2, -1.57, -1.1, -.7] : [-2.2, -1.57, -.9]) orb(b.x + b.w / 2, a.floor - 1, turn, 8, delay);
+      }
     } else if (b.state === 'warn') {
       if (done) {
         b.vy = -17; setState('erupt', 9); sfx.slam();
-        for (const turn of rage ? [-2.4, -2, -1.57, -1.1, -.7] : [-2.2, -1.57, -.9]) orb(cx, a.floor - 1, turn, 8);
       }
     } else if (b.state === 'erupt') {
       b.vy += GRAVITY * dt; b.y += b.vy * dt;
@@ -2196,12 +2219,15 @@ function updateKeeper(dt) {
     } else if (done) {
       if (b.state === 'rest' && b.step % 3 === 2) {
         b.step++; facePlayer();
+        b.move = 'Tongue lash';
         hazards.push({ type: 'lash', x: b.left ? b.x : b.x + b.w, y: Math.min(a.floor - .6, Math.max(a.top + 1, py)), dir: b.left ? -1 : 1, t: -(rage ? .5 : .75) });
         setState('lash', rage ? .8 : 1.05);
-      } else if (b.state === 'lash') setState('exposed', rage ? 1.6 : 2.3);
+      } else if (b.state === 'crouch') { b.vy = -13; setState('hop', 9); sfx.jump(); }
+      else if (b.state === 'lash') setState('exposed', rage ? 1.6 : 2.3);
       else {
         facePlayer(); b.step++;
-        b.vy = -13; b.vx = Math.max(-10, Math.min(10, (px - cx) / .8)); setState('hop', 9); sfx.jump();
+        b.vx = Math.max(-10, Math.min(10, (px - cx) / .8)); setState('crouch', rage ? .4 : .6, 'Great leap');
+        b.mark = { kind: 'spot', x: landing(b.vx, -13, a.left, a.right), y: a.floor, r: b.w / 2 };
       }
     }
   } else if (b.key === 'tundra') { // ricochets round the hall, then drops, spent
@@ -2214,14 +2240,18 @@ function updateKeeper(dt) {
       b.y = Math.min(floorY, b.y + 12 * dt);
       if (done) setState('hover', 1.8);
     } else {
-      b.y += Math.max(-1, Math.min(1, a.top + .5 - b.y)) * 6 * dt;
+      if (b.state !== 'aim') b.y += Math.max(-1, Math.min(1, a.top + .5 - b.y)) * 6 * dt;
       if (done && b.state === 'wake') setState('hover', 1.2);
       else if (done && b.step++ % 2 === 0) {
         for (let i = 0; i < (rage ? 7 : 4); i++) dropShard(across(px + (i ? (Math.random() - .5) * 16 : 0)), a.top + .3, .7 + i * .12);
+        b.move = 'Icicle rain';
         setState('hover', 1.6);
-      } else if (done) {
+      } else if (done && b.state === 'aim') setState('dash', rage ? 3.4 : 2.8);
+      else if (done) {
         const speed = rage ? 13 : 10;
-        b.vx = speed * (px < cx ? -.8 : .8); b.vy = speed * .6; setState('dash', rage ? 3.4 : 2.8);
+        b.vx = speed * (px < cx ? -.8 : .8); b.vy = speed * .6; setState('aim', rage ? .45 : .7, 'Ricochet dive');
+        const [x, y] = rayEnd(cx, cy, b.vx, b.vy);
+        b.mark = { kind: 'line', x: cx, y: cy, to: [x, y] };
       }
     }
     facePlayer();
@@ -2237,7 +2267,10 @@ function updateKeeper(dt) {
       b.turn = (px < cx) === b.left ? 0 : (b.turn || 0) + dt;
       if (b.turn > (rage ? .5 : .85)) { b.left = !b.left; b.turn = 0; }
       b.x = across(b.x + (b.left ? -1 : 1) * (rage ? 3.4 : 2.4) * dt);
-      if (done) { facePlayer(); setState('windup', rage ? .45 : .7); }
+      if (done) {
+        facePlayer(); setState('windup', rage ? .55 : .8, 'Shield charge');
+        b.mark = { kind: 'lane', x: b.left ? a.left : b.x + b.w, w: b.left ? b.x - a.left : a.right - b.x - b.w, y: a.floor, h: b.h };
+      }
     }
     b.y = floorY;
   }
@@ -2348,10 +2381,12 @@ function updateBoss(dt) {
       if (touches(h.x - .2, h.y - .4, .4, .8)) { hurt(18, awayFrom(h.x)); h.done = true; }
       else if (solidAt(Math.floor(h.x), Math.floor(h.y)) || h.t > 3) h.done = true;
     } else if (h.type === 'orb') {
+      if (h.t < 0) continue;
       h.x += h.vx * dt; h.y += h.vy * dt;
       if (touches(h.x - .25, h.y - .25, .5, .5)) { hurt(16, awayFrom(h.x)); h.done = true; }
       else if (solidAt(Math.floor(h.x), Math.floor(h.y)) || h.t > 3) h.done = true;
     } else {
+      if (h.t < 0) continue;
       h.vy += 20 * dt; h.x += h.vx * dt; h.y += h.vy * dt;
       if (touches(h.x - .25, h.y - .25, .5, .5)) { hurt(11, awayFrom(h.x)); h.done = true; }
       else if (h.t > .1 && solidAt(Math.floor(h.x), Math.floor(h.y))) h.done = true;
@@ -2389,23 +2424,54 @@ function killBoss() {
 
 function drawBoss() {
   const a = arena(), X = x => x * TS - camX, Y = y => y * TS - camY;
+  // Everything that is about to hurt is marked in red first.
+  const red = alpha => `rgba(255,70,55,${(alpha * (.75 + .25 * Math.sin(performance.now() / 70))).toFixed(3)})`;
+  const path = (x1, y1, x2, y2) => {
+    ctx.strokeStyle = red(.75); ctx.lineWidth = Math.max(2, TS * .1); ctx.setLineDash([TS * .35, TS * .2]);
+    ctx.beginPath(); ctx.moveTo(X(x1), Y(y1)); ctx.lineTo(X(x2), Y(y2)); ctx.stroke(); ctx.setLineDash([]);
+  };
+  const spot = (x, y, r) => {
+    ctx.fillStyle = red(.35); ctx.strokeStyle = red(.9); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(X(x), Y(y), r * TS, r * TS * .32, 0, 0, 7); ctx.fill(); ctx.stroke();
+  };
+  const column = (x, y, w, tall) => {
+    ctx.fillStyle = red(.22); ctx.fillRect(X(x - w / 2), Y(y - tall), w * TS, tall * TS);
+    ctx.fillStyle = red(.9); ctx.fillRect(X(x - w / 2), Y(y) - TS * .16, w * TS, TS * .16);
+  };
+  const mark = boss?.mark;
+  if (mark?.kind === 'spot') spot(mark.x, mark.y, mark.r);
+  else if (mark?.kind === 'column') column(mark.x, mark.y, mark.r * 2, mark.h);
+  else if (mark?.kind === 'line') path(mark.x, mark.y, ...mark.to);
+  else if (mark?.kind === 'lane') {
+    ctx.fillStyle = red(.2); ctx.fillRect(X(mark.x), Y(mark.y - mark.h), mark.w * TS, mark.h * TS);
+    ctx.fillStyle = red(.9); ctx.fillRect(X(mark.x), Y(mark.y) - TS * .16, mark.w * TS, TS * .16);
+  }
   for (const h of hazards) {
     const ground = h.floor ?? a.floor;
+    if (h.t < 0) { // still only a warning
+      if (h.type === 'orb') path(h.x, h.y, ...rayEnd(h.x, h.y, h.vx, h.vy));
+      else if (h.type === 'seed') spot(h.to, a.floor, .6);
+      else if (h.type === 'spike') column(h.x + .5, ground, 1, 3);
+      else if (h.type === 'shard') {
+        const [, y] = rayEnd(h.x, h.y0, 0, 1);
+        ctx.fillStyle = red(.2); ctx.fillRect(X(h.x - .25), Y(h.y0), TS * .5, (y - h.y0) * TS);
+        spot(h.x, y + .2, .45);
+      } else if (h.type === 'lash') {
+        ctx.fillStyle = red(.28); ctx.fillRect(X(h.dir > 0 ? h.x : h.x - 11), Y(h.y - .4), 11 * TS, TS * .8);
+      }
+      if (h.type === 'spike' || h.type === 'lash') continue;
+    }
     if (h.type === 'lash') {
       const from = h.dir > 0 ? h.x : h.x - 11;
-      ctx.fillStyle = h.t < 0 ? 'rgba(212,96,122,.3)' : '#d4607a';
-      ctx.fillRect(X(from), Y(h.y) - (h.t < 0 ? 1 : TS * .25), 11 * TS, h.t < 0 ? 2 : TS * .5);
+      ctx.fillStyle = '#d4607a';
+      ctx.fillRect(X(from), Y(h.y) - TS * .25, 11 * TS, TS * .5);
     } else if (h.type === 'shard') {
-      if (h.t < 0) { ctx.fillStyle = 'rgba(190,220,255,.28)'; ctx.fillRect(X(h.x) - 1, Y(h.y0), 2, TS * 9); }
       ctx.fillStyle = '#cfe4ff'; ctx.beginPath(); ctx.moveTo(X(h.x - .2), Y(h.y - .4)); ctx.lineTo(X(h.x + .2), Y(h.y - .4)); ctx.lineTo(X(h.x), Y(h.y + .5)); ctx.fill();
     } else if (h.type === 'orb') {
       ctx.fillStyle = '#c07aff'; ctx.beginPath(); ctx.arc(X(h.x), Y(h.y), TS * .25, 0, 7); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(X(h.x), Y(h.y), TS * .1, 0, 7); ctx.fill();
     } else if (h.type === 'spike') {
-      if (h.t < 0) { // warning
-        ctx.fillStyle = Math.floor(h.t * 10) % 2 ? '#b8d04a' : '#6a4b29';
-        ctx.fillRect(X(h.x), Y(ground) - TS * .18, TS, TS * .18);
-      } else {
+      {
         ctx.fillStyle = '#7a5532'; ctx.beginPath();
         ctx.moveTo(X(h.x + .1), Y(ground)); ctx.lineTo(X(h.x + .5), Y(ground - 3)); ctx.lineTo(X(h.x + .9), Y(ground)); ctx.fill();
       }
@@ -2467,7 +2533,8 @@ function drawUnburied() {
   disc(cx, cy + .45, open ? .45 : .22, open ? (Math.floor(performance.now() / 120) % 2 ? '#ff8a5a' : '#ffd27a') : '#1c0e20');
   if (b.state === 'aim') { // warns where the charge will go
     ctx.strokeStyle = 'rgba(255,90,120,.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx * TS - camX, cy * TS - camY);
-    ctx.lineTo((player.x + PW / 2) * TS - camX, (player.y + PH / 2) * TS - camY); ctx.stroke();
+    const to = b.target || { x: player.x + PW / 2, y: player.y + PH / 2 };
+    ctx.lineTo((cx + (to.x - cx) * 2) * TS - camX, (cy + (to.y - cy) * 2) * TS - camY); ctx.stroke();
   }
 }
 
@@ -2691,7 +2758,7 @@ function drawLight() {
   for (const d of drops) if (seen(d.x, d.y)) glow(d.x, d.y, .8, d.heart ? '#ff5a70' : '#ffd050', .35);
   for (const m of mobs) if (m.kind === 'pylon') glow(m.x + m.w / 2, m.y + m.h / 2, 3, '#7ad0ff', .45);
   for (const b of shots) if (!b.arrow) glow(b.x, b.y, 2, '#ffe08a', .5);
-  for (const h of hazards) if (h.type === 'orb' || h.type === 'seed') glow(h.x, h.y, 1.4, h.type === 'orb' ? '#c07aff' : '#c8e050', .5);
+  for (const h of hazards) if (h.t >= 0 && (h.type === 'orb' || h.type === 'seed')) glow(h.x, h.y, 1.4, h.type === 'orb' ? '#c07aff' : '#c8e050', .5);
   if (boss) {
     const cx = boss.x + boss.w / 2, cy = boss.y + boss.h / 2;
     if (boss.kind === 'warden') glow(cx, cy, 4, '#9a8aff', boss.state === 'fallen' ? .2 : .4);
@@ -3447,7 +3514,8 @@ function updateDepth() {
   const vitals = Math.ceil(player.hp) + ' HP · ' + player.gold + ' gold';
   if ($('vitalText').textContent !== vitals) $('vitalText').textContent = vitals;
   $('boss').style.display = boss ? 'block' : 'none';
-  if (boss) { $('bossHp').style.width = Math.max(0, boss.hp) / boss.max * 100 + '%'; $('bossName').textContent = boss.name; }
+  if (boss) { $('bossHp').style.width = Math.max(0, boss.hp) / boss.max * 100 + '%'; const calm = ['wake', 'rest', 'exposed', 'fallen', 'circle', 'rise', 'burrow', 'stalk'].includes(boss.state);
+    $('bossName').textContent = boss.name + (boss.state === 'exposed' || boss.state === 'fallen' ? ' · strike now!' : !calm && boss.move ? ' · ' + boss.move : ''); }
 }
 
 function openMenu() {
