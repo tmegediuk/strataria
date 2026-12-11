@@ -112,6 +112,17 @@
   #panel button { display: block; width: 100%; margin-top: 8px; touch-action: manipulation; }
   #panel textarea { box-sizing: border-box; width: 100%; height: 70px; margin-top: 8px; font: 16px ui-monospace, monospace;
     -webkit-user-select: text; user-select: text; }
+  #looks { inset: 0; display: none; flex-direction: column; z-index: 3; background: #17140f; box-sizing: border-box; overflow: auto;
+    padding: calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 14px); }
+  #looks > * { flex: none; }
+  #looks button { touch-action: manipulation; }
+  #preview { align-self: center; width: 128px; height: 136px; image-rendering: pixelated; background: #2c3640; border-radius: 12px; margin: 8px 0; }
+  #randomLook { align-self: center; }
+  #lookRows h4 { margin: 12px 0 6px; font-size: 13px; color: #a89c82; }
+  #lookRows div { display: flex; flex-wrap: wrap; gap: 6px; }
+  #lookRows button { min-height: 36px; background: #2a241a; border: 2px solid transparent; }
+  #lookRows button.swatch { width: 36px; height: 36px; padding: 0; }
+  #lookRows button.on { border-color: #fff0c0; }
   #toast { left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 214px); background: rgba(0,0,0,.7);
     padding: 6px 12px; border-radius: 8px; opacity: 0; transition: opacity .3s; pointer-events: none; white-space: nowrap; }
 </style>
@@ -176,6 +187,7 @@
 <div class="hud" id="menu"><div id="panel">
   <strong>Strataria</strong>
   <button id="resume">Resume</button>
+  <button id="openLooks">Character</button>
   <p id="questText"></p>
   <div id="seedText"></div>
   <button id="openLore">Lore notes</button>
@@ -186,6 +198,12 @@
   <button id="import">Import save</button>
   <textarea id="saveText" placeholder="Export puts your save here. Paste a save here, then tap Import." autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
 </div></div>
+<div class="hud" id="looks">
+  <div class="row"><strong>Your character</strong><button id="closeLooks">Done</button></div>
+  <canvas id="preview" width="160" height="170"></canvas>
+  <button id="randomLook">Randomize</button>
+  <div id="lookRows"></div>
+</div>
 <div class="hud" id="lore">
   <div class="row"><strong>Lore notes</strong><button id="closeLore">Close</button></div>
   <div id="loreList"></div>
@@ -404,7 +422,7 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 // ---------- State ----------
 let world, explored, surface, seed;
 const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, gold: 0,
-  uniques: [], equip: '', slots: ['s:', DIRT, STONE, PLANK], fused: [], armor: 0, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', ench: { weapon: '', tool: '', body: '' },
+  uniques: [], equip: '', slots: ['s:', DIRT, STONE, PLANK], fused: [], armor: 0, look: {}, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', ench: { weapon: '', tool: '', body: '' },
   mana: MAX_MANA, walked: 0, squash: 0, run: 0, early: 0, jumping: false, jumpTime: 0, dash: 0, dashWay: 0, dashRest: 0, airDash: true, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
 let mobs = [], drops = [], spawnTimer = 6;
 let bossDead = false, boss = null, hazards = [];
@@ -969,7 +987,7 @@ function unrle(text, length, max) {
 }
 const worldData = () => ({ v: 7, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, raidDay, sold, bought, seed, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, gold: player.gold,
-  armor: player.armor, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, ench: player.ench });
+  armor: player.armor, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, ench: player.ench });
 
 // Decodes everything before changing anything, so a damaged save leaves the game as it was.
 function apply(w, p) {
@@ -1001,6 +1019,7 @@ function apply(w, p) {
   player.fused = Array.isArray(p?.fused) && p.fused.length === 3 && p.fused.every(k => UNIQUES.hasOwnProperty(k)) ? p.fused : [];
   player.equip = player.uniques.includes(p?.equip) || (p?.equip === 'fused' && player.fused.length) ? p.equip : '';
   player.armor = ARMOR[p?.armor] ? p.armor : 0;
+  player.look = cleanLook(p?.look);
   // Older saves had a fixed hotbar of dirt, stone and wood; start from that.
   const saved = Array.isArray(p?.slots) ? p.slots.slice(0, 80) : ['s:', DIRT, STONE, PLANK];
   player.slots = saved.map((key, i) => (ITEMS.includes(key) || (typeof key === 'string' && /^(s:[a-z]*|bow|wand)$/.test(key))) && saved.indexOf(key) === i ? key : null);
@@ -1415,7 +1434,7 @@ const stick = { id: null, dx: 0, dy: 0 };
 const pointer = { id: null, x: 0, y: 0, mode: null }; // the finger that mines or places
 const stickCentre = () => ({ x: Math.max(92, width * .12), y: height - 112 });
 const keys = new Set();
-const inMenu = () => ['menu', 'inv', 'bag', 'chest', 'shop', 'enchant', 'lore', 'map'].some(id => ['flex', 'block'].includes($(id).style.display));
+const inMenu = () => ['menu', 'looks', 'inv', 'bag', 'chest', 'shop', 'enchant', 'lore', 'map'].some(id => ['flex', 'block'].includes($(id).style.display));
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
@@ -2702,6 +2721,70 @@ function drawMotes() {
   ctx.globalAlpha = 1;
 }
 
+// ---------- Appearance ----------
+// A look is a position in each of these lists. The first entry of each is how you started out.
+const CLOTH = ['#9a4f3a', '#3d4a5c', '#2a1d12', '#3f7a52', '#4f6fb0', '#7a52a0', '#c2587a', '#c9962f', '#d4702a', '#2f6f78', '#e8e2d4', '#8a8a92', '#34303a', '#7a5632'];
+const LOOKS = {
+  skin: ['Skin', ['#d9a77a', '#f3d0b0', '#e8bd93', '#c08a5c', '#9a6640', '#74492e', '#54331f', '#9ab87a', '#a8b4e0']],
+  style: ['Hair style', ['Short', 'Long', 'Ponytail', 'Spiky', 'Bun', 'Mohawk', 'Bald']],
+  hair: ['Hair color', ['#4a2f1d', '#1c1418', '#8a5a2c', '#e0bc6a', '#b8482a', '#e8e2d4', '#8a8a92', '#4f6fd0', '#4f9a5a', '#8a52c0', '#d86aa0']],
+  eyes: ['Eyes', ['#1a1310', '#5a3418', '#2f6fd0', '#2f8a4a', '#8a3ac0', '#b03028']],
+  clothes: ['Clothes', ['Shirt', 'Tunic', 'Vest', 'Long coat', 'Dress', 'Overalls']],
+  top: ['Top color', CLOTH],
+  legs: ['Legs color', [CLOTH[1], CLOTH[0], ...CLOTH.slice(2)]],
+  shoes: ['Shoe color', [CLOTH[2], CLOTH[0], CLOTH[1], ...CLOTH.slice(3)]]
+};
+const cleanLook = look => Object.fromEntries(Object.entries(LOOKS).map(([k, [, list]]) => [k, Number.isInteger(look?.[k]) && look[k] >= 0 && look[k] < list.length ? look[k] : 0]));
+const looked = k => LOOKS[k][1][player.look[k] || 0];
+
+// Hair and clothes on top of the plain body. Armor covers the clothes.
+function dress({ neck, crown, hip }, hair, armor) {
+  const style = looked('style'), clothes = looked('clothes'), top = looked('top'), legs = looked('legs');
+  if (!armor) {
+    const dark = tone(top, -.35);
+    if (clothes === 'Shirt') P(tone(top, -.45), -3, neck + 3, 6, 1); // belt
+    else if (clothes === 'Tunic') { P(top, -3, hip - 1, 6, 2); P(dark, -3, hip + 1, 6, 1); P('#6a4b29', -3, hip - 2, 6, 1); }
+    else if (clothes === 'Vest') { P('#e8e2d4', 0, neck, 2, hip - neck); P(dark, -1, neck, 1, hip - neck); P(dark, 2, neck, 1, hip - neck); }
+    else if (clothes === 'Long coat') { P(top, -4, hip - 1, 3, -hip - 1); P(top, 1, hip - 1, 2, -hip - 1); P(dark, -4, -3, 3, 1); P(dark, 1, -3, 2, 1); P('#e0b050', 1, neck + 1, 1, 1); P('#e0b050', 1, neck + 3, 1, 1); }
+    else if (clothes === 'Dress') { P(top, -3, hip, 6, 1); P(top, -4, hip + 1, 8, 1); P(top, -5, hip + 2, 9, 1); P(dark, -5, hip + 3, 9, 1); }
+    else if (clothes === 'Overalls') { P(legs, -3, hip - 3, 6, 3); P(legs, -2, neck, 1, 3); P(legs, 1, neck, 1, 3); P('#e0b050', -2, hip - 3, 1, 1); P('#e0b050', 1, hip - 3, 1, 1); }
+  }
+  const shade = tone(looked('skin'), -.15);
+  if (style === 'Long') { P(hair, -4, crown + 1, 2, 8); P(hair, -3, crown + 2, 2, 5); }
+  else if (style === 'Ponytail') { P(hair, -5, crown + 2, 2, 2); P(hair, -6, crown + 3, 2, 5); P('#c23a30', -4, crown + 2, 1, 2); }
+  else if (style === 'Spiky') for (const [x, h] of [[-3, 2], [-1, 3], [1, 2], [3, 1]]) P(hair, x, crown - h, 1, h);
+  else if (style === 'Bun') { P(hair, -5, crown - 1, 3, 3); P(hair, -4, crown - 2, 2, 1); }
+  else if (style === 'Mohawk') { P(shade, -3, crown, 6, 2); P(looked('skin'), -3, crown + 2, 1, 2); P(hair, -2, crown - 3, 3, 5); P(hair, 1, crown - 2, 1, 2); }
+  else if (style === 'Bald') { P(looked('skin'), -2, crown, 5, 2); P(looked('skin'), -3, crown + 1, 1, 3); P(tone(looked('skin'), .25), 0, crown, 2, 1); }
+}
+const lookColors = () => ({ skin: looked('skin'), hair: looked('hair'), eyes: looked('eyes'), shirt: looked('top'), pants: looked('legs'), boot: looked('shoes') });
+
+function paintPreview() {
+  const g = $('preview').getContext('2d');
+  g.imageSmoothingEnabled = false; g.clearRect(0, 0, 160, 170);
+  stamp(() => dress(person(lookColors()), looked('hair')), 80, 160, false, false, g, 7);
+}
+function renderLooks() {
+  paintPreview();
+  $('lookRows').replaceChildren(...Object.entries(LOOKS).flatMap(([key, [label, list]]) => [
+    el('h4', { textContent: label }),
+    el('div', {}, ...list.map((value, i) => {
+      const color = value.startsWith('#');
+      const b = el('button', { className: (color ? 'swatch' : '') + ((player.look[key] || 0) === i ? ' on' : ''), textContent: color ? '' : value,
+        onclick: () => { player.look[key] = i; changed(); renderLooks(); } });
+      if (color) { b.style.background = value; b.setAttribute('aria-label', label + ' ' + (i + 1)); }
+      return b;
+    }))
+  ]));
+}
+$('openLooks').onclick = () => { $('menu').style.display = 'none'; $('looks').style.display = 'flex'; renderLooks(); };
+$('closeLooks').onclick = () => { $('looks').style.display = 'none'; saveNow(); };
+$('randomLook').onclick = () => {
+  // fantasy skin tones are for choosing on purpose
+  for (const [key, [, list]] of Object.entries(LOOKS)) player.look[key] = Math.floor(Math.random() * (key === 'skin' ? 7 : list.length));
+  changed(); renderLooks();
+};
+
 // ---------- Characters ----------
 // Everyone is drawn facing right on a small sheet, one dot per art pixel, with their feet at the middle bottom.
 // The sheet gets a dark outline and is then stretched to the size of the tiles.
@@ -2709,17 +2792,16 @@ const pad = document.createElement('canvas'), ink = document.createElement('canv
 pad.width = pad.height = ink.width = ink.height = 32;
 const padPen = pad.getContext('2d'), inkPen = ink.getContext('2d');
 const P = (color, x, y, w = 1, h = 1) => { padPen.fillStyle = color; padPen.fillRect(16 + x, 28 + y, w, h); };
-function stamp(paint, x, y, left, flash) {
+function stamp(paint, x, y, left, flash, g = ctx, u = TS / 8) {
   padPen.clearRect(0, 0, 32, 32);
   paint();
   if (flash) { padPen.globalCompositeOperation = 'source-in'; padPen.fillStyle = '#fff'; padPen.fillRect(0, 0, 32, 32); padPen.globalCompositeOperation = 'source-over'; }
   inkPen.globalCompositeOperation = 'copy'; inkPen.drawImage(pad, 0, 0);
   inkPen.globalCompositeOperation = 'source-in'; inkPen.fillStyle = '#140f0c'; inkPen.fillRect(0, 0, 32, 32);
-  const u = TS / 8;
-  ctx.save(); ctx.translate(x, y); if (left) ctx.scale(-1, 1);
-  for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(ink, (ox / 2 - 16) * u, (oy / 2 - 28) * u, 32 * u, 32 * u);
-  ctx.drawImage(pad, -16 * u, -28 * u, 32 * u, 32 * u);
-  ctx.restore();
+  g.save(); g.translate(x, y); if (left) g.scale(-1, 1);
+  for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) g.drawImage(ink, (ox / 2 - 16) * u, (oy / 2 - 28) * u, 32 * u, 32 * u);
+  g.drawImage(pad, -16 * u, -28 * u, 32 * u, 32 * u);
+  g.restore();
 }
 // A colour pushed toward white (f above 0) or black.
 function tone(hex, f) {
@@ -2748,7 +2830,7 @@ function person(o) {
   // head
   P(o.skin, -2, crown, 5, head);
   P(o.hair, -3, crown, 6, 2); P(o.hair, -3, crown + 2, 1, head - 3);
-  if (!o.blink) P('#1a1310', 1, crown + 2, 1, 2); else P(tone(o.skin, -.35), 1, crown + 3, 1, 1);
+  if (!o.blink) P(o.eyes || '#1a1310', 1, crown + 2, 1, 2); else P(tone(o.skin, -.35), 1, crown + 3, 1, 1);
   // near arm: swinging, or stretched out to strike
   if (o.noArms) return { neck, crown, hip };
   if (o.reach !== undefined) { P(o.shirt, 0, neck + 1 + o.reach, 4, 2); P(o.skin, 4, neck + 1 + o.reach, 2, 2); }
@@ -2816,15 +2898,17 @@ function paintPlayer(now) {
   const armor = ARMOR[player.armor];
   const gear = FLIGHT[player.flight];
   const striking = player.swing > 0;
-  const { neck, crown } = person({
+  const look = lookColors(), body = person({
     walk, air: player.grounded ? 0 : player.vy < 0 ? -1 : 1, crouch: player.squash > 0, breathe: Math.floor(now / 700) % 2, blink: now % 3400 < 130,
     reach: striking ? Math.round(Math.sin(player.aim) * 2) : undefined,
-    skin: '#d9a77a', hair: '#4a2f1d', shirt: armor?.color || '#9a4f3a', pants: '#3d4a5c', boot: gear?.boots ? gear.color : '#2a1d12'
+    ...look, shirt: armor?.color || look.shirt, boot: gear?.boots ? gear.color : look.boot
   });
+  const { neck, crown } = body;
+  dress(body, look.hair, armor);
   if (armor) { // helmet, shoulders and a bright edge
     P(armor.color, -3, crown - 1, 6, 3); P(tone(armor.color, .4), -2, crown - 1, 4, 1); P(armor.color, 2, crown + 2, 1, 2);
     P(tone(armor.color, .35), -3, neck, 3, 2);
-  } else P('#6a3a28', -3, neck + 3, 6, 1); // belt
+  }
 }
 function paintTrader(now) {
   const t = trader, walking = Math.abs(t.dir) > 0 && t.grounded !== false;
