@@ -6,165 +6,574 @@
 <title>Strataria</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Strataria">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#17140f">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <style>
-  html, body { margin: 0; background: #17140f; color: #e8dfcc; font: 15px/1.4 -apple-system, system-ui, sans-serif; }
-  body { padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
-  h1 { font-size: 18px; margin: 0 0 8px; }
-  canvas { display: block; width: 100%; height: 38vh; background: #241f17; border-radius: 8px; touch-action: none; }
-  button { font: inherit; padding: 12px 16px; margin: 8px 6px 0 0; border: 0; border-radius: 8px; background: #6b5330; color: #fff; touch-action: manipulation; }
-  table { border-collapse: collapse; margin-top: 10px; width: 100%; }
-  td, th { border: 1px solid #4a4030; padding: 5px 8px; text-align: left; }
-  textarea { box-sizing: border-box; width: 100%; height: 60px; margin-top: 8px; font: 16px ui-monospace, monospace; }
-  #noscript { background: #7a2f22; padding: 10px; border-radius: 8px; }
-  #info { color: #a89c82; font-size: 13px; word-break: break-all; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0b09; color: #e8dfcc;
+    font: 14px/1.4 -apple-system, system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  button { font: inherit; color: #fff; background: rgba(107,83,48,.9); border: 0; border-radius: 10px;
+    padding: 10px 14px; touch-action: none; }
+  .hud { position: fixed; }
+  #top { top: calc(env(safe-area-inset-top) + 8px); left: calc(env(safe-area-inset-left) + 10px);
+    right: calc(env(safe-area-inset-right) + 10px); display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+  #top button { pointer-events: auto; touch-action: manipulation; }
+  #depth { background: rgba(0,0,0,.55); border-radius: 8px; padding: 6px 10px; }
+  #hotbar { top: calc(env(safe-area-inset-top) + 58px); left: 50%; transform: translateX(-50%); display: flex; gap: 5px; }
+  .slot { width: 46px; height: 46px; padding: 0; position: relative; background: rgba(0,0,0,.55); border: 2px solid transparent; }
+  .slot.on { border-color: #e8b66a; }
+  .slot canvas { width: 28px; height: 28px; image-rendering: pixelated; }
+  .slot span { position: absolute; right: 3px; bottom: 1px; font-size: 11px; text-shadow: 0 1px 2px #000; }
+  #jump { right: calc(env(safe-area-inset-right) + 22px); bottom: calc(env(safe-area-inset-bottom) + 34px);
+    width: 82px; height: 82px; border-radius: 50%; opacity: .8; }
+  #menu { inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.7); z-index: 2; }
+  #panel { background: #221d15; border-radius: 14px; padding: 16px; width: min(320px, 86vw); max-height: 86vh; overflow: auto; }
+  #panel button { display: block; width: 100%; margin-top: 8px; touch-action: manipulation; }
+  #panel textarea { box-sizing: border-box; width: 100%; height: 70px; margin-top: 8px; font: 16px ui-monospace, monospace;
+    -webkit-user-select: text; user-select: text; }
+  #toast { left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 116px); background: rgba(0,0,0,.7);
+    padding: 6px 12px; border-radius: 8px; opacity: 0; transition: opacity .3s; pointer-events: none; white-space: nowrap; }
 </style>
 </head>
 <body>
-<div id="noscript">Scripts are NOT running. This is a preview, not a real browser.</div>
-<h1>Strataria: persistence test</h1>
-<canvas id="c"></canvas>
-
-<table>
-  <tr><th></th><th>Found at open</th><th>Last write</th></tr>
-  <tr><th>localStorage</th><td id="lsFound">…</td><td id="lsWrite">–</td></tr>
-  <tr><th>IndexedDB</th><td id="dbFound">…</td><td id="dbWrite">–</td></tr>
-</table>
-<p>Current number: <strong id="num">0</strong></p>
-<button id="add">Add 1 and save</button>
-<button id="exp">Export</button>
-<button id="imp">Import</button>
-<textarea id="box" placeholder="Export puts save text here. Paste save text here, then tap Import." autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
-<p id="msg"></p>
-<p id="offline">Offline copy: not ready</p>
-<p id="info"></p>
+<canvas id="game"></canvas>
+<div class="hud" id="top"><span id="depth"></span><button id="openMenu">Menu</button></div>
+<div class="hud" id="hotbar"></div>
+<button class="hud" id="jump">Jump</button>
+<div class="hud" id="toast"></div>
+<div class="hud" id="menu"><div id="panel">
+  <strong>Strataria</strong>
+  <div id="seedText"></div>
+  <button id="resume">Resume</button>
+  <button id="export">Export save</button>
+  <button id="import">Import save</button>
+  <textarea id="saveText" placeholder="Export puts your save here. Paste a save here, then tap Import." autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+  <button id="newWorld">New world</button>
+</div></div>
 
 <script>
 'use strict';
-const KEY = 'sandbox-persistence-test';
 const $ = id => document.getElementById(id);
-$('noscript').remove();
-$('info').textContent = 'Opened as ' + location.protocol + ' — ' + navigator.userAgent;
 
-let num = 0;
-const show = () => { $('num').textContent = num; };
-const errText = e => 'FAILED: ' + ((e && e.name) || e);
+// ---------- Constants ----------
+const W = 400, H = 200;
+const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COPPER = 4, TIN = 5, IRON = 6, TRUNK = 7, LEAVES = 8, PLANK = 9, BEDROCK = 10;
+const TILES = [
+  null,
+  { name: 'Grass', solid: true, time: .45, gives: DIRT },
+  { name: 'Dirt', solid: true, time: .4, gives: DIRT },
+  { name: 'Stone', solid: true, time: .9, gives: STONE },
+  { name: 'Copper ore', solid: true, time: 1.2, gives: COPPER },
+  { name: 'Tin ore', solid: true, time: 1.3, gives: TIN },
+  { name: 'Iron ore', solid: true, time: 1.6, gives: IRON },
+  { name: 'Tree', solid: false, time: .9, gives: PLANK },
+  { name: 'Leaves', solid: false, time: .15, gives: 0 },
+  { name: 'Wood', solid: true, time: .6, gives: PLANK },
+  { name: 'Bedrock', solid: true, time: Infinity, gives: 0 }
+];
+const ITEMS = [DIRT, STONE, PLANK, COPPER, TIN, IRON];
+const PLACEABLE = [DIRT, STONE, PLANK];
+const REACH = 4.5, SIGHT = 7;
+const PW = .7, PH = 1.7, GRAVITY = 32, JUMP = 12, SPEED = 6.5;
+const SAVE_WORLD = 'strataria.world.1', SAVE_PLAYER = 'strataria.player';
+// Stone and cave wall per depth layer: warm near the surface, stranger further down.
+const LAYERS = [
+  { stone: '#6f675c', wall: '#2b251e' },
+  { stone: '#5f6162', wall: '#212224' },
+  { stone: '#4d5a58', wall: '#17201f' },
+  { stone: '#4e4660', wall: '#1b1625' },
+  { stone: '#583a52', wall: '#210f1e' }
+];
+const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 
-// localStorage
-function lsLoad() {
-  const v = localStorage.getItem(KEY);
-  return v === null ? null : Number(v);
+// ---------- State ----------
+let world, explored, surface, seed;
+const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT };
+const idx = (x, y) => y * W + x;
+const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+const get = (x, y) => inside(x, y) ? world[idx(x, y)] : BEDROCK;
+
+// ---------- World generation ----------
+function rng(a) {
+  return () => {
+    a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
 }
-function lsSave(n) {
+function noise2(s) {
+  const hash = (x, y) => {
+    let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041) | 0;
+    h = Math.imul(h ^ h >>> 13, 1274126177);
+    return ((h ^ h >>> 16) >>> 0) / 4294967296;
+  };
+  const ease = t => t * t * (3 - 2 * t);
+  return (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), u = ease(x - xi), v = ease(y - yi);
+    const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+}
+
+function generate(newSeed) {
+  seed = newSeed;
+  const rand = rng(seed), hill = noise2(seed), cave = noise2(seed + 1), big = noise2(seed + 2);
+  world = new Uint8Array(W * H);
+  explored = new Uint8Array(W * H);
+  surface = new Uint8Array(W);
+  for (let x = 0; x < W; x++) {
+    surface[x] = Math.round(22 + (hill(x / 30, 0) - .5) * 14 + (hill(x / 9, 5) - .5) * 4);
+    const soil = surface[x] + 4 + Math.floor(hill(x / 7, 9) * 5);
+    for (let y = surface[x]; y < H; y++) {
+      let t = y === surface[x] ? GRASS : y < soil ? DIRT : STONE;
+      const depth = y - surface[x];
+      // Caves: winding tunnels where noise sits near its midpoint, plus open caverns in the deepest layer.
+      const tunnel = Math.abs(cave(x / 14, y / 9) - .5) < .055 && depth > 5;
+      const cavern = y > H * .8 && y < H - 6 && big(x / 26, y / 13) > .42;
+      const pocket = depth > 12 && big(x / 11, y / 8) > .78;
+      if (tunnel || cavern || pocket) t = AIR;
+      if (y >= H - 2) t = BEDROCK;
+      world[idx(x, y)] = t;
+    }
+  }
+  // Ore veins, all in the top layer for now. Deeper ores arrive with pickaxe tiers.
+  for (const [ore, veins] of [[COPPER, 150], [TIN, 110], [IRON, 80]]) {
+    for (let i = 0; i < veins; i++) {
+      let x = Math.floor(rand() * W), y = 30 + Math.floor(rand() * (H * .2 - 30 + 8));
+      for (let n = 0; n < 8; n++) {
+        if (get(x, y) === STONE || get(x, y) === DIRT) world[idx(x, y)] = ore;
+        x += Math.floor(rand() * 3) - 1; y += Math.floor(rand() * 3) - 1;
+      }
+    }
+  }
+  // Trees
+  for (let x = 3; x < W - 3; x += 3 + Math.floor(rand() * 6)) {
+    if (Math.abs(x - W / 2) < 3 || world[idx(x, surface[x])] !== GRASS) continue;
+    const top = surface[x] - 4 - Math.floor(rand() * 3);
+    for (let y = top; y < surface[x]; y++) world[idx(x, y)] = TRUNK;
+    for (let dy = -2; dy <= 1; dy++)
+      for (let dx = -2; dx <= 2; dx++)
+        if (Math.abs(dx) + Math.abs(dy) < 4 && get(x + dx, top + dy) === AIR) world[idx(x + dx, top + dy)] = LEAVES;
+  }
+}
+
+function spawn() {
+  player.x = W / 2 - PW / 2;
+  let y = 0;
+  while (y < H - 3 && !TILES[get(W / 2, y)]?.solid) y++;
+  player.y = y - PH - .01;
+  player.vx = player.vy = 0;
+}
+
+// ---------- Save and load ----------
+function rle(a) {
+  let s = '';
+  for (let i = 0; i < a.length;) {
+    const v = a[i]; let n = 1;
+    while (n < 255 && a[i + n] === v) n++;
+    s += String.fromCharCode(v, n); i += n;
+  }
+  return btoa(s);
+}
+function unrle(text, length, max) {
+  const s = atob(text), a = new Uint8Array(length);
+  let i = 0;
+  for (let p = 0; p < s.length; p += 2) {
+    const v = s.charCodeAt(p), n = s.charCodeAt(p + 1);
+    if (v > max || !(i + n <= length)) throw new Error('bad save');
+    a.fill(v, i, i += n);
+  }
+  if (i !== length) throw new Error('bad save');
+  return a;
+}
+const worldData = () => ({ v: 1, seed, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected });
+
+// Decodes everything before changing anything, so a damaged save leaves the game as it was.
+function apply(w, p) {
+  const tiles = unrle(w.tiles, W * H, BEDROCK), seen = unrle(w.seen, W * H, 1), surf = unrle(w.surface, W, H - 1);
+  if (![w.x, w.y, w.seed].every(Number.isFinite) || w.x < 0 || w.x > W - 1 || w.y < 0 || w.y > H - 2) throw new Error('bad save');
+  world = tiles; explored = seen; surface = surf; seed = w.seed;
+  player.x = w.x; player.y = w.y; player.vx = player.vy = 0;
+  player.inv = {};
+  for (const id of ITEMS) {
+    const n = p?.inv?.[id];
+    if (Number.isSafeInteger(n) && n > 0) player.inv[id] = n;
+  }
+  player.selected = PLACEABLE.includes(p?.selected) ? p.selected : DIRT;
+}
+
+let dirty = false, saveTimer = 0, canSave = true;
+function changed() { dirty = true; if (!saveTimer) saveTimer = setTimeout(saveNow, 2000); }
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = 0;
+  if (!canSave) return;
   try {
-    localStorage.setItem(KEY, String(n));
-    $('lsWrite').textContent = lsLoad() === n ? 'ok (' + n + ')' : 'FAILED: read-back differs';
-  } catch (e) { $('lsWrite').textContent = errText(e); }
+    localStorage.setItem(SAVE_WORLD, JSON.stringify(worldData()));
+    localStorage.setItem(SAVE_PLAYER, JSON.stringify(playerData()));
+    dirty = false;
+  } catch (e) { toast('Could not save. Export a backup from the menu.'); }
+}
+function load() {
+  try {
+    const w = localStorage.getItem(SAVE_WORLD);
+    if (w) { apply(JSON.parse(w), JSON.parse(localStorage.getItem(SAVE_PLAYER))); return; }
+  } catch (e) {
+    canSave = false; // keep the unreadable save instead of writing over it
+    toast('Saved game could not be read. Not saving.');
+  }
+  generate(Math.floor(Math.random() * 1e9));
+  spawn();
 }
 
-// IndexedDB
-let dbPromise;
-function db() {
-  return dbPromise || (dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(KEY, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('save');
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-    setTimeout(() => reject('timed out'), 4000); // Safari can hang here without erroring
-  }));
+// ---------- Art ----------
+const tileCache = new Map();
+function tileImage(id, layer) {
+  const key = id * 8 + layer;
+  let c = tileCache.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 8;
+  const g = c.getContext('2d'), r = rng(key * 977 + 3);
+  const fill = (color, x = 0, y = 0, w = 8, h = 8) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
+  const speckle = (color, n, size = 1) => { for (let i = 0; i < n; i++) fill(color, Math.floor(r() * (9 - size)), Math.floor(r() * (9 - size)), size, size); };
+  const stone = LAYERS[layer].stone;
+  const rock = () => { fill(stone); speckle('rgba(0,0,0,.18)', 9); speckle('rgba(255,255,255,.1)', 5); };
+  if (id === DIRT || id === GRASS) {
+    fill('#6b4a2f'); speckle('#55391f', 10); speckle('#80603f', 6);
+    if (id === GRASS) { fill('#5d7a38', 0, 0, 8, 2); for (let x = 0; x < 8; x++) if (r() < .5) fill('#5d7a38', x, 2, 1, 1); speckle('#6b4a2f', 0); }
+  } else if (id === STONE) rock();
+  else if (id === COPPER || id === TIN || id === IRON) {
+    rock(); speckle(id === COPPER ? '#d4804a' : id === TIN ? '#cfd8d6' : '#c9a58c', 5, 2);
+  } else if (id === TRUNK) { fill('#5b4028', 2, 0, 4, 8); fill('#46301d', 3, 0, 1, 8); speckle('#6e5033', 3); }
+  else if (id === LEAVES) { fill('#3f5a2c'); speckle('#2f451f', 12); speckle('#56753a', 8); }
+  else if (id === PLANK) { fill('#8a6439'); fill('#6a4b29', 0, 3, 8, 1); fill('#6a4b29', 0, 7, 8, 1); fill('#6a4b29', 2, 0, 1, 3); fill('#6a4b29', 5, 4, 1, 3); }
+  else if (id === BEDROCK) { fill('#1c1a1d'); speckle('#38343a', 12, 2); }
+  tileCache.set(key, c);
+  return c;
 }
-async function dbRun(mode, action) {
-  const d = await db();
-  return new Promise((resolve, reject) => {
-    const tx = d.transaction('save', mode);
-    const req = action(tx.objectStore('save'));
-    tx.oncomplete = () => resolve(req.result);
-    tx.onabort = tx.onerror = () => reject(tx.error);
+
+// ---------- Chunked rendering ----------
+const CHUNK = 16, chunks = new Map();
+const invalidate = (x, y) => chunks.delete(Math.floor(x / CHUNK) + ',' + Math.floor(y / CHUNK));
+function chunkImage(cx, cy) {
+  const key = cx + ',' + cy;
+  let c = chunks.get(key);
+  if (c) { chunks.delete(key); chunks.set(key, c); return c; }
+  c = document.createElement('canvas'); c.width = c.height = CHUNK * 8;
+  const g = c.getContext('2d');
+  for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
+    const x = cx * CHUNK + i, y = cy * CHUNK + j;
+    if (!inside(x, y) || !explored[idx(x, y)]) { g.fillStyle = '#0d0b09'; g.fillRect(i * 8, j * 8, 8, 8); continue; }
+    const t = world[idx(x, y)], layer = layerAt(y);
+    // Dusky sky that warms toward the horizon; cave wall below ground.
+    const dusk = Math.max(0, Math.min(1, y / 30));
+    g.fillStyle = y > surface[x] ? LAYERS[layer].wall : `rgb(${68 + 62 * dusk | 0},${84 + 36 * dusk | 0},${102 + 4 * dusk | 0})`;
+    g.fillRect(i * 8, j * 8, 8, 8);
+    if (t) g.drawImage(tileImage(t, layer), i * 8, j * 8);
+  }
+  chunks.set(key, c);
+  if (chunks.size > 48) chunks.delete(chunks.keys().next().value); // iOS limits canvas memory
+  return c;
+}
+
+let seenAt = '';
+function reveal() {
+  const px = Math.floor(player.x + PW / 2), py = Math.floor(player.y + PH / 2);
+  if (seenAt === px + ',' + py) return;
+  seenAt = px + ',' + py;
+  for (let y = py - SIGHT; y <= py + SIGHT; y++) for (let x = px - SIGHT; x <= px + SIGHT; x++) {
+    if (!inside(x, y) || explored[idx(x, y)] || (x - px) ** 2 + (y - py) ** 2 > SIGHT * SIGHT + 2) continue;
+    explored[idx(x, y)] = 1; invalidate(x, y); changed();
+  }
+}
+
+// ---------- Sound ----------
+let audio;
+function unlockAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  audio ||= new AC();
+  if (audio.state !== 'running') audio.resume();
+}
+function beep(freq, to, length, volume = .08, type = 'square') {
+  if (!audio || audio.state !== 'running') return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + length);
+  g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(.001, t + length);
+  o.connect(g).connect(audio.destination);
+  o.start(t); o.stop(t + length);
+}
+const sfx = {
+  tick: () => beep(180, 90, .05, .05),
+  broke: () => beep(140, 50, .14),
+  place: () => beep(220, 330, .07, .06, 'triangle'),
+  jump: () => beep(260, 520, .1, .05, 'triangle'),
+  land: () => beep(110, 60, .06, .06, 'sine')
+};
+
+// ---------- Input ----------
+const canvas = $('game'), ctx = canvas.getContext('2d');
+let width = 0, height = 0, scale = 1, TS = 30, camX = 0, camY = 0;
+function resize() {
+  width = innerWidth; height = innerHeight; scale = Math.min(devicePixelRatio || 1, 3);
+  canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
+  TS = Math.max(24, Math.min(48, Math.round(Math.min(width, height) / 13)));
+}
+const stick = { id: null, dx: 0 };
+const pointer = { id: null, x: 0, y: 0, mode: null }; // the finger that mines or places
+const stickCentre = () => ({ x: Math.max(92, width * .12), y: height - 112 });
+const keys = new Set();
+const inMenu = () => $('menu').style.display === 'flex';
+
+canvas.addEventListener('pointerdown', e => {
+  unlockAudio();
+  const c = stickCentre();
+  if (stick.id === null && Math.hypot(e.clientX - c.x, e.clientY - c.y) < 88) {
+    stick.id = e.pointerId; moveStick(e);
+  } else if (pointer.id === null) {
+    Object.assign(pointer, { id: e.pointerId, x: e.clientX, y: e.clientY, mode: null });
+  } else return;
+  canvas.setPointerCapture(e.pointerId);
+});
+function moveStick(e) { stick.dx = Math.max(-1, Math.min(1, (e.clientX - stickCentre().x) / 46)); }
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerId === stick.id) moveStick(e);
+  if (e.pointerId === pointer.id) { pointer.x = e.clientX; pointer.y = e.clientY; }
+});
+function release(e) {
+  if (e.pointerId === stick.id) { stick.id = null; stick.dx = 0; }
+  if (e.pointerId === pointer.id) { pointer.id = null; mining = null; }
+}
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', release);
+canvas.addEventListener('lostpointercapture', release);
+
+function jump() {
+  if (player.jumps >= 2) return;
+  player.vy = -JUMP; player.jumps++; player.grounded = false;
+  sfx.jump();
+}
+$('jump').addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); jump(); });
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA' || inMenu()) return;
+  keys.add(e.code);
+  if (!e.repeat && ['Space', 'KeyW', 'ArrowUp'].includes(e.code)) { e.preventDefault(); jump(); }
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------- Mining and placing ----------
+let mining = null; // { x, y, done, tick }
+const inReach = (x, y) => Math.hypot(x + .5 - (player.x + PW / 2), y + .5 - (player.y + PH / 2)) <= REACH;
+
+function breakTile(x, y) {
+  const t = get(x, y);
+  // Cutting a trunk fells everything above the cut.
+  const cells = [[x, y]];
+  if (t === TRUNK) for (let yy = y - 1; get(x, yy) === TRUNK; yy--) cells.push([x, yy]);
+  for (const [cx, cy] of cells) { world[idx(cx, cy)] = AIR; invalidate(cx, cy); }
+  const item = TILES[t].gives;
+  if (item) { player.inv[item] = (player.inv[item] || 0) + cells.length; updateHotbar(); }
+  sfx.broke(); changed();
+}
+
+function canPlace(x, y) {
+  if (!inside(x, y) || get(x, y) !== AIR || !(player.inv[player.selected] > 0)) return false;
+  if (x + 1 > player.x && x < player.x + PW && y + 1 > player.y && y < player.y + PH) return false;
+  return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inside(x + dx, y + dy) && get(x + dx, y + dy) !== AIR);
+}
+
+function act(dt) {
+  if (pointer.id === null) return;
+  const x = Math.floor((pointer.x + camX) / TS), y = Math.floor((pointer.y + camY) / TS);
+  const reachable = inside(x, y) && inReach(x, y) && explored[idx(x, y)];
+  const t = get(x, y);
+  // A touch either mines or places until the finger lifts, so mining never refills the hole.
+  pointer.mode ||= reachable ? (t === AIR ? 'place' : 'mine') : null;
+  if (!reachable) { mining = null; return; }
+  if (pointer.mode === 'place') {
+    if (canPlace(x, y)) {
+      world[idx(x, y)] = player.selected; player.inv[player.selected]--;
+      invalidate(x, y); updateHotbar(); sfx.place(); changed();
+    }
+    return;
+  }
+  if (t === AIR || TILES[t].time === Infinity) { mining = null; return; }
+  if (!mining || mining.x !== x || mining.y !== y) mining = { x, y, done: 0, tick: 0 };
+  mining.done += dt / TILES[t].time;
+  if ((mining.tick -= dt) <= 0) { sfx.tick(); mining.tick = .18; }
+  if (mining.done >= 1) { breakTile(x, y); mining = null; }
+}
+
+// ---------- Physics ----------
+const solidAt = (x, y) => !!TILES[get(x, y)]?.solid;
+function hits(x, y) {
+  for (let ty = Math.floor(y); ty <= Math.floor(y + PH - 1e-6); ty++)
+    for (let tx = Math.floor(x); tx <= Math.floor(x + PW - 1e-6); tx++)
+      if (solidAt(tx, ty)) return true;
+  return false;
+}
+function update(dt) {
+  const key = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+  const move = key || (Math.abs(stick.dx) > .2 ? stick.dx : 0);
+  if (move) player.face = Math.sign(move);
+  player.vx = move * SPEED;
+
+  const nx = player.x + player.vx * dt;
+  if (!hits(nx, player.y)) player.x = nx;
+  else {
+    // Walk up single-block ledges without needing to jump.
+    const up = Math.floor(player.y + PH - 1e-6) - PH - .001;
+    if (player.grounded && player.y - up <= 1.05 && !hits(player.x, up) && !hits(nx, up)) { player.x = nx; player.y = up; }
+    else player.x = player.vx > 0 ? Math.floor(nx + PW) - PW - .001 : Math.floor(nx) + 1.001;
+  }
+
+  player.vy = Math.min(player.vy + GRAVITY * dt, 24);
+  const ny = player.y + player.vy * dt;
+  const wasGrounded = player.grounded;
+  player.grounded = false;
+  if (!hits(player.x, ny)) {
+    player.y = ny;
+    if (wasGrounded && player.jumps === 0 && player.vy > 3) player.jumps = 1; // walked off a ledge: one jump left
+  } else if (player.vy > 0) {
+    player.y = Math.floor(ny + PH) - PH - .001;
+    if (player.vy > 9) sfx.land();
+    player.vy = 0; player.grounded = true; player.jumps = 0;
+  } else {
+    player.y = Math.floor(ny) + 1.001; player.vy = 0;
+  }
+  if (move || !player.grounded) changed();
+}
+
+// ---------- Drawing ----------
+function draw() {
+  const clamp = (v, max) => Math.max(0, Math.min(max, v));
+  camX = Math.round(clamp((player.x + PW / 2) * TS - width / 2, W * TS - width) * scale) / scale;
+  camY = Math.round(clamp((player.y + PH / 2) * TS - height / 2, H * TS - height) * scale) / scale;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#0d0b09'; ctx.fillRect(0, 0, width, height);
+
+  const size = CHUNK * TS;
+  for (let cy = Math.floor(camY / size); cy * size < camY + height; cy++)
+    for (let cx = Math.floor(camX / size); cx * size < camX + width; cx++)
+      ctx.drawImage(chunkImage(cx, cy), cx * size - camX, cy * size - camY, size + .5, size + .5);
+
+  const px = player.x * TS - camX, py = player.y * TS - camY, pw = PW * TS, ph = PH * TS;
+  ctx.fillStyle = '#d9a77a'; ctx.fillRect(px + pw * .15, py, pw * .7, ph * .3);
+  ctx.fillStyle = '#4a2f1d'; ctx.fillRect(px + pw * .1, py, pw * .8, ph * .09);
+  ctx.fillStyle = '#17140f'; ctx.fillRect(px + pw * (player.face > 0 ? .6 : .25), py + ph * .13, pw * .15, ph * .06);
+  ctx.fillStyle = '#9a4f3a'; ctx.fillRect(px, py + ph * .3, pw, ph * .42);
+  ctx.fillStyle = '#3d4a5c'; ctx.fillRect(px + pw * .08, py + ph * .72, pw * .34, ph * .28);
+  ctx.fillRect(px + pw * .58, py + ph * .72, pw * .34, ph * .28);
+
+  if (mining) {
+    const x = mining.x * TS - camX, y = mining.y * TS - camY;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, TS - 2, TS - 2);
+    // Cracks spread from the centre as the block gives way.
+    ctx.strokeStyle = '#100c08'; ctx.beginPath();
+    const cracks = [[-.4, -.35], [.45, -.2], [-.15, .45], [.35, .4], [-.45, .1], [.05, -.45]];
+    for (let i = 0; i < Math.ceil(mining.done * cracks.length); i++) {
+      const [dx, dy] = cracks[i];
+      ctx.moveTo(x + TS / 2, y + TS / 2);
+      ctx.lineTo(x + TS * (.5 + dx * .5 + dy * .2), y + TS * (.5 + dy * .5 - dx * .2));
+      ctx.lineTo(x + TS * (.5 + dx), y + TS * (.5 + dy));
+    }
+    ctx.stroke();
+  }
+
+  const c = stickCentre();
+  ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.beginPath(); ctx.arc(c.x, c.y, 58, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(c.x + stick.dx * 36, c.y, 26, 0, 7); ctx.fill();
+}
+
+// ---------- Interface ----------
+let toastTimer = 0;
+function toast(text) {
+  $('toast').textContent = text; $('toast').style.opacity = 1;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').style.opacity = 0; }, 3500);
+}
+function updateHotbar() {
+  const bar = $('hotbar');
+  if (!bar.children.length) {
+    for (const id of ITEMS) {
+      const b = document.createElement('button'), icon = tileImage(id, 0).cloneNode(), n = document.createElement('span');
+      icon.getContext('2d').drawImage(tileImage(id, 0), 0, 0);
+      b.className = 'slot'; b.setAttribute('aria-label', TILES[id].name); b.append(icon, n);
+      b.addEventListener('pointerdown', e => {
+        e.preventDefault(); unlockAudio();
+        if (PLACEABLE.includes(id)) { player.selected = id; updateHotbar(); changed(); toast(TILES[id].name); }
+        else toast(TILES[id].name + ': used for crafting, coming soon');
+      });
+      bar.append(b);
+    }
+  }
+  ITEMS.forEach((id, i) => {
+    const b = bar.children[i];
+    b.classList.toggle('on', id === player.selected);
+    b.lastChild.textContent = player.inv[id] || '';
   });
 }
-const dbLoad = async () => {
-  const v = await dbRun('readonly', s => s.get('num'));
-  return v === undefined ? null : v;
+let hudText = '';
+function updateDepth() {
+  const x = Math.floor(player.x + PW / 2), d = Math.max(0, Math.round(player.y + PH - surface[x]));
+  const text = d < 3 ? 'Surface' : 'Layer ' + (layerAt(player.y + PH / 2) + 1) + ' · depth ' + d;
+  if (text !== hudText) $('depth').textContent = hudText = text;
+}
+
+function openMenu() {
+  saveNow(); keys.clear(); mining = null; pointer.id = stick.id = null; stick.dx = 0;
+  $('seedText').textContent = 'World seed ' + seed;
+  $('saveText').value = ''; $('newWorld').textContent = 'New world';
+  $('menu').style.display = 'flex';
+}
+function enterWorld() { chunks.clear(); seenAt = ''; hudText = ''; updateHotbar(); }
+$('openMenu').onclick = openMenu;
+$('resume').onclick = () => { $('menu').style.display = 'none'; };
+$('export').onclick = () => {
+  const box = $('saveText');
+  box.value = JSON.stringify({ game: 'strataria', world: worldData(), player: playerData() });
+  box.select();
+  navigator.clipboard?.writeText(box.value).then(() => toast('Save copied'), () => {});
 };
-async function dbSave(n) {
+$('import').onclick = () => {
   try {
-    await dbRun('readwrite', s => s.put(n, 'num'));
-    $('dbWrite').textContent = 'ok (' + n + ')';
-  } catch (e) { $('dbWrite').textContent = errText(e); }
+    const data = JSON.parse($('saveText').value);
+    if (data.game !== 'strataria') throw new Error('bad save');
+    apply(data.world, data.player);
+  } catch (e) { toast('That is not a valid save'); return; }
+  canSave = true; enterWorld(); saveNow(); $('menu').style.display = 'none'; toast('Save imported');
+};
+$('newWorld').onclick = () => {
+  const b = $('newWorld');
+  if (b.textContent === 'New world') { b.textContent = 'Tap again to replace this world'; return; }
+  generate(Math.floor(Math.random() * 1e9)); spawn();
+  canSave = true; enterWorld(); saveNow(); $('menu').style.display = 'none';
+};
+
+// ---------- Main loop ----------
+let last = 0;
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, .05);
+  last = now;
+  if (!inMenu()) { update(dt); reveal(); act(dt); updateDepth(); draw(); }
+  requestAnimationFrame(frame);
 }
+addEventListener('resize', resize);
+addEventListener('pagehide', () => { if (dirty) saveNow(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && dirty) saveNow(); });
 
-function save() { show(); lsSave(num); dbSave(num); }
-
-async function load() {
-  let ls = null, idb = null;
-  try { ls = lsLoad(); $('lsFound').textContent = ls ?? 'nothing'; }
-  catch (e) { $('lsFound').textContent = errText(e); }
-  try { idb = await dbLoad(); $('dbFound').textContent = idb ?? 'nothing'; }
-  catch (e) { $('dbFound').textContent = errText(e); }
-  num = Math.max(ls ?? 0, idb ?? 0);
-  show();
-  for (const id of ['add', 'exp', 'imp']) $(id).disabled = false;
-}
-
-// Buttons stay off until the stored number has loaded, so a fast tap can't overwrite it.
-for (const id of ['add', 'exp', 'imp']) $(id).disabled = true;
-
-$('add').onclick = () => { num++; save(); };
-$('exp').onclick = () => {
-  $('box').value = JSON.stringify({ game: KEY, num });
-  $('box').select();
-  $('msg').textContent = 'Copy the text above and keep it, for example in Notes.';
-};
-$('imp').onclick = () => {
-  try {
-    const data = JSON.parse($('box').value);
-    if (data.game !== KEY || !Number.isSafeInteger(data.num) || data.num < 0) throw 0;
-    num = data.num;
-    save();
-    $('msg').textContent = 'Imported ' + num + '.';
-  } catch (e) { $('msg').textContent = 'That is not valid save text.'; }
-};
-
-// Square: drag anywhere on the canvas and it follows, relative to the finger.
-const canvas = $('c'), ctx = canvas.getContext('2d');
-const SIZE = 40;
-let x = 20, y = 20, drag = null;
-const clamp = (v, max) => Math.max(0, Math.min(max, v));
-function draw() {
-  const w = canvas.clientWidth, h = canvas.clientHeight, r = window.devicePixelRatio || 1;
-  canvas.width = w * r; canvas.height = h * r;
-  ctx.setTransform(r, 0, 0, r, 0, 0);
-  x = clamp(x, w - SIZE); y = clamp(y, h - SIZE);
-  ctx.fillStyle = '#d99a4e';
-  ctx.fillRect(x, y, SIZE, SIZE);
-}
-canvas.onpointerdown = e => {
-  if (drag) return;
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  canvas.setPointerCapture(e.pointerId);
-};
-canvas.onpointermove = e => {
-  if (!drag || e.pointerId !== drag.id) return;
-  x += e.clientX - drag.x; y += e.clientY - drag.y;
-  drag.x = e.clientX; drag.y = e.clientY;
-  draw();
-};
-canvas.onpointerup = canvas.onpointercancel = e => { if (drag && e.pointerId === drag.id) drag = null; };
-window.addEventListener('resize', draw);
-
-draw();
+resize();
 load();
-
-const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-$('info').textContent += standalone ? ' — from home screen' : ' — in browser tab';
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(e => { $('offline').textContent = 'Offline copy: ' + errText(e); });
-  navigator.serviceWorker.ready.then(() => { $('offline').textContent = 'Offline copy: ready'; });
-} else {
-  $('offline').textContent = 'Offline copy: not supported here';
-}
+enterWorld();
+requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
