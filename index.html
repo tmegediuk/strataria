@@ -1027,7 +1027,7 @@ function reveal() {
 }
 
 // ---------- Impact ----------
-// Debris, damage numbers, screen shake and a brief freeze when a blow lands.
+// Debris, damage numbers and a brief freeze when a blow lands. The screen shakes only for bosses and hard landings.
 let bits = [], floats = [], shake = 0, freeze = 0, ease = 0;
 const jolt = pixels => { shake = Math.max(shake, pixels); };
 const pause = seconds => { freeze = Math.max(freeze, seconds); };
@@ -1221,7 +1221,6 @@ function breakTile(x, y) {
   if (t === DOOR && get(x, y - 1) === DOOR_TOP) { world[idx(x, y - 1)] = AIR; invalidate(x, y - 1); }
   if (t === DOOR_TOP && get(x, y + 1) === DOOR) { world[idx(x, y + 1)] = AIR; invalidate(x, y + 1); }
   for (const [cx, cy] of cells) { world[idx(cx, cy)] = AIR; invalidate(cx, cy); burst(cx + .5, cy + .5, color, 9); }
-  jolt(1.5);
   const item = TILES[t].gives;
   if (item) {
     const extra = ORE_COLORS[t] ? (has('greed') ? 1 : has('lucky') && Math.random() < .2 ? 1 : 0) : 0;
@@ -1327,8 +1326,8 @@ function update(dt) {
   const nx = player.x + player.vx * dt;
   if (!hits(nx, player.y)) player.x = nx;
   else {
-    // Walk up stairs and single-block ledges without needing to jump.
-    const lift = player.grounded && [.27, .52, 1.02].find(l => !hits(nx, player.y - l) && !hits(player.x, player.y - l));
+    // Walk up stairs without jumping. A full block needs a jump.
+    const lift = player.grounded && [.27, .52].find(l => !hits(nx, player.y - l) && !hits(player.x, player.y - l));
     if (lift) { player.x = nx; player.y -= lift; ease += lift; } // the view glides up the step
     else { player.x = slide(player.x, nx, v => hits(v, player.y)); player.run = 0; }
   }
@@ -1555,13 +1554,13 @@ function strike(m, damage, fx = {}, repeat = false) {
     boss.flash = .1;
     number(boss.x + boss.w / 2, boss.y, dealt, open ? '#ffd27a' : '#bdb6a8');
     burst(boss.x + boss.w / 2, boss.y + boss.h / 2, open ? '#ffd27a' : '#8a7a60', 5);
-    if (!repeat) { jolt(open ? 4 : 2); pause(.05); }
+    if (!repeat) pause(.05);
     if (boss.hp <= 0) killBoss();
   } else {
     m.hp -= damage;
     number(m.x + m.w / 2, m.y, damage, fx.poison ? '#8fe87a' : '#fff');
     burst(m.x + m.w / 2, m.y + m.h / 2, m.tint, 4);
-    if (!repeat) { jolt(2); pause(.045); }
+    if (!repeat) pause(.045);
     m.kx = away * 9 * Math.max(fx.knock || 1, has('heavy') ? 2 : 1); m.vy = Math.min(m.vy, -4);
     if (fx.poison) m.poison = 3;
     if (fx.slow || has('rime')) m.slow = 2.5;
@@ -1575,7 +1574,7 @@ function kill(m) {
   mobs.splice(mobs.indexOf(m), 1);
   const x = m.x + m.w / 2, y = m.y + m.h / 2;
   drops.push({ x, y, vy: -6, gold: m.gold, age: 0 });
-  burst(x, y, m.tint, 16, 6); jolt(3.5); pause(.06);
+  burst(x, y, m.tint, 16, 6); pause(.06);
   if (has('siphon')) player.mana = Math.min(MAX_MANA, player.mana + 25);
   if (Math.random() < .3) drops.push({ x: x + .3, y, vy: -8, heart: true, age: 0 });
 }
@@ -1589,7 +1588,7 @@ function hurt(amount, push, ignoreCooldown) {
   if (has('steady')) push = 0;
   player.hp -= amount; player.hurtFor = .9; sfx.hurt(); changed();
   number(player.x + PW / 2, player.y, amount, '#ff7060'); burst(player.x + PW / 2, player.y + PH / 2, '#b4332a', 7);
-  jolt(Math.min(10, 3 + amount / 3)); pause(.07);
+  pause(.07);
   if (push) { player.kx = push; player.vy = Math.min(player.vy, -5); }
   if (player.hp > 0) return;
   const lost = Math.ceil(player.gold * .25);
