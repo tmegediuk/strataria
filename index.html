@@ -3455,17 +3455,18 @@ function tone(hex, f) {
 // A two-legged body. walk is 0 to 3 while moving; rise lifts the head and shoulders.
 function person(o) {
   const legs = o.legs ?? 4, torso = o.torso ?? 5, head = o.head ?? 5, wide = o.wide ?? 6, half = wide >> 1;
-  const step = o.walk === undefined ? null : [[-2, 2], [-1, 1], [2, -2], [1, -1]][o.walk];
-  const bob = o.walk === undefined ? (o.breathe ? 1 : 0) : o.walk % 2 ? -1 : 0;
+  // Walking moves only the legs, scissoring through a passing frame. The body stays put.
+  const step = o.walk === undefined ? null : [[-2, 2], [0, 0], [2, -2], [0, 0]][o.walk];
+  const bob = o.walk === undefined ? (o.breathe ? 1 : 0) : 0;
   const hip = -legs + (o.crouch ? 1 : 0), neck = hip - torso + bob, crown = neck - head;
   const leg = (x, lift, color) => { P(color, x, hip, 2, -hip - lift - 1); P(o.boot, x, -lift - 1, 3, 1); };
-  const armAt = o.walk === undefined ? 0 : [-1, 0, 1, 0][o.walk];
+  const armAt = 0;
   const sleeve = tone(o.shirt, -.35);
   // far arm and leg sit behind
   if (!o.noArms) P(sleeve, -half - 1 - armAt, neck + 1, 2, torso - 1);
   if (o.air) { leg(-3, o.air < 0 ? 2 : 0, tone(o.pants, -.35)); leg(1, o.air < 0 ? 1 : 1, o.pants); }
   else if (o.crouch) { leg(-3, 0, tone(o.pants, -.35)); leg(1, 0, o.pants); }
-  else { leg(step ? -1 + step[0] : -2, o.walk === 3 ? 1 : 0, tone(o.pants, -.35)); leg(step ? -1 + step[1] : 0, o.walk === 1 ? 1 : 0, o.pants); }
+  else { leg(step ? -1 + step[0] : -2, 0, tone(o.pants, -.35)); leg(step ? -1 + step[1] : 0, 0, o.pants); }
   // body
   P(o.shirt, -half, neck, wide, hip - neck);
   P(tone(o.shirt, .2), half - 2, neck, 1, hip - neck - 1);
@@ -3561,13 +3562,14 @@ function paintTrader(now) {
 }
 
 // ---------- Jetpacks ----------
-// A pack on the back: tanks, a frame and nozzles, with a flame while it burns and a puff of vapour while you glide.
+// A pack on the back: tanks, a frame and nozzles, with a flame while it burns and a small blue one while you drift down.
 const PACK = { patch: { w: .52, tanks: 1, trim: '#6a5a40', rivets: true }, silver: { w: .64, tanks: 2, trim: '#8a96a8', glow: '#aee0ff' }, ember: { w: .74, tanks: 2, trim: '#5a2410', glow: '#ffb04a', fins: true } };
 function drawJetpack(px, py, pw, ph, gear) {
   const st = PACK[player.flight] || PACK.silver, face = player.face, now = performance.now() / 1000, u = TS / 8;
   const w = TS * st.w, h = ph * .58, cx = px + pw / 2 - face * (pw * .5 + w * .32), top = py + ph * .22, left = cx - w / 2;
   const box = (x, y, bw, bh, color) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), Math.round(bw), Math.round(bh)); };
-  const burning = player.flying, vapour = !player.grounded && !burning && player.vy > 0;
+  const plunging = keys.has('KeyS') || keys.has('ArrowDown') || stick.dy > .5;
+  const burning = player.flying, drift = !player.grounded && !burning && player.vy > 0 && !plunging;
   const nozzles = st.tanks === 1 ? [cx] : [cx - w * .25, cx + w * .25];
   if (st.fins) { const fy = top + h * .5; ctx.fillStyle = '#2a1810'; ctx.beginPath(); ctx.moveTo(cx, fy); ctx.lineTo(cx - face * w * .9, fy + u * 3); ctx.lineTo(cx, fy + u * 4); ctx.fill(); }
   box(left - 1, top - 1, w + 2, h + 2, '#140f0c');
@@ -3589,8 +3591,10 @@ function drawJetpack(px, py, pw, ph, gear) {
       ctx.fillStyle = '#ff7a2a'; ctx.beginPath(); ctx.moveTo(nx - u, y0); ctx.lineTo(nx + u, y0); ctx.lineTo(nx, y0 + len); ctx.fill();
       ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.moveTo(nx - u * .5, y0); ctx.lineTo(nx + u * .5, y0); ctx.lineTo(nx, y0 + len * .6); ctx.fill();
       if (Math.random() < .35) burst((nx + camX) / TS, (y0 + len + camY) / TS, Math.random() < .5 ? '#ffb04a' : '#cfc6b8', 1, 1.2);
-    } else if (vapour) {
-      ctx.fillStyle = 'rgba(220,230,240,.35)'; ctx.beginPath(); ctx.arc(nx, y0 + u * (1 + (now * 5 + nx) % 2), u * .8, 0, 7); ctx.fill();
+    } else if (drift) { // a small light-blue flame while you float down
+      const len = u * (2.2 + Math.sin(now * 55 + nx) * .5);
+      ctx.fillStyle = '#7ccfff'; ctx.beginPath(); ctx.moveTo(nx - u * .7, y0); ctx.lineTo(nx + u * .7, y0); ctx.lineTo(nx, y0 + len); ctx.fill();
+      ctx.fillStyle = '#e8faff'; ctx.beginPath(); ctx.moveTo(nx - u * .3, y0); ctx.lineTo(nx + u * .3, y0); ctx.lineTo(nx, y0 + len * .55); ctx.fill();
     }
   }
 }
