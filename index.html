@@ -373,12 +373,12 @@ const CHARMS = {
   desert: { name: 'Hare\'s foot', note: 'run a fifth faster', color: '#e8c88a' },
   marsh: { name: 'Heartroot', note: 'fruit, potions and hearts heal half again', color: '#e0607a' },
   tundra: { name: 'Windstone', note: 'dash again twice as soon', color: '#a8e0ff' },
-  dungeon: { name: 'Mason\'s ring', note: 'longer reach and faster digging', color: '#f0c43c' }
+  dungeon: { name: 'Mason\'s ring', note: 'faster digging', color: '#f0c43c' }
 };
 const WORN = 2;
 const wears = key => player.worn.includes(key);
 const healing = amount => amount * (wears('marsh') ? 1.5 : 1);
-const reachNow = () => PICKS[player.pick].reach + (wears('dungeon') ? 1.5 : 0);
+const reachNow = () => PICKS[player.pick].reach; // how far a tap can open or use something
 const FLIGHT = {
   patch: { name: 'Patchwork wings', time: 1.3, speed: 5.5, color: '#c9b98a' },
   silver: { name: 'Silver wings', time: 2.4, speed: 6.5, color: '#e6ecf5' },
