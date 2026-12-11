@@ -371,7 +371,7 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 let world, explored, surface, seed;
 const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, gold: 0,
   uniques: [], equip: '', fused: [], armor: 0, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', ench: { weapon: '', tool: '', body: '' },
-  mana: MAX_MANA, run: 0, early: 0, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
+  mana: MAX_MANA, walked: 0, squash: 0, run: 0, early: 0, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
 let mobs = [], drops = [], spawnTimer = 6;
 let bossDead = false, boss = null, hazards = [];
 let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
@@ -1217,6 +1217,18 @@ let mining = null; // { x, y, done, tick }
 const usable = t => t === BED || t === ENCHANTER || t === RUNE || !!TILES[t]?.chest;
 const inReach = (x, y) => Math.hypot(x + .5 - (player.x + PW / 2), y + .5 - (player.y + PH / 2)) <= PICKS[player.pick].reach;
 
+// A tree's crown: the shape grown around the top of its trunk.
+const crown = (x, y, fn) => { for (let dy = -2; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) < 4 && inside(x + dx, y + dy)) fn(x + dx, y + dy); };
+// Leaves stay only where a standing tree still holds them.
+function shedLeaves(skip) {
+  const held = new Set();
+  for (let y = 1; y < H; y++) for (let x = 0; x < W; x++)
+    // a treetop is the highest trunk with leaves against it
+    if (x !== skip && world[idx(x, y)] === TRUNK && world[idx(x, y - 1)] !== TRUNK && [get(x, y - 1), get(x - 1, y), get(x + 1, y)].includes(LEAVES)) crown(x, y, (cx, cy) => held.add(idx(cx, cy)));
+  const gone = [];
+  for (let i = 0; i < world.length; i++) if (world[i] === LEAVES && !held.has(i)) { world[i] = AIR; gone.push([i % W, Math.floor(i / W)]); }
+  return gone;
+}
 function breakTile(x, y) {
   const t = get(x, y), color = mapColor(x, y);
   // Cutting a trunk fells everything above the cut.
@@ -1226,6 +1238,7 @@ function breakTile(x, y) {
   if (t === DOOR && get(x, y - 1) === DOOR_TOP) { world[idx(x, y - 1)] = AIR; invalidate(x, y - 1); }
   if (t === DOOR_TOP && get(x, y + 1) === DOOR) { world[idx(x, y + 1)] = AIR; invalidate(x, y + 1); }
   for (const [cx, cy] of cells) { world[idx(cx, cy)] = AIR; invalidate(cx, cy); burst(cx + .5, cy + .5, color, 9); }
+  if (t === TRUNK) for (const [lx, ly] of shedLeaves(x)) { invalidate(lx, ly); burst(lx + .5, ly + .5, '#56753a', 3, 2); }
   const item = TILES[t].gives;
   if (item) {
     const extra = ORE_COLORS[t] ? (has('greed') ? 1 : has('lucky') && Math.random() < .2 ? 1 : 0) : 0;
@@ -1326,6 +1339,7 @@ function update(dt) {
   player.run += Math.max(-grip, Math.min(grip, want - player.run));
   player.vx = player.run + player.kx;
   player.early -= dt; ease *= Math.exp(-14 * dt);
+  player.squash -= dt; if (player.grounded) player.walked += Math.abs(player.vx) * dt;
   player.kx *= Math.max(0, 1 - 8 * dt);
 
   const nx = player.x + player.vx * dt;
@@ -1362,7 +1376,7 @@ function update(dt) {
   } else if (player.vy > 0) {
     player.y = slide(player.y, ny2, v => hits(player.x, v, PW, PH, feet));
     if (player.vy > 9) {
-      sfx.land(); burst(player.x + PW / 2, player.y + PH, '#9a8a70', Math.min(12, Math.round(player.vy / 2)), 3);
+      player.squash = .12; sfx.land(); burst(player.x + PW / 2, player.y + PH, '#9a8a70', Math.min(12, Math.round(player.vy / 2)), 3);
       if (player.vy > 17) jolt(4);
     }
     const fall = player.y - player.fallTop;
@@ -2137,6 +2151,139 @@ function drawMotes() {
   ctx.globalAlpha = 1;
 }
 
+// ---------- Characters ----------
+// Everyone is drawn facing right on a small sheet, one dot per art pixel, with their feet at the middle bottom.
+// The sheet gets a dark outline and is then stretched to the size of the tiles.
+const pad = document.createElement('canvas'), ink = document.createElement('canvas');
+pad.width = pad.height = ink.width = ink.height = 32;
+const padPen = pad.getContext('2d'), inkPen = ink.getContext('2d');
+const P = (color, x, y, w = 1, h = 1) => { padPen.fillStyle = color; padPen.fillRect(16 + x, 28 + y, w, h); };
+function stamp(paint, x, y, left, flash) {
+  padPen.clearRect(0, 0, 32, 32);
+  paint();
+  if (flash) { padPen.globalCompositeOperation = 'source-in'; padPen.fillStyle = '#fff'; padPen.fillRect(0, 0, 32, 32); padPen.globalCompositeOperation = 'source-over'; }
+  inkPen.globalCompositeOperation = 'copy'; inkPen.drawImage(pad, 0, 0);
+  inkPen.globalCompositeOperation = 'source-in'; inkPen.fillStyle = '#140f0c'; inkPen.fillRect(0, 0, 32, 32);
+  const u = TS / 8;
+  ctx.save(); ctx.translate(x, y); if (left) ctx.scale(-1, 1);
+  for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(ink, (ox / 2 - 16) * u, (oy / 2 - 28) * u, 32 * u, 32 * u);
+  ctx.drawImage(pad, -16 * u, -28 * u, 32 * u, 32 * u);
+  ctx.restore();
+}
+// A colour pushed toward white (f above 0) or black.
+function tone(hex, f) {
+  const n = parseInt(hex.slice(1), 16), to = f > 0 ? 255 : 0, a = Math.abs(f);
+  return 'rgb(' + [n >> 16, n >> 8 & 255, n & 255].map(v => Math.round(v + (to - v) * a)).join(',') + ')';
+}
+
+// A two-legged body. walk is 0 to 3 while moving; rise lifts the head and shoulders.
+function person(o) {
+  const legs = o.legs ?? 4, torso = o.torso ?? 5, head = o.head ?? 5, wide = o.wide ?? 6, half = wide >> 1;
+  const step = o.walk === undefined ? null : [[-2, 2], [-1, 1], [2, -2], [1, -1]][o.walk];
+  const bob = o.walk === undefined ? (o.breathe ? 1 : 0) : o.walk % 2 ? -1 : 0;
+  const hip = -legs + (o.crouch ? 1 : 0), neck = hip - torso + bob, crown = neck - head;
+  const leg = (x, lift, color) => { P(color, x, hip, 2, -hip - lift - 1); P(o.boot, x, -lift - 1, 3, 1); };
+  const armAt = o.walk === undefined ? 0 : [-1, 0, 1, 0][o.walk];
+  const sleeve = tone(o.shirt, -.35);
+  // far arm and leg sit behind
+  if (!o.noArms) P(sleeve, -half - 1 - armAt, neck + 1, 2, torso - 1);
+  if (o.air) { leg(-3, o.air < 0 ? 2 : 0, tone(o.pants, -.35)); leg(1, o.air < 0 ? 1 : 1, o.pants); }
+  else if (o.crouch) { leg(-3, 0, tone(o.pants, -.35)); leg(1, 0, o.pants); }
+  else { leg(step ? -1 + step[0] : -2, o.walk === 3 ? 1 : 0, tone(o.pants, -.35)); leg(step ? -1 + step[1] : 0, o.walk === 1 ? 1 : 0, o.pants); }
+  // body
+  P(o.shirt, -half, neck, wide, hip - neck);
+  P(tone(o.shirt, .2), half - 2, neck, 1, hip - neck - 1);
+  P(tone(o.shirt, -.4), -half, hip - 1, wide, 1);
+  // head
+  P(o.skin, -2, crown, 5, head);
+  P(o.hair, -3, crown, 6, 2); P(o.hair, -3, crown + 2, 1, head - 3);
+  if (!o.blink) P('#1a1310', 1, crown + 2, 1, 2); else P(tone(o.skin, -.35), 1, crown + 3, 1, 1);
+  // near arm: swinging, or stretched out to strike
+  if (o.noArms) return { neck, crown, hip };
+  if (o.reach !== undefined) { P(o.shirt, 0, neck + 1 + o.reach, 4, 2); P(o.skin, 4, neck + 1 + o.reach, 2, 2); }
+  else if (o.air) { P(o.shirt, 0, neck - (o.air < 0 ? 1 : 0), 2, 3); P(o.skin, 1, neck - (o.air < 0 ? 2 : -3), 2, 1); }
+  else { P(o.shirt, -1 + armAt, neck + 1, 2, torso - 2); P(o.skin, -1 + armAt * 2, neck + torso - 1, 2, 1); }
+  return { neck, crown, hip };
+}
+
+// Creatures are drawn from small pictures: b body, l light, d dark, e eye, w white, y yellow.
+const CRITTERS = {
+  slime: [['..llbb..', '.lwbbbb.', 'lwbbbbbb', 'bbbbebeb', 'bbbbbbbb', '.dddddd.'],
+    ['.........', '..lllbb..', '.lwbbbbb.', 'bbbbbebeb', 'ddddddddd'],
+    ['..lbb.', '.lwbbb', '.lbbbb', 'bbbebe', 'bbbebe', 'bbbbbb', '.dddd.']],
+  bat: [['d.........d', 'dd.......dd', 'ddd.b.b.ddd', '.ddbbbbbdd.', '....byby...', '....bbbb...', '.....ww....'],
+    ['...........', '....b.b....', '...bbbbb...', '.ddbybybdd.', 'ddd.bbb.ddd', 'dd..w.w..dd', 'd.........d']],
+  stinger: [['..ww.....', '..www....', '...ww....', 'ddbbdbbb.', 'wdbbdbbeb', '..d.d.bb.'],
+    ['.........', '.........', '.wwwww...', 'ddbbdbbb.', 'wdbbdbbeb', '..d.d.bb.']],
+  scarab: [['..lllb....', '.lbbdbbb..', 'lbbbdbbbdd', 'bbbbdbbbde', '.dddddddd.', '.d..d..d..'],
+    ['..lllb....', '.lbbdbbb..', 'lbbbdbbbdd', 'bbbbdbbbde', '.dddddddd.', '..d..d..d.']],
+  toad: [['.......ww..', '..bbbb.we..', '.bblbbbbbb.', 'bbbbbblbbbb', 'bdbbbbbyyyy', 'ddbbbbbbbb.', 'ddd.....dd.'],
+    ['........ww.', '.......bwe.', '...bbbbbbbb', '..bblbbbbbb', '.bbbbbbyyyy', 'ddbb.......', 'dd.........']]
+};
+function critter(rows, tint) {
+  const colors = { b: tint, l: tone(tint, .3), d: tone(tint, -.4), e: '#1a1310', w: '#f4f1ea', y: '#e8d27a' };
+  const left = -(rows[0].length >> 1);
+  rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') P(colors[row[i]], left + i, j - rows.length); });
+}
+
+function paintMob(m, now) {
+  const tint = m.tint, moving = Math.abs(m.vx) > .2, walk = moving && m.grounded ? Math.floor(Math.abs(m.x) * 3.5) % 4 : undefined;
+  const air = !m.grounded && !KINDS[m.kind].flies ? (m.vy < 0 ? -1 : 1) : 0, breathe = Math.floor(now / 550 + m.wait * 9) % 2;
+  const body = o => person({ walk, air, breathe, ...o });
+  if (m.kind === 'slime') critter(CRITTERS.slime[air ? 2 : m.wait < .18 || breathe ? 1 : 0], tint);
+  else if (m.kind === 'toad') critter(CRITTERS.toad[air ? 1 : 0], tint);
+  else if (m.kind === 'bat') critter(CRITTERS.bat[Math.floor(now / 110) % 2], tint);
+  else if (m.kind === 'stinger') critter(CRITTERS.stinger[Math.floor(now / 50) % 2], tint);
+  else if (m.kind === 'scarab') critter(CRITTERS.scarab[moving ? Math.floor(now / 90) % 2 : 0], tint);
+  else if (m.kind === 'brute') {
+    const { neck, crown } = body({ skin: tone(tint, .1), hair: tone(tint, -.3), shirt: tint, pants: tone(tint, -.25), boot: tone(tint, -.5), legs: 3, torso: 6, head: 4, wide: 8 });
+    P(tone(tint, .2), -5, neck, 3, 3); P('#e8dfcc', 1, crown + 3, 1, 2); P('#ff6a4a', 1, crown + 2, 2, 1); // heavy shoulders, tusk and a hot eye
+  } else if (m.kind === 'shade') {
+    // no legs: a hooded cloth that trails in the air
+    const bob = Math.round(Math.sin(now / 260 + m.wait * 7));
+    P(tint, -3, -11 + bob, 7, 4); P(tint, -4, -7 + bob, 8, 5);
+    for (let i = 0; i < 4; i++) P(tone(tint, -.3), -4 + i * 2, -2 + bob, 1, 1 + (Math.floor(now / 160) + i) % 2);
+    P('#0c0812', -1, -10 + bob, 4, 3); P('#d6b8ff', 0, -9 + bob); P('#d6b8ff', 2, -9 + bob);
+    P(tone(tint, .25), 1, -6 + bob, 4, 1);
+  } else if (m.kind === 'raider') {
+    const { neck, crown } = body({ skin: '#c99068', hair: '#3a2417', shirt: tint, pants: '#4a3a2a', boot: '#2a1d12', legs: 4, torso: 5, head: 4 });
+    P('#c23a30', -3, crown + 1, 6, 1); P('#c23a30', -4, crown + 2, 1, 2); // headband
+    const lift = Math.floor(now / 300) % 2; P('#6a4b29', 4, neck - 2 - lift, 2, 6); P('#8a6439', 4, neck - 3 - lift, 3, 3);
+  } else if (m.kind === 'frostling') {
+    const { crown } = body({ skin: tone(tint, .5), hair: tint, shirt: tone(tint, -.15), pants: tone(tint, -.35), boot: '#e8f6ff', legs: 2, torso: 3, head: 5 });
+    for (const [x, h] of [[-3, 3], [-1, 4], [1, 2]]) P('#e8f6ff', x, crown - h + 1, 1, h);
+    P('#2a5a8a', 1, crown + 2, 2, 2);
+  } else if (m.kind === 'knight') {
+    const { neck, crown } = body({ skin: '#1c1824', hair: tint, shirt: tint, pants: tone(tint, -.3), boot: tone(tint, -.5), legs: 4, torso: 6, head: 5 });
+    P(tint, -3, crown, 7, 5); P('#14101a', 0, crown + 2, 4, 1); P('#ff7a5a', 2, crown + 2); P('#c8403a', -2, crown - 2, 3, 2); P('#c8403a', -4, crown - 1, 2, 3); // helmet and plume
+    P(tone(tint, .3), 2, neck + 1, 4, 5); P('#e0b050', 3, neck + 2, 2, 3); // shield
+  }
+}
+
+function paintPlayer(now) {
+  const walk = player.grounded && Math.abs(player.vx) > .4 ? Math.floor(player.walked * 2.6) % 4 : undefined;
+  const armor = ARMOR[player.armor];
+  const gear = FLIGHT[player.flight];
+  const striking = player.swing > 0;
+  const { neck, crown } = person({
+    walk, air: player.grounded ? 0 : player.vy < 0 ? -1 : 1, crouch: player.squash > 0, breathe: Math.floor(now / 700) % 2, blink: now % 3400 < 130,
+    reach: striking ? Math.round(Math.sin(player.aim) * 2) : undefined,
+    skin: '#d9a77a', hair: '#4a2f1d', shirt: armor?.color || '#9a4f3a', pants: '#3d4a5c', boot: gear?.boots ? gear.color : '#2a1d12'
+  });
+  if (armor) { // helmet, shoulders and a bright edge
+    P(armor.color, -3, crown - 1, 6, 3); P(tone(armor.color, .4), -2, crown - 1, 4, 1); P(armor.color, 2, crown + 2, 1, 2);
+    P(tone(armor.color, .35), -3, neck, 3, 2);
+  } else P('#6a3a28', -3, neck + 3, 6, 1); // belt
+}
+function paintTrader(now) {
+  const t = trader, walking = Math.abs(t.dir) > 0 && t.grounded !== false;
+  const { neck, crown } = person({ walk: walking ? Math.floor(Math.abs(t.x) * 3) % 4 : undefined, breathe: Math.floor(now / 800) % 2, skin: '#d9a77a', hair: '#c8c0b0', shirt: '#6b4a8a', pants: '#4a3560', boot: '#2a1d12' });
+  P('#6b4a8a', -4, -4, 8, 2); // long coat
+  P('#8a6439', -7, neck, 4, 6); P('#a87a45', -7, neck, 4, 2); P('#e0b050', -6, neck + 3, 2, 1); // pack
+  P('#e0b050', -5, crown, 10, 1); P('#c9962f', -3, crown - 2, 6, 2); // wide hat
+  P('#c8c0b0', 0, crown + 4, 3, 2); // beard
+}
+
 // ---------- Drawing ----------
 function draw() {
   const clamp = (v, max) => Math.max(0, Math.min(max, v));
@@ -2166,10 +2313,7 @@ function draw() {
   if (trader) {
     const x = trader.x * TS - camX, y = trader.y * TS - camY, w = trader.w * TS, h = trader.h * TS;
     if (explored[idx(Math.floor(trader.x + .4), Math.floor(trader.y + .8))]) {
-      ctx.fillStyle = '#6b4a8a'; ctx.fillRect(x, y + h * .32, w, h * .68);
-      ctx.fillStyle = '#d9a77a'; ctx.fillRect(x + w * .2, y + h * .1, w * .6, h * .22);
-      ctx.fillStyle = '#e0b050'; ctx.fillRect(x - w * .1, y + h * .08, w * 1.2, h * .06); ctx.fillRect(x + w * .2, y, w * .6, h * .1);
-      ctx.fillStyle = '#8a6439'; ctx.fillRect(x + (trader.dir > 0 ? -w * .3 : w * .85), y + h * .35, w * .45, h * .4);
+      stamp(() => paintTrader(performance.now()), x + w / 2, y + h, trader.dir < 0);
       ctx.fillStyle = '#fff'; ctx.font = '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Trader', x + w / 2, y - 6);
     }
   }
@@ -2195,21 +2339,18 @@ function draw() {
   for (const m of mobs) {
     if (!seen(m.x + m.w / 2, m.y + m.h / 2)) continue;
     const x = m.x * TS - camX, y = m.y * TS - camY, w = m.w * TS, h = m.h * TS;
-    ctx.fillStyle = m.flash ? '#fff' : m.tint;
-    const ai = KINDS[m.kind].ai, low = m.h < m.w;
-    if (ai === 'still') { ctx.beginPath(); ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w, y + h * .5); ctx.lineTo(x + w / 2, y + h); ctx.lineTo(x, y + h * .5); ctx.fill(); }
-    else if (ai === 'hop') { ctx.fillRect(x + w * .15, y, w * .7, h); ctx.fillRect(x, y + h * .35, w, h * .65); }
-    else if (ai === 'fly') {
-      const flap = Math.sin(performance.now() / 70) * h * .3;
-      ctx.fillRect(x + w * .3, y + h * .2, w * .4, h * .7);
-      ctx.fillRect(x, y + h * .3 + flap, w * .3, h * .25); ctx.fillRect(x + w * .7, y + h * .3 + flap, w * .3, h * .25);
-    } else if (low) { ctx.fillRect(x + w * .1, y + h * .2, w * .8, h * .6); for (let i = 0; i < 4; i++) ctx.fillRect(x + w * (.1 + i * .23), y + h * .75, w * .1, h * .25); }
-    else { ctx.fillRect(x + w * .15, y, w * .7, h * .35); ctx.fillRect(x, y + h * .35, w, h * .4); ctx.fillRect(x + w * .1, y + h * .75, w * .3, h * .25); ctx.fillRect(x + w * .6, y + h * .75, w * .3, h * .25); }
-    const eye = Math.max(2, TS * .09), eyeY = y + h * (ai === 'walk' && !low ? .12 : .4);
-    ctx.fillStyle = ai === 'still' ? m.tint : '#120d0a'; ctx.fillRect(x + w * .33, eyeY, eye, eye); ctx.fillRect(x + w * .67 - eye, eyeY, eye, eye);
+    if (KINDS[m.kind].ai === 'still') {
+      ctx.fillStyle = m.flash ? '#fff' : m.tint;
+      ctx.beginPath(); ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w, y + h * .5); ctx.lineTo(x + w / 2, y + h); ctx.lineTo(x, y + h * .5); ctx.fill();
+    } else {
+      // face the way you're going, or toward the player when standing
+      if (Math.abs(m.vx) > .2) m.left = m.vx < 0;
+      else m.left = player.x + PW / 2 < m.x + m.w / 2;
+      stamp(() => paintMob(m, performance.now()), x + w / 2, y + h, m.left, m.flash > 0);
+    }
     if (m.hp < m.maxHp) {
-      ctx.fillStyle = '#3a1d18'; ctx.fillRect(x, y - 6, w, 3);
-      ctx.fillStyle = '#d4523f'; ctx.fillRect(x, y - 6, w * Math.max(0, m.hp / m.maxHp), 3);
+      ctx.fillStyle = '#3a1d18'; ctx.fillRect(x, y - TS * .6, w, 3);
+      ctx.fillStyle = '#d4523f'; ctx.fillRect(x, y - TS * .6, w * Math.max(0, m.hp / m.maxHp), 3);
     }
   }
 
@@ -2248,18 +2389,9 @@ function draw() {
     ctx.lineTo(back - player.face * pw * 1.2, py + ph * .12 + beat); ctx.lineTo(back - player.face * pw * .8, py + ph * .62 + beat * .5); ctx.fill();
   }
   ctx.globalAlpha = player.hurtFor > 0 && Math.floor(player.hurtFor * 12) % 2 ? .35 : 1;
-  ctx.fillStyle = '#d9a77a'; ctx.fillRect(px + pw * .15, py, pw * .7, ph * .3);
-  ctx.fillStyle = '#4a2f1d'; ctx.fillRect(px + pw * .1, py, pw * .8, ph * .09);
-  ctx.fillStyle = '#17140f'; ctx.fillRect(px + pw * (player.face > 0 ? .6 : .25), py + ph * .13, pw * .15, ph * .06);
-  ctx.fillStyle = ARMOR[player.armor]?.color || '#9a4f3a'; ctx.fillRect(px, py + ph * .3, pw, ph * .42);
-  if (player.armor) { ctx.fillRect(px + pw * .1, py - ph * .02, pw * .8, ph * .1); ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(px, py + ph * .3, pw, ph * .07); }
-  ctx.fillStyle = '#3d4a5c'; ctx.fillRect(px + pw * .08, py + ph * .72, pw * .34, ph * .28);
-  ctx.fillRect(px + pw * .58, py + ph * .72, pw * .34, ph * .28);
+  stamp(() => paintPlayer(performance.now()), px + pw / 2, py + ph, player.face < 0);
   ctx.globalAlpha = 1;
-  if (gear?.boots) {
-    ctx.fillStyle = gear.color; ctx.fillRect(px, py + ph * .9, pw * .45, ph * .1); ctx.fillRect(px + pw * .55, py + ph * .9, pw * .45, ph * .1);
-    if (player.flying) { ctx.fillStyle = '#ff6a2a'; ctx.fillRect(px + pw * .1, py + ph, pw * .25, ph * .2); ctx.fillRect(px + pw * .65, py + ph, pw * .25, ph * .2); }
-  }
+  if (gear?.boots && player.flying) { ctx.fillStyle = '#ff6a2a'; ctx.fillRect(px + pw * .1, py + ph, pw * .25, ph * .2); ctx.fillRect(px + pw * .65, py + ph, pw * .25, ph * .2); }
   if (gear && player.fuel < gear.time) { // the flight meter
     ctx.fillStyle = '#1c1812'; ctx.fillRect(px - 2, py - 8, pw + 4, 4);
     ctx.fillStyle = gear.color; ctx.fillRect(px - 2, py - 8, (pw + 4) * Math.max(0, player.fuel / gear.time), 4);
@@ -2276,8 +2408,13 @@ function draw() {
     const blade = activeSword();
     const angle = player.aim + (.5 - player.swing / .18) * 1.8 * (Math.cos(player.aim) < 0 ? -1 : 1);
     ctx.save(); ctx.translate(px + pw / 2, py + ph * .45); ctx.rotate(angle);
-    ctx.fillStyle = blade.color || ORE_COLORS[blade.ore]; ctx.fillRect(TS * .45, -TS * .08, TS * 1.1, TS * .16);
-    ctx.fillStyle = '#4a2f1d'; ctx.fillRect(TS * .35, -TS * .2, TS * .12, TS * .4);
+    const metal = blade.color || ORE_COLORS[blade.ore], turn = Math.cos(player.aim) < 0 ? -1 : 1;
+    ctx.globalAlpha = player.swing / .18 * .5; ctx.strokeStyle = metal; ctx.lineWidth = TS * .35;
+    ctx.beginPath(); ctx.arc(0, 0, TS * 1.35, -1.1 * turn, 0, turn < 0); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.fillStyle = '#140f0c'; ctx.beginPath(); ctx.moveTo(TS * .5, -TS * .17); ctx.lineTo(TS * 1.55, -TS * .17); ctx.lineTo(TS * 1.82, 0); ctx.lineTo(TS * 1.55, TS * .17); ctx.lineTo(TS * .5, TS * .17); ctx.fill();
+    ctx.fillStyle = metal; ctx.beginPath(); ctx.moveTo(TS * .55, -TS * .11); ctx.lineTo(TS * 1.52, -TS * .11); ctx.lineTo(TS * 1.72, 0); ctx.lineTo(TS * 1.52, TS * .11); ctx.lineTo(TS * .55, TS * .11); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(TS * .6, -TS * .08, TS * .9, TS * .05);
+    ctx.fillStyle = '#6a4b29'; ctx.fillRect(TS * .45, -TS * .26, TS * .14, TS * .52);
     ctx.restore();
   }
 
@@ -2603,7 +2740,7 @@ function openMenu() {
   $('saveText').value = ''; $('import').textContent = 'Import save';
   $('menu').style.display = 'flex';
 }
-function enterWorld() { settle(); chunks.clear(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
+function enterWorld() { settle(); shedLeaves(); chunks.clear(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
 $('openMenu').onclick = openMenu;
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 // Up to three worlds. The character is saved on its own and travels between them.
