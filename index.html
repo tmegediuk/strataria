@@ -11,6 +11,27 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <style>
+  #bag { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box;
+    padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); }
+  #bag button { touch-action: manipulation; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #items { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .chip { display: flex; align-items: center; gap: 5px; background: #2a241a; border-radius: 8px; padding: 5px 8px; }
+  canvas.icon { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+  #bench { display: flex; gap: 14px; align-items: center; justify-content: center; margin: 6px 0; }
+  #grid { display: grid; grid-template-columns: repeat(3, 50px); grid-auto-rows: 50px; gap: 4px; }
+  .cell { background: #2a241a; border: 2px solid transparent; border-radius: 6px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; font-size: 11px; }
+  .cell.short { border-color: #b4503c; }
+  #result { width: 130px; text-align: center; }
+  #result button { margin-top: 6px; }
+  button:disabled { opacity: .4; }
+  #recipes { overflow: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
+  #recipes button { display: flex; gap: 10px; align-items: center; width: 100%; margin-top: 6px; text-align: left; background: #2a241a; touch-action: pan-y; }
+  #recipes button.on { outline: 2px solid #e8b66a; }
+  #recipes small { display: block; color: #a89c82; }
+  #recipes small.short { color: #e08a74; }
+  #openBag { right: calc(env(safe-area-inset-right) + 22px); bottom: calc(env(safe-area-inset-bottom) + 132px); width: 82px; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0b09; color: #e8dfcc;
     font: 14px/1.4 -apple-system, system-ui, sans-serif;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -43,7 +64,14 @@
 <div class="hud" id="top"><span id="depth"></span><button id="openMenu">Menu</button></div>
 <div class="hud" id="hotbar"></div>
 <button class="hud" id="jump">Jump</button>
+<button class="hud" id="openBag">Craft</button>
 <div class="hud" id="toast"></div>
+<div class="hud" id="bag">
+  <div class="row"><strong>Inventory and crafting</strong><button id="closeBag">Close</button></div>
+  <div id="items"></div>
+  <div id="bench"><div id="grid"></div><div id="result"></div></div>
+  <div id="recipes"></div>
+</div>
 <div class="hud" id="menu"><div id="panel">
   <strong>Strataria</strong>
   <div id="seedText"></div>
@@ -61,6 +89,7 @@ const $ = id => document.getElementById(id);
 // ---------- Constants ----------
 const W = 400, H = 200;
 const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COPPER = 4, TIN = 5, IRON = 6, TRUNK = 7, LEAVES = 8, PLANK = 9, BEDROCK = 10;
+const SILVER = 11, GOLD = 12, COBALT = 13, JADE = 14, EMBER = 15, VOID = 16, TABLE = 17, ANVIL = 18;
 const TILES = [
   null,
   { name: 'Grass', solid: true, time: .45, gives: DIRT },
@@ -72,11 +101,43 @@ const TILES = [
   { name: 'Tree', solid: false, time: .9, gives: PLANK },
   { name: 'Leaves', solid: false, time: .15, gives: 0 },
   { name: 'Wood', solid: true, time: .6, gives: PLANK },
-  { name: 'Bedrock', solid: true, time: Infinity, gives: 0 }
+  { name: 'Bedrock', solid: true, time: Infinity, gives: 0 },
+  // tier is the pickaxe tier needed to mine the ore
+  { name: 'Silver ore', solid: true, time: 2, gives: SILVER, tier: 1, color: '#e6ecf5' },
+  { name: 'Gold ore', solid: true, time: 2.2, gives: GOLD, tier: 1, color: '#f0c43c' },
+  { name: 'Cobalt ore', solid: true, time: 2.8, gives: COBALT, tier: 2, color: '#4f7fe0' },
+  { name: 'Jade ore', solid: true, time: 3, gives: JADE, tier: 2, color: '#4fcf8a' },
+  { name: 'Ember ore', solid: true, time: 3.6, gives: EMBER, tier: 3, color: '#ff6a2a' },
+  { name: 'Void ore', solid: true, time: 4, gives: VOID, tier: 3, color: '#b46cff' },
+  { name: 'Crafting table', solid: false, time: .5, gives: TABLE },
+  { name: 'Anvil', solid: false, time: .8, gives: ANVIL }
 ];
-const ITEMS = [DIRT, STONE, PLANK, COPPER, TIN, IRON];
-const PLACEABLE = [DIRT, STONE, PLANK];
-const REACH = 4.5, SIGHT = 7;
+const ORE_COLORS = { [COPPER]: '#d4804a', [TIN]: '#cfd8d6', [IRON]: '#c9a58c' };
+for (let id = SILVER; id <= VOID; id++) ORE_COLORS[id] = TILES[id].color;
+const ITEMS = [DIRT, STONE, PLANK, TABLE, ANVIL, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID];
+const PLACEABLE = [DIRT, STONE, PLANK, TABLE, ANVIL];
+// Best pickaxe is used automatically. Order matters: saves store the position in this list.
+const PICKS = [
+  { name: 'Wooden pickaxe', tier: 0, speed: 1, reach: 4.5, color: '#8a6439' },
+  { name: 'Copper pickaxe', tier: 1, speed: 1.35, reach: 5, ore: COPPER },
+  { name: 'Tin pickaxe', tier: 1, speed: 1.5, reach: 5, ore: TIN },
+  { name: 'Iron pickaxe', tier: 1, speed: 1.7, reach: 5, ore: IRON },
+  { name: 'Silver pickaxe', tier: 2, speed: 2.1, reach: 5.5, ore: SILVER },
+  { name: 'Gold pickaxe', tier: 2, speed: 2.4, reach: 5.5, ore: GOLD },
+  { name: 'Cobalt pickaxe', tier: 3, speed: 3, reach: 6, ore: COBALT },
+  { name: 'Jade pickaxe', tier: 3, speed: 3.4, reach: 6, ore: JADE },
+  { name: 'Ember pickaxe', tier: 4, speed: 4.2, reach: 6.5, ore: EMBER },
+  { name: 'Void pickaxe', tier: 4, speed: 4.8, reach: 6.5, ore: VOID }
+];
+const NEEDS = [, 'a copper, tin or iron pickaxe', 'a silver or gold pickaxe', 'a cobalt or jade pickaxe'];
+// grid: nine cells, each empty or [item, count]. at: workstation that must be nearby.
+const wood2 = [PLANK, 2];
+const RECIPES = [
+  { gives: TABLE, at: 0, grid: [0, 0, 0, wood2, wood2, 0, wood2, wood2, 0] },
+  { gives: ANVIL, at: TABLE, grid: [[IRON, 2], [IRON, 2], [IRON, 2], 0, [STONE, 2], 0, 0, [STONE, 2], 0] },
+  ...PICKS.slice(1).map((p, i) => ({ pick: i + 1, at: ANVIL, grid: [[p.ore, 2], [p.ore, 2], [p.ore, 2], 0, wood2, 0, 0, wood2, 0] }))
+];
+const STATION_RANGE = 5, SIGHT = 7;
 const PW = .7, PH = 1.7, GRAVITY = 32, JUMP = 12, SPEED = 6.5;
 const SAVE_WORLD = 'strataria.world.1', SAVE_PLAYER = 'strataria.player';
 // Stone and cave wall per depth layer: warm near the surface, stranger further down.
@@ -91,7 +152,7 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 
 // ---------- State ----------
 let world, explored, surface, seed;
-const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT };
+const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0 };
 const idx = (x, y) => y * W + x;
 const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
 const get = (x, y) => inside(x, y) ? world[idx(x, y)] : BEDROCK;
@@ -150,6 +211,7 @@ function generate(newSeed) {
       }
     }
   }
+  addDeepOres();
   // Trees
   for (let x = 3; x < W - 3; x += 3 + Math.floor(rand() * 6)) {
     if (Math.abs(x - W / 2) < 3 || world[idx(x, surface[x])] !== GRASS) continue;
@@ -159,6 +221,20 @@ function generate(newSeed) {
       for (let dx = -2; dx <= 2; dx++)
         if (Math.abs(dx) + Math.abs(dy) < 4 && get(x + dx, top + dy) === AIR) world[idx(x + dx, top + dy)] = LEAVES;
   }
+}
+
+// Two ores for each of layers 2 to 4. Only replaces stone, so it can also upgrade an older world.
+function addDeepOres() {
+  const rand = rng(seed + 99);
+  [[SILVER, GOLD], [COBALT, JADE], [EMBER, VOID]].forEach((pair, i) => {
+    for (const ore of pair) for (let v = 0; v < 110; v++) {
+      let x = Math.floor(rand() * W), y = Math.floor((i + 1 + rand()) * H / 5);
+      for (let n = 0; n < 7; n++) {
+        if (get(x, y) === STONE) world[idx(x, y)] = ore;
+        x += Math.floor(rand() * 3) - 1; y += Math.floor(rand() * 3) - 1;
+      }
+    }
+  });
 }
 
 function spawn() {
@@ -190,12 +266,12 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ v: 1, seed, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
-const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected });
+const worldData = () => ({ v: 2, seed, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick });
 
 // Decodes everything before changing anything, so a damaged save leaves the game as it was.
 function apply(w, p) {
-  const tiles = unrle(w.tiles, W * H, BEDROCK), seen = unrle(w.seen, W * H, 1), surf = unrle(w.surface, W, H - 1);
+  const tiles = unrle(w.tiles, W * H, TILES.length - 1), seen = unrle(w.seen, W * H, 1), surf = unrle(w.surface, W, H - 1);
   if (![w.x, w.y, w.seed].every(Number.isFinite) || w.x < 0 || w.x > W - 1 || w.y < 0 || w.y > H - 2) throw new Error('bad save');
   world = tiles; explored = seen; surface = surf; seed = w.seed;
   player.x = w.x; player.y = w.y; player.vx = player.vy = 0;
@@ -205,6 +281,8 @@ function apply(w, p) {
     if (Number.isSafeInteger(n) && n > 0) player.inv[id] = n;
   }
   player.selected = PLACEABLE.includes(p?.selected) ? p.selected : DIRT;
+  player.pick = PICKS[p?.pick] ? p.pick : 0;
+  if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
 }
 
 let dirty = false, saveTimer = 0, canSave = true;
@@ -234,6 +312,7 @@ function load() {
 const tileCache = new Map();
 function tileImage(id, layer) {
   const key = id * 8 + layer;
+
   let c = tileCache.get(key);
   if (c) return c;
   c = document.createElement('canvas'); c.width = c.height = 8;
@@ -246,9 +325,9 @@ function tileImage(id, layer) {
     fill('#6b4a2f'); speckle('#55391f', 10); speckle('#80603f', 6);
     if (id === GRASS) { fill('#5d7a38', 0, 0, 8, 2); for (let x = 0; x < 8; x++) if (r() < .5) fill('#5d7a38', x, 2, 1, 1); speckle('#6b4a2f', 0); }
   } else if (id === STONE) rock();
-  else if (id === COPPER || id === TIN || id === IRON) {
-    rock(); speckle(id === COPPER ? '#d4804a' : id === TIN ? '#cfd8d6' : '#c9a58c', 5, 2);
-  } else if (id === TRUNK) { fill('#5b4028', 2, 0, 4, 8); fill('#46301d', 3, 0, 1, 8); speckle('#6e5033', 3); }
+  else if (ORE_COLORS[id]) { rock(); speckle(ORE_COLORS[id], 5, 2); }
+  else if (id === TABLE) { fill('#a87a45', 0, 2, 8, 2); fill('#6a4b29', 1, 4, 1, 4); fill('#6a4b29', 6, 4, 1, 4); fill('#8a6439', 1, 5, 6, 1); }
+  else if (id === ANVIL) { fill('#8d9096', 0, 3, 8, 2); fill('#62656b', 2, 5, 4, 1); fill('#62656b', 1, 6, 6, 2); } else if (id === TRUNK) { fill('#5b4028', 2, 0, 4, 8); fill('#46301d', 3, 0, 1, 8); speckle('#6e5033', 3); }
   else if (id === LEAVES) { fill('#3f5a2c'); speckle('#2f451f', 12); speckle('#56753a', 8); }
   else if (id === PLANK) { fill('#8a6439'); fill('#6a4b29', 0, 3, 8, 1); fill('#6a4b29', 0, 7, 8, 1); fill('#6a4b29', 2, 0, 1, 3); fill('#6a4b29', 5, 4, 1, 3); }
   else if (id === BEDROCK) { fill('#1c1a1d'); speckle('#38343a', 12, 2); }
@@ -328,7 +407,7 @@ const stick = { id: null, dx: 0 };
 const pointer = { id: null, x: 0, y: 0, mode: null }; // the finger that mines or places
 const stickCentre = () => ({ x: Math.max(92, width * .12), y: height - 112 });
 const keys = new Set();
-const inMenu = () => $('menu').style.display === 'flex';
+const inMenu = () => $('menu').style.display === 'flex' || $('bag').style.display === 'flex';
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
@@ -370,7 +449,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------- Mining and placing ----------
 let mining = null; // { x, y, done, tick }
-const inReach = (x, y) => Math.hypot(x + .5 - (player.x + PW / 2), y + .5 - (player.y + PH / 2)) <= REACH;
+const inReach = (x, y) => Math.hypot(x + .5 - (player.x + PW / 2), y + .5 - (player.y + PH / 2)) <= PICKS[player.pick].reach;
 
 function breakTile(x, y) {
   const t = get(x, y);
@@ -386,6 +465,7 @@ function breakTile(x, y) {
 function canPlace(x, y) {
   if (!inside(x, y) || get(x, y) !== AIR || !(player.inv[player.selected] > 0)) return false;
   if (x + 1 > player.x && x < player.x + PW && y + 1 > player.y && y < player.y + PH) return false;
+  if (player.selected === TABLE || player.selected === ANVIL) return solidAt(x, y + 1);
   return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inside(x + dx, y + dy) && get(x + dx, y + dy) !== AIR);
 }
 
@@ -406,7 +486,8 @@ function act(dt) {
   }
   if (t === AIR || TILES[t].time === Infinity) { mining = null; return; }
   if (!mining || mining.x !== x || mining.y !== y) mining = { x, y, done: 0, tick: 0 };
-  mining.done += dt / TILES[t].time;
+  if ((TILES[t].tier || 0) > PICKS[player.pick].tier) { toast('Needs ' + NEEDS[TILES[t].tier]); mining = null; return; }
+  mining.done += dt * PICKS[player.pick].speed / TILES[t].time;
   if ((mining.tick -= dt) <= 0) { sfx.tick(); mining.tick = .18; }
   if (mining.done >= 1) { breakTile(x, y); mining = null; }
 }
@@ -499,27 +580,111 @@ function toast(text) {
   $('toast').textContent = text; $('toast').style.opacity = 1;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').style.opacity = 0; }, 3500);
 }
-function updateHotbar() {
-  const bar = $('hotbar');
-  if (!bar.children.length) {
-    for (const id of ITEMS) {
-      const b = document.createElement('button'), icon = tileImage(id, 0).cloneNode(), n = document.createElement('span');
-      icon.getContext('2d').drawImage(tileImage(id, 0), 0, 0);
-      b.className = 'slot'; b.setAttribute('aria-label', TILES[id].name); b.append(icon, n);
-      b.addEventListener('pointerdown', e => {
-        e.preventDefault(); unlockAudio();
-        if (PLACEABLE.includes(id)) { player.selected = id; updateHotbar(); changed(); toast(TILES[id].name); }
-        else toast(TILES[id].name + ': used for crafting, coming soon');
-      });
-      bar.append(b);
-    }
-  }
-  ITEMS.forEach((id, i) => {
-    const b = bar.children[i];
-    b.classList.toggle('on', id === player.selected);
-    b.lastChild.textContent = player.inv[id] || '';
-  });
+function icon(id) {
+  const c = document.createElement('canvas');
+  c.className = 'icon'; c.width = c.height = 8;
+  c.getContext('2d').drawImage(tileImage(id, 0), 0, 0);
+  return c;
 }
+function pickIcon(i) {
+  const c = document.createElement('canvas'), p = PICKS[i];
+  c.className = 'icon'; c.width = c.height = 8;
+  const g = c.getContext('2d');
+  g.fillStyle = '#6a4b29'; for (let n = 0; n < 6; n++) g.fillRect(1 + n, 6 - n, 1, 2);
+  g.fillStyle = p.color || ORE_COLORS[p.ore]; g.fillRect(1, 1, 5, 2); g.fillRect(5, 1, 2, 6);
+  return c;
+}
+function el(tag, props, ...children) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children);
+  return e;
+}
+
+// The hotbar holds dirt, stone and wood, plus any workstations you are carrying.
+function updateHotbar() {
+  const shown = PLACEABLE.filter(id => id <= PLANK || player.inv[id] > 0);
+  if (!shown.includes(player.selected)) player.selected = DIRT;
+  $('hotbar').replaceChildren(...shown.map(id => {
+    const b = el('button', { className: 'slot' + (id === player.selected ? ' on' : '') }, icon(id), el('span', { textContent: player.inv[id] || '' }));
+    b.setAttribute('aria-label', TILES[id].name);
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault(); unlockAudio();
+      player.selected = id; updateHotbar(); changed(); toast(TILES[id].name);
+    });
+    return b;
+  }));
+}
+
+// ---------- Crafting ----------
+function nearStation(id) {
+  if (!id) return true;
+  const px = Math.floor(player.x + PW / 2), py = Math.floor(player.y + PH / 2);
+  for (let y = py - STATION_RANGE; y <= py + STATION_RANGE; y++)
+    for (let x = px - STATION_RANGE; x <= px + STATION_RANGE; x++)
+      if (inside(x, y) && world[idx(x, y)] === id) return true;
+  return false;
+}
+function cost(recipe) {
+  const total = new Map();
+  for (const cell of recipe.grid) if (cell) total.set(cell[0], (total.get(cell[0]) || 0) + cell[1]);
+  return [...total];
+}
+// Returns why a recipe cannot be made, or an empty string if it can.
+function blocker(r) {
+  if (r.pick && player.pick >= r.pick) return player.pick === r.pick ? 'You have this' : 'You have a better one';
+  const missing = cost(r).filter(([id, n]) => (player.inv[id] || 0) < n);
+  if (missing.length) return 'Missing ' + missing.map(([id, n]) => n - (player.inv[id] || 0) + ' ' + TILES[id].name.toLowerCase()).join(', ');
+  if (!nearStation(r.at)) return 'Stand near ' + (r.at === TABLE ? 'a crafting table' : 'an anvil');
+  return '';
+}
+function craft(r) {
+  if (blocker(r)) return;
+  for (const [id, n] of cost(r)) player.inv[id] -= n;
+  if (r.pick) player.pick = r.pick;
+  else { player.inv[r.gives] = (player.inv[r.gives] || 0) + 1; player.selected = r.gives; }
+  sfx.place(); changed(); updateHotbar(); renderBag();
+  toast('Made: ' + recipeName(r));
+}
+const recipeName = r => r.pick ? PICKS[r.pick].name : TILES[r.gives].name;
+const recipeIcon = r => r.pick ? pickIcon(r.pick) : icon(r.gives);
+
+let chosen = 0;
+function renderBag() {
+  $('items').replaceChildren(
+    el('div', { className: 'chip' }, pickIcon(player.pick), PICKS[player.pick].name),
+    ...ITEMS.filter(id => player.inv[id] > 0).map(id => el('div', { className: 'chip', title: TILES[id].name }, icon(id), TILES[id].name + ' ' + player.inv[id])));
+
+  const r = RECIPES[chosen], have = { ...player.inv };
+  $('grid').replaceChildren(...r.grid.map(cell => {
+    if (!cell) return el('div', { className: 'cell' });
+    const [id, n] = cell, enough = (have[id] || 0) >= n;
+    have[id] = (have[id] || 0) - n;
+    return el('div', { className: 'cell' + (enough ? '' : ' short') }, icon(id), el('span', { textContent: n }));
+  }));
+  const why = blocker(r);
+  const make = el('button', { textContent: 'Craft', disabled: !!why });
+  make.onclick = () => craft(r);
+  $('result').replaceChildren(recipeIcon(r), el('div', { textContent: recipeName(r) }), make);
+
+  const list = $('recipes'), scroll = list.scrollTop;
+  list.replaceChildren(...RECIPES.map((recipe, i) => {
+    const why = blocker(recipe);
+    const needs = cost(recipe).map(([id, n]) => n + ' ' + TILES[id].name.toLowerCase()).join(', ');
+    const b = el('button', { className: i === chosen ? 'on' : '' }, recipeIcon(recipe),
+      el('div', {}, recipeName(recipe), el('small', { textContent: needs }),
+        el('small', { className: why && !why.startsWith('You') ? 'short' : '', textContent: why || 'Ready to craft' })));
+    b.onclick = () => { chosen = i; renderBag(); };
+    return b;
+  }));
+  list.scrollTop = scroll;
+}
+function openBag() {
+  saveNow(); keys.clear(); mining = null; pointer.id = stick.id = null; stick.dx = 0;
+  $('bag').style.display = 'flex'; renderBag();
+}
+$('openBag').onclick = openBag;
+$('closeBag').onclick = () => { $('bag').style.display = 'none'; };
+
 let hudText = '';
 function updateDepth() {
   const x = Math.floor(player.x + PW / 2), d = Math.max(0, Math.round(player.y + PH - surface[x]));
