@@ -118,6 +118,7 @@ const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COPPER = 4, TIN = 5, IRON = 6, TR
 const SILVER = 11, GOLD = 12, COBALT = 13, JADE = 14, EMBER = 15, VOID = 16, TABLE = 17, ANVIL = 18, RUNE = 19;
 const CHEST = 20, VINE_CHEST = 21, SUN_CHEST = 22, MIRE_CHEST = 23, FROST_CHEST = 24, IRON_CHEST = 25;
 const MOSS = 26, SAND = 27, SNOW = 28, MUD = 29, BRICK = 30, VINE = 31, CACTUS = 32, REED = 33, ICICLE = 34, SCONCE = 35, BUSH = 36, FRUIT = 37;
+const WOOD_WALL = 38, STONE_WALL = 39, PLATFORM = 40, DOOR = 41, DOOR_TOP = 42, STAIR_R = 43, STAIR_L = 44, ROOF_R = 45, ROOF_L = 46;
 const TILES = [
   null,
   { name: 'Grass', solid: true, time: .45, gives: DIRT },
@@ -152,14 +153,29 @@ const TILES = [
   { name: 'Icicle', solid: false, time: .3, gives: 0 },
   { name: 'Sconce', solid: false, time: .3, gives: 0 },
   { name: 'Fruit bush', solid: false, time: .2, gives: FRUIT },
-  { name: 'Fruit', solid: false, time: 0, gives: 0 }
+  { name: 'Fruit', solid: false, time: 0, gives: 0 },
+  { name: 'Wood wall', solid: true, time: .4, gives: WOOD_WALL },
+  { name: 'Stone wall', solid: true, time: .8, gives: STONE_WALL },
+  { name: 'Platform', solid: true, time: .3, gives: PLATFORM },
+  { name: 'Door', solid: true, time: .5, gives: DOOR },
+  { name: 'Door', solid: true, time: .5, gives: DOOR },
+  { name: 'Stairs', solid: true, time: .4, gives: STAIR_R },
+  { name: 'Stairs', solid: true, time: .4, gives: STAIR_R },
+  { name: 'Roof', solid: true, time: .4, gives: ROOF_R },
+  { name: 'Roof', solid: true, time: .4, gives: ROOF_R }
 ];
+// Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
+const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
+const FULL = [[0, 0, 1, 1]], THIN = [[.35, 0, .3, 1]];
+const SHAPES = { [WOOD_WALL]: THIN, [STONE_WALL]: THIN, [DOOR]: THIN, [DOOR_TOP]: THIN, [PLATFORM]: [[0, 0, 1, .4]],
+  [STAIR_R]: STEP_R, [STAIR_L]: STEP_L, [ROOF_R]: STEP_R, [ROOF_L]: STEP_L };
+const PIECES = [WOOD_WALL, STONE_WALL, PLATFORM, DOOR, STAIR_R, ROOF_R];
 const CHESTS = [CHEST, VINE_CHEST, SUN_CHEST, MIRE_CHEST, FROST_CHEST, IRON_CHEST];
 const FRUIT_HEAL = 25;
 const ORE_COLORS = { [COPPER]: '#d4804a', [TIN]: '#cfd8d6', [IRON]: '#c9a58c' };
 for (let id = SILVER; id <= VOID; id++) ORE_COLORS[id] = TILES[id].color;
-const ITEMS = [FRUIT, DIRT, STONE, PLANK, TABLE, ANVIL, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID];
-const PLACEABLE = [DIRT, STONE, PLANK, TABLE, ANVIL, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK];
+const ITEMS = [FRUIT, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID];
+const PLACEABLE = [DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK];
 // Best pickaxe is used automatically. Order matters: saves store the position in this list.
 const PICKS = [
   { name: 'Wooden pickaxe', tier: 0, speed: 1, reach: 4.5, color: '#8a6439' },
@@ -183,6 +199,12 @@ const wood2 = [PLANK, 2];
 const RECIPES = [
   { gives: CHEST, at: TABLE, grid: [wood2, wood2, 0, wood2, wood2, 0, 0, 0, 0] },
   { gives: TABLE, at: 0, grid: [0, 0, 0, wood2, wood2, 0, wood2, wood2, 0] },
+  { gives: WOOD_WALL, count: 4, at: TABLE, grid: [0, [PLANK, 1], 0, 0, [PLANK, 1], 0, 0, 0, 0] },
+  { gives: STONE_WALL, count: 4, at: TABLE, grid: [0, [STONE, 1], 0, 0, [STONE, 1], 0, 0, 0, 0] },
+  { gives: PLATFORM, count: 4, at: TABLE, grid: [[PLANK, 1], [PLANK, 1], 0, 0, 0, 0, 0, 0, 0] },
+  { gives: DOOR, count: 1, at: TABLE, grid: [wood2, 0, 0, wood2, 0, 0, 0, 0, 0] },
+  { gives: STAIR_R, count: 4, at: TABLE, grid: [0, 0, [PLANK, 1], 0, [PLANK, 1], 0, [PLANK, 1], 0, 0] },
+  { gives: ROOF_R, count: 4, at: TABLE, grid: [0, [PLANK, 1], 0, [PLANK, 1], 0, [PLANK, 1], 0, 0, 0] },
   { gives: ANVIL, at: TABLE, grid: [[IRON, 2], [IRON, 2], [IRON, 2], 0, [STONE, 2], 0, 0, [STONE, 2], 0] },
   ...PICKS.slice(1).flatMap((p, i) => [
     { sword: i + 1, at: ANVIL, grid: [0, [p.ore, 3], 0, 0, [p.ore, 3], 0, 0, wood2, 0] },
@@ -569,6 +591,17 @@ function tileImage(id, layer) {
   else if (id === SCONCE) { fill('#6a4b29', 3, 4, 2, 4); fill('#ff9a3a', 3, 2, 2, 2); fill('#ffd27a', 3, 1, 1, 1); }
   else if (id === BUSH) { fill('#355f28', 1, 4, 6, 4); fill('#4a7f36', 2, 3, 4, 2); for (const [x, y] of [[2, 5], [5, 4], [4, 6]]) fill('#e8556a', x, y, 1, 1); }
   else if (id === FRUIT) { fill('#e8556a', 2, 3, 4, 4); fill('#f58a98', 2, 3, 1, 2); fill('#5da03c', 4, 1, 2, 2); }
+  else if (id === WOOD_WALL) { fill('#7a5632', 3, 0, 2, 8); fill('#9a7044', 3, 0, 1, 8); fill('#5a3f24', 3, 3, 2, 1); }
+  else if (id === STONE_WALL) { fill('#7d776d', 3, 0, 2, 8); fill('#99938a', 3, 0, 1, 8); fill('#55504a', 3, 2, 2, 1); fill('#55504a', 3, 6, 2, 1); }
+  else if (id === PLATFORM) { fill('#9a7044', 0, 0, 8, 2); fill('#5a3f24', 0, 2, 8, 1); fill('#5a3f24', 1, 3, 1, 1); fill('#5a3f24', 6, 3, 1, 1); }
+  else if (id === DOOR || id === DOOR_TOP) { fill('#4a331d', 2, 0, 1, 8); fill('#4a331d', 5, 0, 1, 8); if (id === DOOR_TOP) fill('#4a331d', 2, 0, 4, 1); }
+  else if (id === STAIR_R || id === STAIR_L) {
+    if (id === STAIR_L) { g.translate(8, 0); g.scale(-1, 1); }
+    fill('#7a5632', 0, 4, 4, 4); fill('#7a5632', 4, 0, 4, 8); fill('#a87c4c', 0, 4, 4, 1); fill('#a87c4c', 4, 0, 4, 1); fill('#5a3f24', 4, 4, 4, 1);
+  } else if (id === ROOF_R || id === ROOF_L) {
+    if (id === ROOF_L) { g.translate(8, 0); g.scale(-1, 1); }
+    for (let x = 0; x < 8; x++) { fill('#9c4a35', x, 7 - x, 1, 3); fill('#c4654a', x, 7 - x, 1, 1); }
+  }
   else if (id === ANVIL) { fill('#8d9096', 0, 3, 8, 2); fill('#62656b', 2, 5, 4, 1); fill('#62656b', 1, 6, 6, 2); } else if (id === TRUNK) { fill('#5b4028', 2, 0, 4, 8); fill('#46301d', 3, 0, 1, 8); speckle('#6e5033', 3); }
   else if (id === LEAVES) { fill('#3f5a2c'); speckle('#2f451f', 12); speckle('#56753a', 8); }
   else if (id === PLANK) { fill('#8a6439'); fill('#6a4b29', 0, 3, 8, 1); fill('#6a4b29', 0, 7, 8, 1); fill('#6a4b29', 2, 0, 1, 3); fill('#6a4b29', 5, 4, 1, 3); }
@@ -668,7 +701,7 @@ const fingers = new Map();
 let pinch = null;
 const PLACE_DELAY = 150; // gives the second finger of a pinch time to land before a block is placed
 const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
-const stick = { id: null, dx: 0 };
+const stick = { id: null, dx: 0, dy: 0 };
 const pointer = { id: null, x: 0, y: 0, mode: null }; // the finger that mines or places
 const stickCentre = () => ({ x: Math.max(92, width * .12), y: height - 112 });
 const keys = new Set();
@@ -690,7 +723,10 @@ canvas.addEventListener('pointerdown', e => {
   }
   canvas.setPointerCapture(e.pointerId);
 });
-function moveStick(e) { stick.dx = Math.max(-1, Math.min(1, (e.clientX - stickCentre().x) / 46)); }
+function moveStick(e) {
+  const c = stickCentre(), clamp = v => Math.max(-1, Math.min(1, v / 46));
+  stick.dx = clamp(e.clientX - c.x); stick.dy = clamp(e.clientY - c.y);
+}
 canvas.addEventListener('pointermove', e => {
   if (e.pointerId === stick.id) moveStick(e);
   const finger = fingers.get(e.pointerId);
@@ -699,7 +735,7 @@ canvas.addEventListener('pointermove', e => {
   if (e.pointerId === pointer.id) { pointer.x = e.clientX; pointer.y = e.clientY; }
 });
 function release(e) {
-  if (e.pointerId === stick.id) { stick.id = null; stick.dx = 0; }
+  if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; }
   if (e.pointerId === pointer.id) {
     const x = Math.floor((pointer.x + camX) / TS), y = Math.floor((pointer.y + camY) / TS);
     if (e.type === 'pointerup' && TILES[get(x, y)]?.chest && performance.now() - pointer.start < 300 && inReach(x, y) && explored[idx(x, y)] && !boss) {
@@ -723,7 +759,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 addEventListener('wheel', e => { if (!inMenu()) { zoom *= e.deltaY > 0 ? .92 : 1.08; applyZoom(); } });
 function stopInput() {
   keys.clear(); fingers.clear(); pinch = null; mining = null; attackHeld = false;
-  pointer.id = stick.id = null; stick.dx = 0;
+  pointer.id = stick.id = null; stick.dx = stick.dy = 0;
 }
 
 let attackHeld = false;
@@ -756,6 +792,9 @@ function breakTile(x, y) {
   // Cutting a trunk fells everything above the cut.
   const cells = [[x, y]];
   if (t === TRUNK) for (let yy = y - 1; get(x, yy) === TRUNK; yy--) cells.push([x, yy]);
+  // A door comes out in one piece.
+  if (t === DOOR && get(x, y - 1) === DOOR_TOP) { world[idx(x, y - 1)] = AIR; invalidate(x, y - 1); }
+  if (t === DOOR_TOP && get(x, y + 1) === DOOR) { world[idx(x, y + 1)] = AIR; invalidate(x, y + 1); }
   for (const [cx, cy] of cells) { world[idx(cx, cy)] = AIR; invalidate(cx, cy); }
   const item = TILES[t].gives;
   if (item) { player.inv[item] = (player.inv[item] || 0) + cells.length; updateHotbar(); }
@@ -767,7 +806,12 @@ function canPlace(x, y) {
   if (!inside(x, y) || get(x, y) !== AIR || !(player.inv[player.selected] > 0)) return false;
   if ([{ x: player.x, y: player.y, w: PW, h: PH }, ...mobs].some(b => x + 1 > b.x && x < b.x + b.w && y + 1 > b.y && y < b.y + b.h)) return false;
   if (player.selected === TABLE || player.selected === ANVIL || TILES[player.selected].chest) return solidAt(x, y + 1);
-  return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inside(x + dx, y + dy) && get(x + dx, y + dy) !== AIR);
+  if (player.selected === DOOR) // two tiles tall, standing on something
+    return solidAt(x, y + 1) && get(x, y - 1) === AIR && !(x + 1 > player.x && x < player.x + PW && y > player.y && y - 1 < player.y + PH);
+  // Stairs and roofs climb diagonally, so they may also hang from a corner.
+  const around = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  if (player.selected === STAIR_R || player.selected === ROOF_R) around.push([1, 1], [-1, 1], [1, -1], [-1, -1]);
+  return around.some(([dx, dy]) => inside(x + dx, y + dy) && get(x + dx, y + dy) !== AIR);
 }
 
 function act(dt) {
@@ -781,7 +825,10 @@ function act(dt) {
   if (!reachable) { mining = null; return; }
   if (pointer.mode === 'place') {
     if (canPlace(x, y)) {
-      world[idx(x, y)] = player.selected; player.inv[player.selected]--;
+      // Stairs and roofs rise in the direction you are facing.
+      const left = player.face < 0 && (player.selected === STAIR_R || player.selected === ROOF_R);
+      world[idx(x, y)] = player.selected + (left ? 1 : 0); player.inv[player.selected]--;
+      if (player.selected === DOOR) { world[idx(x, y - 1)] = DOOR_TOP; invalidate(x, y - 1); }
       if (TILES[player.selected].chest) chests[x + ',' + y] = {};
       invalidate(x, y); updateHotbar(); sfx.place(); changed();
     }
@@ -801,11 +848,39 @@ function act(dt) {
 
 // ---------- Physics ----------
 const solidAt = (x, y) => !!TILES[get(x, y)]?.solid;
-function hits(x, y, w = PW, h = PH) {
+// feet: where the bottom of a falling body was, so it can land on platforms from above only.
+// Doors stop mobs and let the player through.
+function hits(x, y, w = PW, h = PH, feet, mob) {
   for (let ty = Math.floor(y); ty <= Math.floor(y + h - 1e-6); ty++)
-    for (let tx = Math.floor(x); tx <= Math.floor(x + w - 1e-6); tx++)
-      if (solidAt(tx, ty)) return true;
+    for (let tx = Math.floor(x); tx <= Math.floor(x + w - 1e-6); tx++) {
+      const t = get(tx, ty);
+      if (!TILES[t]?.solid) continue;
+      if (t === PLATFORM && !(feet <= ty + .02)) continue;
+      if ((t === DOOR || t === DOOR_TOP) && !mob) continue;
+      if ((SHAPES[t] || FULL).some(([l, u, bw, bh]) => x < tx + l + bw - 1e-6 && x + w > tx + l + 1e-6 && y < ty + u + bh - 1e-6 && y + h > ty + u + 1e-6)) return true;
+    }
   return false;
+}
+// The furthest point from a free position toward a blocked one that is still free.
+function slide(from, to, blocked) {
+  for (let i = 0; i < 12; i++) { const mid = (from + to) / 2; if (blocked(mid)) to = mid; else from = mid; }
+  return from;
+}
+// True when a spot lies inside walls the player built: a small closed space with at least one piece in its shell.
+function sheltered(x, y) {
+  const seen = new Set([idx(x, y)]), queue = [[x, y]];
+  let built = false;
+  while (queue.length) {
+    const [cx, cy] = queue.pop();
+    for (const [nx, ny] of [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]]) {
+      const t = get(nx, ny);
+      if (TILES[t]?.solid) { if (t >= WOOD_WALL || t === PLANK) built = true; continue; }
+      if (!inside(nx, ny) || seen.has(idx(nx, ny))) continue;
+      seen.add(idx(nx, ny)); queue.push([nx, ny]);
+      if (seen.size > 200) return false;
+    }
+  }
+  return built;
 }
 function update(dt) {
   const key = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
@@ -817,27 +892,30 @@ function update(dt) {
   const nx = player.x + player.vx * dt;
   if (!hits(nx, player.y)) player.x = nx;
   else {
-    // Walk up single-block ledges without needing to jump.
-    const up = Math.floor(player.y + PH - 1e-6) - PH - .001;
-    if (player.grounded && player.y - up <= 1.05 && !hits(player.x, up) && !hits(nx, up)) { player.x = nx; player.y = up; }
-    else player.x = player.vx > 0 ? Math.floor(nx + PW) - PW - .001 : Math.floor(nx) + 1.001;
+    // Walk up stairs and single-block ledges without needing to jump.
+    const lift = player.grounded && [.27, .52, 1.02].find(l => !hits(nx, player.y - l) && !hits(player.x, player.y - l));
+    if (lift) { player.x = nx; player.y -= lift; }
+    else player.x = slide(player.x, nx, v => hits(v, player.y));
   }
 
   player.vy = Math.min(player.vy + GRAVITY * dt, 24);
   const ny = player.y + player.vy * dt;
   const wasGrounded = player.grounded;
+  // Holding down drops through platforms.
+  const down = keys.has('KeyS') || keys.has('ArrowDown') || stick.dy > .75;
+  const feet = player.vy > 0 && !down ? player.y + PH : undefined;
   player.grounded = false;
-  if (!hits(player.x, ny)) {
+  if (!hits(player.x, ny, PW, PH, feet)) {
     player.y = ny;
     if (wasGrounded && player.jumps === 0 && player.vy > 3) player.jumps = 1; // walked off a ledge: one jump left
   } else if (player.vy > 0) {
-    player.y = Math.floor(ny + PH) - PH - .001;
+    player.y = slide(player.y, ny, v => hits(player.x, v, PW, PH, feet));
     if (player.vy > 9) sfx.land();
     const fall = player.y - player.fallTop;
     player.vy = 0; player.grounded = true; player.jumps = 0;
     if (fall > 8) hurt(Math.round((fall - 8) * 6), 0, true);
   } else {
-    player.y = Math.floor(ny) + 1.001; player.vy = 0;
+    player.y = slide(player.y, ny, v => hits(player.x, v)); player.vy = 0;
   }
   if (player.grounded || player.vy < 0) player.fallTop = player.y;
   if (move || !player.grounded) changed();
@@ -884,7 +962,7 @@ function trySpawn() {
     if (!bossDead && insideArena(x, y)) continue;
     if (here && pocketAt(x, y) !== here) continue;
     const top = y + 1 - k.h - .001;
-    if (hits(x + .05, top, k.w, k.h)) continue;
+    if (hits(x + .05, top, k.w, k.h, undefined, true) || sheltered(x, y)) continue;
     if (!k.flies && !solidAt(x, y + 1)) continue;
     mobs.push(makeMob(kind, x + .05, top, outdoors));
     return;
@@ -910,13 +988,15 @@ function moveMob(m, dt) {
   }
   const nx = m.x + (m.vx + m.kx) * dt;
   m.kx *= Math.max(0, 1 - 7 * dt);
-  if (!hits(nx, m.y, m.w, m.h)) m.x = nx;
+  if (!hits(nx, m.y, m.w, m.h, undefined, true)) m.x = nx;
   else if (k.ai === 'walk' && m.grounded) m.vy = -10; // hop up ledges
-  const ny = m.y + m.vy * dt;
+  const ny = m.y + m.vy * dt, feet = !k.flies && m.vy > 0 ? m.y + m.h : undefined;
+  const blocked = v => hits(m.x, v, m.w, m.h, feet, true);
   m.grounded = false;
-  if (!hits(m.x, ny, m.w, m.h)) m.y = ny;
+  if (!blocked(ny)) m.y = ny;
   else {
-    if (m.vy > 0) { m.y = Math.floor(ny + m.h) - m.h - .001; m.grounded = true; }
+    m.grounded = m.vy > 0;
+    m.y = slide(m.y, ny, blocked);
     m.vy = 0;
   }
   m.flash = Math.max(0, m.flash - dt);
@@ -926,7 +1006,7 @@ function moveMob(m, dt) {
 function clearLine(ax, ay, bx, by) {
   const steps = Math.ceil(Math.hypot(bx - ax, by - ay) * 4);
   for (let i = 1; i < steps; i++)
-    if (solidAt(Math.floor(ax + (bx - ax) * i / steps), Math.floor(ay + (by - ay) * i / steps))) return false;
+    if (hits(ax + (bx - ax) * i / steps - .02, ay + (by - ay) * i / steps - .02, .04, .04, undefined, true)) return false;
   return true;
 }
 
@@ -1183,6 +1263,16 @@ function draw() {
     for (let cx = Math.floor(camX / size); cx * size < camX + width; cx++)
       ctx.drawImage(chunkImage(cx, cy), cx * size - camX, cy * size - camY, size + .5, size + .5);
 
+  // Door panels swing open as you pass.
+  for (let y = Math.floor(camY / TS); y * TS < camY + height; y++)
+    for (let x = Math.floor(camX / TS); x * TS < camX + width; x++) {
+      const t = get(x, y);
+      if ((t !== DOOR && t !== DOOR_TOP) || !explored[idx(x, y)]) continue;
+      const open = Math.abs(player.x + PW / 2 - x - .5) < 1.1 && Math.abs(player.y + PH / 2 - y - (t === DOOR ? 0 : 1)) < 1.5;
+      ctx.fillStyle = '#8a6439';
+      ctx.fillRect(x * TS - camX + TS * (open ? .66 : .36), y * TS - camY, TS * (open ? .12 : .28), TS);
+      if (t === DOOR && !open) { ctx.fillStyle = '#e0b050'; ctx.fillRect(x * TS - camX + TS * .52, y * TS - camY + TS * .1, TS * .1, TS * .1); }
+    }
   // Mobs and drops stay hidden in unexplored places.
   const seen = (x, y) => inside(Math.floor(x), Math.floor(y)) && explored[idx(Math.floor(x), Math.floor(y))];
   for (const d of drops) {
@@ -1370,11 +1460,11 @@ function craft(r) {
   for (const [id, n] of cost(r)) player.inv[id] -= n;
   if (r.pick) player.pick = r.pick;
   else if (r.sword) { player.sword = r.sword; if (SWORDS[r.sword].damage > activeSword().damage) player.equip = ''; }
-  else { player.inv[r.gives] = (player.inv[r.gives] || 0) + 1; player.selected = r.gives; }
+  else { player.inv[r.gives] = (player.inv[r.gives] || 0) + (r.count || 1); player.selected = r.gives; }
   sfx.place(); changed(); updateHotbar(); renderBag();
   toast('Made: ' + recipeName(r));
 }
-const recipeName = r => r.pick ? PICKS[r.pick].name : r.sword ? SWORDS[r.sword].name : TILES[r.gives].name;
+const recipeName = r => r.pick ? PICKS[r.pick].name : r.sword ? SWORDS[r.sword].name : TILES[r.gives].name + (r.count > 1 ? ' ×' + r.count : '');
 const recipeIcon = r => r.pick ? pickIcon(r.pick) : r.sword ? swordIcon(SWORDS[r.sword]) : icon(r.gives);
 
 let chosen = 1;
