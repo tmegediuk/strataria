@@ -1575,7 +1575,7 @@ canvas.addEventListener('pointerdown', e => {
   unlockAudio();
   const c = stickCentre(), a = aimCentre();
   if (aimStick.id === null && !pinch && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 70) {
-    aimStick.id = e.pointerId; aimStick.next = 0; moveAim(e);
+    aimStick.id = e.pointerId; aimStick.next = 0; aimStick.from = { x: e.clientX, y: e.clientY }; aimStick.base = { ox: cursor.ox, oy: cursor.oy }; aimStick.rx = aimStick.ry = 0; moveAim(e);
   } else if (stick.id === null && !pinch && Math.hypot(e.clientX - c.x, e.clientY - c.y) < 88) {
     stick.id = e.pointerId; moveStick(e);
   } else if (!pinch && !fingers.size && onTrader((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
@@ -1594,14 +1594,16 @@ canvas.addEventListener('pointerdown', e => {
 });
 function moveAim(e) {
   const c = aimCentre(), clamp = v => Math.max(-1, Math.min(1, v / 40));
-  aimStick.dx = clamp(e.clientX - c.x); aimStick.dy = clamp(e.clientY - c.y);
+  // The cursor carries on from where it was when you touched; the knob shows how far you have pulled from there.
+  aimStick.rx = e.clientX - aimStick.from.x; aimStick.ry = e.clientY - aimStick.from.y;
+  aimStick.dx = clamp(aimStick.rx); aimStick.dy = clamp(aimStick.ry);
   steerAim();
 }
 // The right stick turns the aim, which is shown by the + and kept when you let go.
 function steerAim() {
-  if (aimStick.id === null || Math.hypot(aimStick.dx, aimStick.dy) < .12) return;
-  const angle = Math.atan2(aimStick.dy, aimStick.dx), pull = Math.min(1, Math.hypot(aimStick.dx, aimStick.dy)), far = reachAt(angle) * pull;
-  setCursor(cos(angle) * far, sin(angle) * far);
+  if (aimStick.id === null || !aimStick.base || Math.hypot(aimStick.rx, aimStick.ry) < 4) return;
+  const k = 7 / 40; // tiles of travel for each pixel the thumb moves
+  setCursor(aimStick.base.ox + aimStick.rx * k, aimStick.base.oy + aimStick.ry * k);
   if (mode() === 'shoot' || mode() === 'melee') aimed.until = performance.now() + 3000;
 }
 function moveStick(e) {
