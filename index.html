@@ -11,6 +11,19 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <style>
+  #lore { inset: 0; display: none; flex-direction: column; z-index: 3; background: #17140f; box-sizing: border-box;
+    padding: calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 10px); overflow: auto; }
+  #lore button { touch-action: manipulation; }
+  #loreList h4 { margin: 18px 0 4px; font-size: 13px; color: #e8b66a; }
+  #loreList p, #chestNote { margin: 0; font-style: italic; color: #cfc4aa; }
+  #chestNote { margin-top: 10px; }
+  #questText { margin: 10px 0; color: #e8b66a; white-space: pre-line; }
+  #worlds .world { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+  #worlds .world span { flex: 1; }
+  #panel #worlds button { width: auto; margin: 0; padding: 8px 10px; }
+  #worlds input { flex: 1; min-width: 0; font: 16px system-ui; padding: 6px; -webkit-user-select: text; user-select: text; }
+  #fusion { margin: 4px 0; max-height: 30vh; overflow: auto; }
+  #fusion .pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
   #shop, #enchant { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box;
     padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); overflow: auto; }
   #shop button, #enchant button { touch-action: manipulation; }
@@ -42,7 +55,7 @@
     padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); }
   #bag button { touch-action: manipulation; }
   .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  #items { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  #items { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; max-height: 24vh; overflow: auto; flex: none; }
   .chip { display: flex; align-items: center; gap: 5px; background: #2a241a; border-radius: 8px; padding: 5px 8px; }
   canvas.icon { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
   #bench { display: flex; gap: 14px; align-items: center; justify-content: center; margin: 6px 0; }
@@ -95,7 +108,7 @@
 <button class="hud" id="openBag">Craft</button>
 <button class="hud" id="weapon">Sword</button>
 <div class="hud" id="toast"></div>
-<div class="hud" id="boss">The Rootbound<div id="bossTrack"><div id="bossHp"></div></div></div>
+<div class="hud" id="boss"><span id="bossName"></span><div id="bossTrack"><div id="bossHp"></div></div></div>
 <div class="hud" id="shop">
   <div class="row"><strong>Wandering trader</strong><button id="closeShop">Close</button></div>
   <p id="shopGold"></p>
@@ -114,6 +127,7 @@
 </div>
 <div class="hud" id="chest">
   <div class="row"><strong id="chestName">Chest</strong><button id="closeChest">Close</button></div>
+  <p id="chestNote"></p>
   <p>In the chest. Tap to take.</p>
   <div id="chestItems"></div>
   <button id="takeAll">Take all</button>
@@ -123,18 +137,26 @@
 <div class="hud" id="bag">
   <div class="row"><strong>Inventory and crafting</strong><button id="closeBag">Close</button></div>
   <div id="items"></div>
+  <div id="fusion"></div>
   <div id="bench"><div id="grid"></div><div id="result"></div></div>
   <div id="recipes"></div>
 </div>
 <div class="hud" id="menu"><div id="panel">
   <strong>Strataria</strong>
-  <div id="seedText"></div>
   <button id="resume">Resume</button>
+  <p id="questText"></p>
+  <div id="seedText"></div>
+  <button id="openLore">Lore notes</button>
+  <p><strong>Worlds</strong> · your character goes with you</p>
+  <div id="worlds"></div>
   <button id="export">Export save</button>
   <button id="import">Import save</button>
   <textarea id="saveText" placeholder="Export puts your save here. Paste a save here, then tap Import." autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
-  <button id="newWorld">New world</button>
 </div></div>
+<div class="hud" id="lore">
+  <div class="row"><strong>Lore notes</strong><button id="closeLore">Close</button></div>
+  <div id="loreList"></div>
+</div>
 
 <script>
 'use strict';
@@ -225,6 +247,11 @@ const SWORDS = [
   ...PICKS.slice(1).map((p, i) => ({ name: p.name.replace('pickaxe', 'sword'), damage: [12, 14, 17, 22, 25, 31, 34, 42, 46][i], ore: p.ore }))
 ];
 const NEEDS = [, 'a copper, tin or iron pickaxe', 'a silver or gold pickaxe', 'a cobalt or jade pickaxe'];
+// Armor is one set at a time; the best forged is worn. Falls ignore it.
+const ARMOR = [null,
+  ...[['Copper', COPPER, 2, .1, '#d4804a'], ['Iron', IRON, 2, .18, '#a89488'], ['Silver', SILVER, 2, .26, '#c8d0dc'],
+    ['Cobalt', COBALT, 3, .34, '#4f7fe0'], ['Ember', EMBER, 3, .42, '#d4552a'], ['Void', VOID, 3, .5, '#8a4cd0']]
+    .map(([name, ore, n, def, color]) => ({ name: name + ' armor', ore, n, def, color }))];
 // grid: nine cells, each empty or [item, count]. at: workstation that must be nearby.
 const wood2 = [PLANK, 2];
 const RECIPES = [
@@ -256,6 +283,8 @@ const RECIPES = [
     { pick: i + 1, at: ANVIL, grid: [[p.ore, 2], [p.ore, 2], [p.ore, 2], 0, wood2, 0, 0, wood2, 0] }
   ])
 ];
+ARMOR.slice(1).forEach((a, i) => { const c = [a.ore, a.n]; RECIPES.push({ armor: i + 1, at: ANVIL, grid: [c, 0, c, c, c, c, 0, c, 0] }); });
+const FUSE_COST = 6; // void ore, plus three unique swords
 const MAX_HP = 100, SWORD_RANGE = 2.3, SHOT_RANGE = 11, MAX_MANA = 100;
 // Index 0 means none. As with pickaxes, saves store the position and the best one made is used.
 const BOWS = [null,
@@ -303,10 +332,19 @@ const UNIQUES = {
   frost: { name: 'Rimebrand', damage: 28, color: '#9adfff', slow: true, note: 'slows what it cuts' },
   oath: { name: 'Oathkeeper', damage: 36, color: '#d8d0ff', cleave: true, knock: 2, note: 'sweeps foes far back' }
 };
-const activeSword = () => UNIQUES[player.equip] || SWORDS[player.sword];
+// A fused blade hits harder than anything forged and keeps every trait of the three it was made from.
+const TRAITS = ['heals', 'poison', 'bolt', 'cleave', 'slow', 'knock'];
+function fusedSword() {
+  const parts = player.fused.map(key => UNIQUES[key]);
+  const blade = { name: 'Starfused blade', color: '#fff6c8', damage: 40 + Math.round(parts.reduce((sum, p) => sum + p.damage, 0) / 4), note: parts.map(p => p.note).join(', ') };
+  for (const part of parts) for (const t of TRAITS) if (part[t]) blade[t] = part[t];
+  return blade;
+}
+const swordFor = key => key === 'fused' && player.fused.length === 3 ? fusedSword() : UNIQUES[key] || SWORDS[player.sword];
+const activeSword = () => swordFor(player.equip);
 const STATION_RANGE = 5, SIGHT = 7;
 const PW = .7, PH = 1.7, GRAVITY = 32, JUMP = 12, SPEED = 6.5;
-const SAVE_WORLD = 'strataria.world.1', SAVE_PLAYER = 'strataria.player';
+const worldKey = n => 'strataria.world.' + n, SAVE_PLAYER = 'strataria.player', SAVE_SLOT = 'strataria.slot';
 // Stone and cave wall per depth layer: warm near the surface, stranger further down.
 const LAYERS = [
   { stone: '#6f675c', wall: '#2b251e' },
@@ -320,12 +358,64 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 // ---------- State ----------
 let world, explored, surface, seed;
 const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, gold: 0,
-  uniques: [], equip: '', weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', ench: { weapon: '', tool: '', body: '' },
+  uniques: [], equip: '', fused: [], armor: 0, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', ench: { weapon: '', tool: '', body: '' },
   mana: MAX_MANA, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
 let mobs = [], drops = [], spawnTimer = 6;
 let bossDead = false, boss = null, hazards = [];
 let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
 let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
+// Story progress belongs to the world, not the character.
+let notes = [], quest = 0, wardenDead = false, finalDead = false, worldName = 'World 1', slot = 1, storyTimer = 1;
+function resetStory() { notes = []; quest = 0; wardenDead = false; finalDead = false; }
+const QUESTS = [
+  ['Forge a metal pickaxe at an anvil', () => player.pick >= 1],
+  ['Silence what stirs beneath the surface', () => bossDead],
+  ['Forge a silver or gold pickaxe', () => player.pick >= 4],
+  ['Search a chest in one of the lush pockets', () => notes.some(n => n > 0 && n < 11)],
+  ['Forge a cobalt or jade pickaxe', () => player.pick >= 6],
+  ['Wear cobalt armor or better', () => player.armor >= 4],
+  ['Descend to the Hollow, the deepest layer', () => wardenDead || layerAt(player.y + PH / 2) === 4],
+  ['Break the Hollow Warden', () => wardenDead],
+  ['Carry the Star Seed into the open sky and end it', () => finalDead]
+];
+function tickStory(dt) {
+  if ((storyTimer -= dt) > 0) return;
+  storyTimer = 1;
+  if (quest >= QUESTS.length || !QUESTS[quest][1]()) return;
+  const reward = 15 * (quest + 1);
+  player.gold += reward; quest++; sfx.coin(); changed();
+  toast('Quest done: +' + reward + ' gold. ' + (quest < QUESTS.length ? 'Next is in the menu' : 'All is quiet'));
+}
+const NOTES = [
+  ['The standing stone', 'We dug for light and found it breathing. The roots grew over the way down. Leave them be.'],
+  ['A gardener, the Sunken Jungle', 'The vines lean downward now. Everything that grows here grows toward whatever is under us.'],
+  ['The same gardener', 'The foreman says the fallen star is ore like any other. Then why does it keep a pulse?'],
+  ['A merchant, the Buried Desert', 'We sold star-glass to every house in the city. By winter no one who owned it could sleep.'],
+  ['A merchant, unsigned', 'The sand came in a single night, as if something below had drawn a great breath.'],
+  ['A ferryman, the Black Marsh', 'They poured the water in to drown it. The water went down and never came back up, only the mud.'],
+  ['A ferryman, last page', 'The Warden was a person once. They asked who would stay and keep it sleeping. Only one hand was raised.'],
+  ['A watcher, the Frozen Hollow', 'It is colder every layer down. It takes the warmth first. It will take the sky if it ever sees it.'],
+  ['A watcher, in haste', 'The Warden holds the seed of it. Whoever breaks the Warden inherits the burden.'],
+  ['The keeper of the Keep', 'We cannot kill it in the dark, for the dark is its body. It must be called up under open sky.'],
+  ['The keeper, to whoever comes', 'Forge well. Fuse your blades if you can. Do not call it until you are ready to finish it.'],
+  ['The deep stone', 'Here I keep watch. If you have come to wake it, you must first go through me.'],
+  ['Morning', 'The ground is only ground again. Somewhere far below, for the first time in an age, it is simply dark.']
+];
+function addNote(id) {
+  if (notes.includes(id)) return false;
+  notes.push(id); changed();
+  return true;
+}
+function openLore() {
+  stopInput();
+  $('loreList').replaceChildren(...(notes.length ? [...notes].sort((a, b) => a - b).flatMap(id => [el('h4', { textContent: NOTES[id][0] }), el('p', { textContent: NOTES[id][1] })])
+    : [el('p', { textContent: 'Nothing found yet. Look in the chests of the pockets, and at standing stones.' })]));
+  $('lore').style.display = 'flex';
+}
+$('closeLore').onclick = () => { $('lore').style.display = 'none'; };
+$('openLore').onclick = openLore;
+// Standing stones can be read.
+function readStone(y) { addNote(y < H / 2 ? 0 : 11); openLore(); }
 function gainSword(key) {
   if (!player.uniques.includes(key)) player.uniques.push(key);
   if (UNIQUES[key].damage >= activeSword().damage) player.equip = key;
@@ -401,8 +491,10 @@ function generate(newSeed) {
   bossDead = false;
   chests = {};
   resetTime();
+  resetStory();
   buildArena();
   buildPockets();
+  buildHollow();
 }
 
 // Two ores for each of layers 2 to 4. Only replaces stone, so it can also upgrade an older world.
@@ -542,6 +634,26 @@ function buildPockets() {
 function rumors() {
   return pockets().filter(p => !explored[idx(p.cx, p.cy)])
     .map(p => p.name + ': ' + (p.cx < W / 2 - 30 ? 'west' : p.cx > W / 2 + 30 ? 'east' : 'below the start') + ', layer ' + (layerAt(p.cy) + 1));
+}
+
+// ---------- The Warden's hall ----------
+// Deep in the Hollow, on the far side from the first lair.
+function hollow() {
+  const cx = W / 2 - arena().side * 60, floor = H - 6;
+  return { cx, floor, left: cx - 15, right: cx + 16, top: floor - 12 };
+}
+const insideHollow = (x, y) => { const a = hollow(); return x > a.left && x < a.right && y > a.top && y < a.floor; };
+function buildHollow() {
+  const a = hollow();
+  const keep = t => t === TABLE || t === ANVIL || t === ENCHANTER || t === BED || TILES[t]?.chest;
+  const set = (x, y, t) => { if (inside(x, y) && !keep(world[idx(x, y)])) world[idx(x, y)] = t; };
+  for (let y = a.top - 1; y <= a.floor; y++)
+    for (let x = a.left - 1; x <= a.right; x++) {
+      const side = x < a.left || x >= a.right, door = side && y >= a.floor - 3 && y < a.floor;
+      set(x, y, !door && (side || y < a.top || y >= a.floor) ? BRICK : AIR);
+    }
+  for (const start of [a.left + 4, a.right - 9]) for (let x = start; x < start + 5; x++) set(x, a.floor - 4, PLATFORM);
+  for (const x of [a.left + 1, a.right - 2]) for (let y = a.floor - 3; y < a.floor; y++) set(x, y, RUNE);
 }
 
 // ---------- Days, home, raids and the trader ----------
@@ -717,9 +829,9 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ v: 5, bossDead, chests, clock, day, home, raidDay, sold, bought, seed, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ v: 6, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, raidDay, sold, bought, seed, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, gold: player.gold,
-  weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, ench: player.ench });
+  armor: player.armor, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, ench: player.ench });
 
 // Decodes everything before changing anything, so a damaged save leaves the game as it was.
 function apply(w, p) {
@@ -748,7 +860,9 @@ function apply(w, p) {
     player.ench[slot] = typeof key === 'string' && (ENCHANTS[slot].list.hasOwnProperty(key) || CURSES[key]?.[0] === slot) ? key : '';
   }
   player.uniques = Array.isArray(p?.uniques) ? p.uniques.filter(k => UNIQUES.hasOwnProperty(k)) : [];
-  player.equip = player.uniques.includes(p?.equip) ? p.equip : '';
+  player.fused = Array.isArray(p?.fused) && p.fused.length === 3 && p.fused.every(k => UNIQUES.hasOwnProperty(k)) ? p.fused : [];
+  player.equip = player.uniques.includes(p?.equip) || (p?.equip === 'fused' && player.fused.length) ? p.equip : '';
+  player.armor = ARMOR[p?.armor] ? p.armor : 0;
   // Older saves only knew whether Thornheart had been won.
   if (p?.thorn === true && !player.uniques.length) gainSword('thorn');
   chests = {};
@@ -761,6 +875,11 @@ function apply(w, p) {
     chests[key] = clean;
   }
   bossDead = w.bossDead === true;
+  resetStory();
+  worldName = typeof w.name === 'string' && w.name.trim() ? w.name.slice(0, 20) : 'World ' + slot;
+  if (Array.isArray(w.notes)) notes = [...new Set(w.notes.filter(n => Number.isInteger(n) && NOTES[n]))];
+  if (Number.isInteger(w.quest) && w.quest >= 0 && w.quest <= QUESTS.length) quest = w.quest;
+  wardenDead = w.wardenDead === true; finalDead = w.finalDead === true;
   resetTime();
   if (Number.isFinite(w.clock) && w.clock >= 0 && w.clock < CYCLE) clock = w.clock;
   if (Number.isSafeInteger(w.day) && w.day > 0) day = w.day;
@@ -770,7 +889,9 @@ function apply(w, p) {
   if (Array.isArray(w.bought)) bought = w.bought.filter(i => [0, 1, 2, 3].includes(i));
   if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
   if (w.v < 3) buildArena();
-  if (w.v < 4) { buildPockets(); if (hits(player.x, player.y)) spawn(); }
+  if (w.v < 4) buildPockets();
+  if (w.v < 6) buildHollow();
+  if (w.v < 6 && hits(player.x, player.y)) spawn();
 }
 
 let dirty = false, saveTimer = 0, canSave = true;
@@ -779,14 +900,17 @@ function saveNow() {
   clearTimeout(saveTimer); saveTimer = 0;
   if (!canSave) return;
   try {
-    localStorage.setItem(SAVE_WORLD, JSON.stringify(worldData()));
+    localStorage.setItem(worldKey(slot), JSON.stringify(worldData()));
     localStorage.setItem(SAVE_PLAYER, JSON.stringify(playerData()));
     dirty = false;
   } catch (e) { toast('Could not save. Export a backup from the menu.'); }
 }
+const readJson = key => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
 function load() {
   try {
-    const w = localStorage.getItem(SAVE_WORLD);
+    slot = [1, 2, 3].includes(Number(localStorage.getItem(SAVE_SLOT))) ? Number(localStorage.getItem(SAVE_SLOT)) : 1;
+    worldName = 'World ' + slot;
+    const w = localStorage.getItem(worldKey(slot));
     if (w) { apply(JSON.parse(w), JSON.parse(localStorage.getItem(SAVE_PLAYER))); return; }
   } catch (e) {
     canSave = false; // keep the unreadable save instead of writing over it
@@ -949,7 +1073,7 @@ const stick = { id: null, dx: 0, dy: 0 };
 const pointer = { id: null, x: 0, y: 0, mode: null }; // the finger that mines or places
 const stickCentre = () => ({ x: Math.max(92, width * .12), y: height - 112 });
 const keys = new Set();
-const inMenu = () => ['menu', 'bag', 'chest', 'shop', 'enchant'].some(id => $(id).style.display === 'flex');
+const inMenu = () => ['menu', 'bag', 'chest', 'shop', 'enchant', 'lore'].some(id => $(id).style.display === 'flex');
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
@@ -989,6 +1113,7 @@ function release(e) {
       pointer.id = null; mining = null; fingers.delete(e.pointerId);
       if (get(x, y) === BED) { home = { x, y }; changed(); sfx.heart(); toast('Home set. You will wake here'); }
       else if (get(x, y) === ENCHANTER) openEnchant();
+      else if (get(x, y) === RUNE) readStone(y);
       else openChest(x, y);
       return;
     }
@@ -1025,7 +1150,7 @@ function jump() {
 $('jump').addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); jumpHeld = true; jump(); });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('jump').addEventListener(type, () => { jumpHeld = false; });
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'TEXTAREA' || inMenu()) return;
+  if (['TEXTAREA', 'INPUT'].includes(e.target.tagName) || inMenu()) return;
   keys.add(e.code);
   if (!e.repeat && ['Space', 'KeyW', 'ArrowUp'].includes(e.code)) { e.preventDefault(); jump(); }
   if (!e.repeat && e.code === 'KeyJ') attack();
@@ -1036,7 +1161,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------- Mining and placing ----------
 let mining = null; // { x, y, done, tick }
-const usable = t => t === BED || t === ENCHANTER || !!TILES[t]?.chest;
+const usable = t => t === BED || t === ENCHANTER || t === RUNE || !!TILES[t]?.chest;
 const inReach = (x, y) => Math.hypot(x + .5 - (player.x + PW / 2), y + .5 - (player.y + PH / 2)) <= PICKS[player.pick].reach;
 
 function breakTile(x, y) {
@@ -1075,7 +1200,7 @@ function act(dt) {
   const x = Math.floor((pointer.x + camX) / TS), y = Math.floor((pointer.y + camY) / TS);
   const reachable = inside(x, y) && inReach(x, y) && explored[idx(x, y)];
   const t = get(x, y);
-  if (boss && reachable) { toast('The roots hold fast'); mining = null; return; }
+  if (boss && reachable) { toast(boss.kind === 'root' ? 'The roots hold fast' : 'Not while it hunts you'); mining = null; return; }
   // A touch either mines or places until the finger lifts, so mining never refills the hole.
   pointer.mode ||= reachable ? (t === AIR ? 'place' : 'mine') : null;
   if (!reachable) { mining = null; return; }
@@ -1199,6 +1324,8 @@ const KINDS = {
   brute: { ai: 'walk', w: .85, h: 1.4, hp: 40, damage: 11, gold: 5, speed: 2.2 },
   shade: { ai: 'walk', w: .8, h: 1.3, hp: 30, damage: 11, gold: 5, speed: 2.8, tint: '#453a68' },
   raider: { ai: 'walk', w: .85, h: 1.5, hp: 30, damage: 8, gold: 6, speed: 2.1, tint: '#a8443a' },
+  // the Warden's crystals stand still and never hurt by touch
+  pylon: { ai: 'still', w: .9, h: 1.8, hp: 90, damage: 0, gold: 0, speed: 0, tint: '#9adfff' },
   // pocket dwellers
   stinger: { ai: 'fly', w: .75, h: .5, hp: 20, damage: 9, gold: 6, speed: 4.2, flies: true, tint: '#d8c23a' },
   scarab: { ai: 'walk', w: .95, h: .6, hp: 34, damage: 10, gold: 6, speed: 4, tint: '#c8702a' },
@@ -1233,7 +1360,7 @@ function trySpawn() {
     if (!inside(x, y) || get(x, y) !== AIR) continue;
     const outdoors = y < surface[x];
     if (outdoors !== atSurface) continue; // caves stay quiet while you're up top, and the reverse
-    if (!bossDead && insideArena(x, y)) continue;
+    if ((!bossDead && insideArena(x, y)) || (!wardenDead && insideHollow(x, y))) continue;
     if (here && pocketAt(x, y) !== here) continue;
     const top = y + 1 - k.h - .001;
     if (hits(x + .05, top, k.w, k.h, undefined, true) || sheltered(x, y)) continue;
@@ -1245,6 +1372,7 @@ function trySpawn() {
 
 function moveMob(m, dt) {
   const k = KINDS[m.kind];
+  if (k.ai === 'still') { m.flash = Math.max(0, m.flash - dt); m.kx = m.vy = m.slow = 0; return; }
   const dx = player.x + PW / 2 - (m.x + m.w / 2), dy = player.y + PH / 2 - (m.y + m.h / 2);
   // Raiders head for your home unless you are close by.
   const raiding = m.kind === 'raider' && home && Math.hypot(dx, dy) > 6;
@@ -1291,7 +1419,8 @@ function clearLine(ax, ay, bx, by) {
   return true;
 }
 
-const foes = () => boss ? [boss, ...mobs] : mobs;
+// A shielded Warden can't be targeted.
+const foes = () => boss && !(boss.kind === 'warden' && boss.state !== 'fallen') ? [boss, ...mobs] : mobs;
 // Nearest enemy in range with nothing solid in the way.
 function aim(range) {
   const px = player.x + PW / 2, py = player.y + PH / 2;
@@ -1361,8 +1490,10 @@ function strike(m, damage, fx = {}, repeat = false) {
     }
   }
   if (m === boss) {
-    // Bark turns most of a blow aside unless the heart is showing.
-    boss.hp -= boss.state === 'exposed' ? damage : Math.ceil(damage * .3);
+    // Bark and scale turn most of a blow aside unless the heart is showing.
+    const open = boss.kind === 'warden' || boss.state === 'exposed';
+    boss.hp -= open ? damage : Math.ceil(damage * (boss.kind === 'root' ? .3 : .4));
+    boss.flash = .1;
     if (boss.hp <= 0) killBoss();
   } else {
     m.hp -= damage;
@@ -1387,7 +1518,8 @@ function hurt(amount, push, ignoreCooldown) {
   if (!ignoreCooldown && player.hurtFor > 0) return;
   // ignoreCooldown marks a fall
   if (ignoreCooldown && has('feather')) amount *= .6;
-  amount = Math.max(1, Math.round(amount * (has('guard') ? .8 : has('glass') ? 1.5 : 1)));
+  const armor = ignoreCooldown ? 0 : ARMOR[player.armor]?.def || 0;
+  amount = Math.max(1, Math.round(amount * (has('guard') ? .8 : has('glass') ? 1.5 : 1) * (1 - armor)));
   if (has('steady')) push = 0;
   player.hp -= amount; player.hurtFor = .9; sfx.hurt(); changed();
   if (push) { player.kx = push; player.vy = Math.min(player.vy, -5); }
@@ -1405,7 +1537,7 @@ const insideArena = (x, y) => { const a = arena(); return x > a.left && x < a.ri
 
 function wake() {
   const a = arena();
-  boss = { x: a.cx - 1.3, y: a.floor - 2.8, w: 2.6, h: 2.8, vx: 0, vy: 0, hp: BOSS_HP, state: 'wake', time: 1.6, step: 0, flash: 0 };
+  boss = { kind: 'root', name: 'The Rootbound', max: BOSS_HP, x: a.cx - 1.3, y: a.floor - 2.8, w: 2.6, h: 2.8, vx: 0, vy: 0, hp: BOSS_HP, state: 'wake', time: 1.6, step: 0, flash: 0 };
   hazards = []; mobs = []; mining = null;
   for (let y = a.top - 1; y <= a.floor; y++) for (let x = a.left - 1; x <= a.right; x++)
     if (!explored[idx(x, y)]) { explored[idx(x, y)] = 1; invalidate(x, y); }
@@ -1435,12 +1567,11 @@ function nextMove() {
   }
 }
 
-function updateBoss(dt) {
-  const px = player.x + PW / 2, py = player.y + PH / 2, a = arena();
-  if (!boss) { if (!bossDead && insideArena(px, py)) wake(); return; }
-  if (Math.hypot(boss.x - px, boss.y - py) > 30) { boss = null; hazards = []; return; }
+const touches = (x, y, w, h) => x < player.x + PW && x + w > player.x && y < player.y + PH && y + h > player.y;
+const awayFrom = cx => Math.sign(player.x + PW / 2 - cx) * 9 || 9;
 
-  boss.flash = Math.max(0, boss.flash - dt);
+function updateRoot(dt) {
+  const px = player.x + PW / 2, a = arena();
   boss.time -= dt;
   if (boss.state === 'leap') {
     boss.vy += GRAVITY * dt;
@@ -1457,32 +1588,171 @@ function updateBoss(dt) {
     else { boss.state = 'rest'; boss.time = .6; }
   }
 
-  const touches = (x, y, w, h) => x < player.x + PW && x + w > player.x && y < player.y + PH && y + h > player.y;
-  const away = cx => Math.sign(px - cx) * 9 || 9;
-  if (boss.state !== 'exposed' && boss.state !== 'wake' && touches(boss.x, boss.y, boss.w, boss.h)) hurt(14, away(boss.x + boss.w / 2));
+  if (boss.state !== 'exposed' && boss.state !== 'wake' && touches(boss.x, boss.y, boss.w, boss.h)) hurt(14, awayFrom(boss.x + boss.w / 2));
+}
+
+// ---------- The Hollow Warden ----------
+// Three crystals shield it. Break them and it falls, open to attack, until they grow back.
+const pylons = () => mobs.filter(m => m.kind === 'pylon');
+function growPylons() {
+  const a = hollow();
+  for (const x of [a.left + 5.5, a.cx, a.right - 7]) mobs.push(makeMob('pylon', x, a.floor - 1.8, true));
+  for (const m of pylons()) { m.hp = m.maxHp = 90; m.gold = 0; m.tint = KINDS.pylon.tint; }
+}
+function wakeWarden() {
+  const a = hollow();
+  boss = { kind: 'warden', name: 'The Hollow Warden', max: 1100, hp: 1100, x: a.cx - 1.2, y: a.top + 1, w: 2.4, h: 2.4, state: 'wake', time: 2, step: 0, flash: 0 };
+  hazards = []; mobs = []; mining = null; growPylons();
+  for (let y = a.top - 1; y <= a.floor; y++) for (let x = a.left - 1; x <= a.right; x++)
+    if (!explored[idx(x, y)]) { explored[idx(x, y)] = 1; invalidate(x, y); }
+  sfx.roar(); toast('The Hollow Warden: break its crystals'); changed();
+}
+const dropShard = (x, y, delay) => hazards.push({ type: 'shard', x, y, y0: y, vy: 0, t: -delay });
+function orb(x, y, angle, speed) { hazards.push({ type: 'orb', x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, t: 0 }); }
+function updateWarden(dt) {
+  const a = hollow(), px = player.x + PW / 2, py = player.y + PH / 2, rage = boss.hp < boss.max / 2;
+  boss.time -= dt;
+  const cx = boss.x + boss.w / 2, cy = boss.y + boss.h / 2;
+  if (boss.state === 'fallen') {
+    boss.y = Math.min(a.floor - boss.h, boss.y + 12 * dt);
+    if (boss.time <= 0) { boss.state = 'shield'; boss.time = 1.5; growPylons(); sfx.roar(); toast('The crystals grow back'); }
+    return;
+  }
+  const goal = Math.max(a.left, Math.min(a.right - boss.w, px - boss.w / 2));
+  boss.x += Math.max(-1, Math.min(1, goal - boss.x)) * (rage ? 3.5 : 2.2) * dt;
+  boss.y += Math.max(-1, Math.min(1, a.top + 2 - boss.y)) * 5 * dt;
+  if (boss.state === 'shield' && !pylons().length) { boss.state = 'fallen'; boss.time = 6; hazards = []; sfx.slam(); toast('The shield breaks'); return; }
+  if (boss.time <= 0) {
+    boss.state = 'shield';
+    if (boss.step++ % 2) {
+      const aimed = Math.atan2(py - cy, px - cx);
+      for (const turn of rage ? [-.5, -.25, 0, .25, .5] : [-.3, 0, .3]) orb(cx, cy, aimed + turn, 7);
+      sfx.spit();
+    } else {
+      (rage ? [0, -3, 3, -6, 6] : [0, -4, 4]).forEach((o, i) => {
+        const x = px + o;
+        if (x > a.left && x < a.right) dropShard(x, a.top + .3, .8 + i * .12);
+      });
+    }
+    boss.time = rage ? 1.6 : 2.2;
+  }
+  if (touches(boss.x, boss.y, boss.w, boss.h)) hurt(18, awayFrom(cx));
+}
+
+// ---------- The Unburied ----------
+// A long thing called up under open sky. Charges, falling stars and rings of fire; it tires after each.
+const onSurface = () => player.y + PH / 2 < surface[Math.floor(player.x + PW / 2)] + 6;
+function summon() {
+  if (!wardenDead || finalDead || boss) return;
+  if (!onSurface()) { toast('The seed stays cold. Take it up under open sky'); return; }
+  const px = player.x + PW / 2, py = player.y + PH / 2;
+  raid = null; mobs = []; hazards = []; mining = null;
+  boss = { kind: 'unburied', name: 'The Unburied', max: 2400, hp: 2400, x: px - 1.2, y: py - 14, w: 2.4, h: 2, state: 'rise', time: 2.2, step: 0, flash: 0, vx: 0, vy: 0, trail: [], trailTimer: 0, called: false, charges: 0 };
+  sfx.roar(); toast('The Unburied rises');
+}
+function leaveBoss(text) { boss = null; hazards = []; mobs = mobs.filter(m => m.kind !== 'pylon'); if (text) toast(text); }
+function updateUnburied(dt) {
+  const px = player.x + PW / 2, py = player.y + PH / 2, b = boss, rage = b.hp < b.max / 2;
+  if (py > surface[Math.floor(px)] + 14) { leaveBoss('It loses you in the dark. The seed remains'); return; }
+  b.time -= dt;
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  const glide = (tx, ty, rate) => { b.x += (tx - cx) * Math.min(1, rate * dt); b.y += (ty - cy) * Math.min(1, rate * dt); };
+  const side = Math.sign(cx - px) || 1;
+  if (b.state === 'rise' || b.state === 'circle') glide(px + Math.sin(performance.now() / 600) * 7, py - 6, 2);
+  else if (b.state === 'aim') glide(px + side * 8, py - 2, 3);
+  else if (b.state === 'charge') { b.x += b.vx * dt; b.y += b.vy * dt; }
+  else if (b.state === 'exposed') glide(px + side * 2.2, py - .8, 2.5);
+  else glide(cx, py - 7, 2); // stars and rings, from above
+
+  if (b.time <= 0) {
+    if (b.state === 'aim') {
+      const d = Math.hypot(px - cx, py - cy) || 1, speed = rage ? 20 : 16;
+      b.vx = (px - cx) / d * speed; b.vy = (py - cy) / d * speed; b.state = 'charge'; b.time = .9; sfx.slam();
+    } else if (b.state === 'charge' && rage && b.charges++ < 1) { b.state = 'aim'; b.time = .55; }
+    else if (['charge', 'stars', 'burst'].includes(b.state)) { b.state = 'exposed'; b.time = rage ? 2.2 : 2.8; b.charges = 0; }
+    else if (b.state === 'rise' || b.state === 'exposed') { b.state = 'circle'; b.time = rage ? .8 : 1.3; }
+    else {
+      const move = ['aim', 'stars', 'burst'][b.step++ % 3];
+      b.state = move; b.time = move === 'aim' ? .85 : 1.7;
+      if (move === 'stars') for (let i = 0; i < (rage ? 11 : 7); i++) {
+        const x = px + (i ? (Math.random() - .5) * 18 : 0);
+        dropShard(x, py - 11, .7 + i * .1);
+      }
+      if (move === 'burst') {
+        const n = rage ? 14 : 10, from = Math.random();
+        for (let i = 0; i < n; i++) orb(cx, cy, from + i / n * Math.PI * 2, 6);
+        sfx.spit();
+      }
+      if (rage && !b.called) {
+        b.called = true;
+        for (const dx of [-8, 8]) mobs.push(makeMob('shade', px + dx, py - 3, true));
+        toast('It calls the shades');
+      }
+    }
+  }
+  if ((b.trailTimer -= dt) <= 0) { b.trailTimer = .07; b.trail.unshift({ x: b.x + b.w / 2, y: b.y + b.h / 2 }); b.trail.length = Math.min(b.trail.length, 12); }
+  if (b.state !== 'exposed' && b.state !== 'rise') {
+    if (touches(b.x, b.y, b.w, b.h)) hurt(26, awayFrom(cx));
+    else if (b.trail.some((s, i) => i > 2 && touches(s.x - .4, s.y - .4, .8, .8))) hurt(16, awayFrom(cx));
+  }
+}
+
+function updateBoss(dt) {
+  const px = player.x + PW / 2, py = player.y + PH / 2, a = arena();
+  if (!boss) {
+    if (!bossDead && insideArena(px, py)) wake();
+    else if (!wardenDead && insideHollow(px, py)) wakeWarden();
+    return;
+  }
+  if (boss.kind === 'unburied') updateUnburied(dt);
+  else if (Math.hypot(boss.x - px, boss.y - py) > 30) { leaveBoss(); return; }
+  else if (boss.kind === 'warden') updateWarden(dt);
+  else updateRoot(dt);
+  if (boss) boss.flash = Math.max(0, boss.flash - dt);
 
   for (const h of hazards) {
     if (!boss) return; // the player died and the arena was reset
     h.t += dt;
     if (h.type === 'spike') {
       if (h.t >= 0 && !h.up) { h.up = true; sfx.spike(); }
-      if (h.t >= 0 && h.t < .35 && touches(h.x, a.floor - 3, 1, 3)) hurt(18, away(h.x + .5));
+      if (h.t >= 0 && h.t < .35 && touches(h.x, a.floor - 3, 1, 3)) hurt(18, awayFrom(h.x + .5));
       h.done = h.t >= .45;
     } else if (h.type === 'wave') {
       h.x += h.dir * 9 * dt;
       if (touches(h.x - .4, a.floor - .9, .8, .9)) hurt(14, h.dir * 8);
       h.done = h.x < a.left || h.x > a.right;
+    } else if (h.type === 'shard') {
+      if (h.t < 0) continue;
+      h.vy = Math.min(h.vy + 30 * dt, 18); h.y += h.vy * dt;
+      if (touches(h.x - .2, h.y - .4, .4, .8)) { hurt(18, awayFrom(h.x)); h.done = true; }
+      else if (solidAt(Math.floor(h.x), Math.floor(h.y)) || h.t > 3) h.done = true;
+    } else if (h.type === 'orb') {
+      h.x += h.vx * dt; h.y += h.vy * dt;
+      if (touches(h.x - .25, h.y - .25, .5, .5)) { hurt(16, awayFrom(h.x)); h.done = true; }
+      else if (solidAt(Math.floor(h.x), Math.floor(h.y)) || h.t > 3) h.done = true;
     } else {
       h.vy += 20 * dt; h.x += h.vx * dt; h.y += h.vy * dt;
-      if (touches(h.x - .25, h.y - .25, .5, .5)) { hurt(11, away(h.x)); h.done = true; }
+      if (touches(h.x - .25, h.y - .25, .5, .5)) { hurt(11, awayFrom(h.x)); h.done = true; }
       else if (h.t > .1 && solidAt(Math.floor(h.x), Math.floor(h.y))) h.done = true;
     }
   }
   hazards = hazards.filter(h => !h.done);
 }
 
+function spill(x, y, piles, gold, hearts) {
+  for (let i = 0; i < piles; i++) drops.push({ x: x + (i - piles / 2) * .4, y, vy: -9, gold, age: 0 });
+  for (let i = 0; i < hearts; i++) drops.push({ x: x + i - 1, y, vy: -7, heart: true, age: 0 });
+}
 function killBoss() {
   const x = boss.x + boss.w / 2, y = boss.y + boss.h / 2;
+  if (boss.kind === 'warden') {
+    leaveBoss(); wardenDead = true; spill(x, y, 8, 30, 3);
+    sfx.roar(); toast('The Warden rests. You hold the Star Seed (see Craft)'); saveNow(); changed(); return;
+  }
+  if (boss.kind === 'unburied') {
+    leaveBoss(); finalDead = true; mobs = []; player.gold += 500; addNote(12);
+    sfx.roar(); saveNow(); toast('The Unburied is ended. +500 gold'); openLore(); return;
+  }
   boss = null; hazards = []; bossDead = true; gainSword('thorn');
   for (let i = 0; i < 6; i++) drops.push({ x: x + (i - 2.5) * .5, y, vy: -9, gold: 10, age: 0 });
   for (let i = 0; i < 3; i++) drops.push({ x: x + i - 1, y, vy: -7, heart: true, age: 0 });
@@ -1492,7 +1762,13 @@ function killBoss() {
 function drawBoss() {
   const a = arena(), X = x => x * TS - camX, Y = y => y * TS - camY;
   for (const h of hazards) {
-    if (h.type === 'spike') {
+    if (h.type === 'shard') {
+      if (h.t < 0) { ctx.fillStyle = 'rgba(190,220,255,.28)'; ctx.fillRect(X(h.x) - 1, Y(h.y0), 2, TS * 9); }
+      ctx.fillStyle = '#cfe4ff'; ctx.beginPath(); ctx.moveTo(X(h.x - .2), Y(h.y - .4)); ctx.lineTo(X(h.x + .2), Y(h.y - .4)); ctx.lineTo(X(h.x), Y(h.y + .5)); ctx.fill();
+    } else if (h.type === 'orb') {
+      ctx.fillStyle = '#c07aff'; ctx.beginPath(); ctx.arc(X(h.x), Y(h.y), TS * .25, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(X(h.x), Y(h.y), TS * .1, 0, 7); ctx.fill();
+    } else if (h.type === 'spike') {
       if (h.t < 0) { // warning
         ctx.fillStyle = Math.floor(h.t * 10) % 2 ? '#b8d04a' : '#6a4b29';
         ctx.fillRect(X(h.x), Y(a.floor) - TS * .18, TS, TS * .18);
@@ -1508,6 +1784,8 @@ function drawBoss() {
     }
   }
   if (!boss) return;
+  if (boss.kind === 'warden') { drawWarden(); return; }
+  if (boss.kind === 'unburied') { drawUnburied(); return; }
   const x = X(boss.x), y = Y(boss.y), w = boss.w * TS, h = boss.h * TS, open = boss.state === 'exposed';
   const bob = boss.state === 'rest' ? Math.sin(performance.now() / 180) * TS * .06 : 0;
   ctx.fillStyle = boss.flash ? '#fff' : '#5a4027';
@@ -1522,6 +1800,43 @@ function drawBoss() {
   else { ctx.fillStyle = '#3d2a18'; ctx.fillRect(x + w * .36, y + h * .4 + bob, w * .28, h * .22); }
 }
 
+function drawWarden() {
+  const b = boss, x = b.x * TS - camX, y = b.y * TS - camY, w = b.w * TS, h = b.h * TS, bob = Math.sin(performance.now() / 300) * TS * .1;
+  ctx.fillStyle = b.flash ? '#fff' : '#4a3a5e';
+  ctx.beginPath(); ctx.moveTo(x + w / 2, y + bob); ctx.lineTo(x + w, y + h * .4 + bob); ctx.lineTo(x + w * .75, y + h + bob);
+  ctx.lineTo(x + w * .25, y + h + bob); ctx.lineTo(x, y + h * .4 + bob); ctx.fill();
+  ctx.fillStyle = '#c9b8ff'; ctx.fillRect(x + w * .2, y + h * .1 + bob, w * .6, h * .08);
+  ctx.fillStyle = b.state === 'fallen' ? '#ffd27a' : '#e6ecf5';
+  ctx.fillRect(x + w * .3, y + h * .36 + bob, w * .13, h * .08); ctx.fillRect(x + w * .57, y + h * .36 + bob, w * .13, h * .08);
+  if (b.state !== 'fallen') {
+    ctx.strokeStyle = 'rgba(154,223,255,.7)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2 + bob, w * .75, 0, 7); ctx.stroke();
+    // threads back to the crystals that feed the shield
+    ctx.strokeStyle = 'rgba(154,223,255,.25)'; ctx.lineWidth = 1;
+    for (const m of pylons()) { ctx.beginPath(); ctx.moveTo(x + w / 2, y + h / 2); ctx.lineTo((m.x + m.w / 2) * TS - camX, m.y * TS - camY); ctx.stroke(); }
+  }
+}
+function drawUnburied() {
+  const b = boss, disc = (x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x * TS - camX, y * TS - camY, r * TS, 0, 7); ctx.fill(); };
+  for (let i = b.trail.length - 1; i >= 0; i--) {
+    const s = b.trail[i], r = .8 - i * .045;
+    disc(s.x, s.y, r, i % 2 ? '#2a1830' : '#46244a'); disc(s.x, s.y, r * .25, '#d0508a');
+  }
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2, open = b.state === 'exposed';
+  disc(cx, cy, 1.2, b.flash ? '#fff' : '#5a2c56');
+  for (const dx of [-1, 1]) {
+    ctx.fillStyle = '#e8dfcc'; ctx.beginPath();
+    ctx.moveTo((cx + dx * .4) * TS - camX, (cy - .9) * TS - camY); ctx.lineTo((cx + dx * 1.5) * TS - camX, (cy - 1.8) * TS - camY);
+    ctx.lineTo((cx + dx * 1) * TS - camX, (cy - .5) * TS - camY); ctx.fill();
+    disc(cx + dx * .45, cy - .25, .17, '#ffd27a');
+  }
+  disc(cx, cy + .45, open ? .45 : .22, open ? (Math.floor(performance.now() / 120) % 2 ? '#ff8a5a' : '#ffd27a') : '#1c0e20');
+  if (b.state === 'aim') { // warns where the charge will go
+    ctx.strokeStyle = 'rgba(255,90,120,.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx * TS - camX, cy * TS - camY);
+    ctx.lineTo((player.x + PW / 2) * TS - camX, (player.y + PH / 2) * TS - camY); ctx.stroke();
+  }
+}
+
 function updateCombat(dt) {
   player.hurtFor = Math.max(0, player.hurtFor - dt);
   player.slow = Math.max(0, player.slow - dt);
@@ -1533,13 +1848,14 @@ function updateCombat(dt) {
   if (attackHeld || keys.has('KeyJ')) attack();
 
   tickTime(dt);
+  tickStory(dt);
   updateBoss(dt);
   if ((spawnTimer -= dt) <= 0) { spawnTimer = 2.5; if (!boss) trySpawn(); }
   const px = player.x + PW / 2, py = player.y + PH / 2;
   mobs = mobs.filter(m => m.kind === 'raider' || Math.hypot(m.x - px, m.y - py) < 30);
   for (const m of mobs) {
     moveMob(m, dt);
-    if (m.x < player.x + PW && m.x + m.w > player.x && m.y < player.y + PH && m.y + m.h > player.y)
+    if (m.damage && m.x < player.x + PW && m.x + m.w > player.x && m.y < player.y + PH && m.y + m.h > player.y)
     {
       if (KINDS[m.kind].chills && player.hurtFor <= 0) player.slow = 2;
       const fresh = player.hurtFor <= 0;
@@ -1642,7 +1958,8 @@ function draw() {
     const x = m.x * TS - camX, y = m.y * TS - camY, w = m.w * TS, h = m.h * TS;
     ctx.fillStyle = m.flash ? '#fff' : m.tint;
     const ai = KINDS[m.kind].ai, low = m.h < m.w;
-    if (ai === 'hop') { ctx.fillRect(x + w * .15, y, w * .7, h); ctx.fillRect(x, y + h * .35, w, h * .65); }
+    if (ai === 'still') { ctx.beginPath(); ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w, y + h * .5); ctx.lineTo(x + w / 2, y + h); ctx.lineTo(x, y + h * .5); ctx.fill(); }
+    else if (ai === 'hop') { ctx.fillRect(x + w * .15, y, w * .7, h); ctx.fillRect(x, y + h * .35, w, h * .65); }
     else if (ai === 'fly') {
       const flap = Math.sin(performance.now() / 70) * h * .3;
       ctx.fillRect(x + w * .3, y + h * .2, w * .4, h * .7);
@@ -1650,7 +1967,7 @@ function draw() {
     } else if (low) { ctx.fillRect(x + w * .1, y + h * .2, w * .8, h * .6); for (let i = 0; i < 4; i++) ctx.fillRect(x + w * (.1 + i * .23), y + h * .75, w * .1, h * .25); }
     else { ctx.fillRect(x + w * .15, y, w * .7, h * .35); ctx.fillRect(x, y + h * .35, w, h * .4); ctx.fillRect(x + w * .1, y + h * .75, w * .3, h * .25); ctx.fillRect(x + w * .6, y + h * .75, w * .3, h * .25); }
     const eye = Math.max(2, TS * .09), eyeY = y + h * (ai === 'walk' && !low ? .12 : .4);
-    ctx.fillStyle = '#120d0a'; ctx.fillRect(x + w * .33, eyeY, eye, eye); ctx.fillRect(x + w * .67 - eye, eyeY, eye, eye);
+    ctx.fillStyle = ai === 'still' ? m.tint : '#120d0a'; ctx.fillRect(x + w * .33, eyeY, eye, eye); ctx.fillRect(x + w * .67 - eye, eyeY, eye, eye);
     if (m.hp < m.maxHp) {
       ctx.fillStyle = '#3a1d18'; ctx.fillRect(x, y - 6, w, 3);
       ctx.fillStyle = '#d4523f'; ctx.fillRect(x, y - 6, w * Math.max(0, m.hp / m.maxHp), 3);
@@ -1692,7 +2009,8 @@ function draw() {
   ctx.fillStyle = '#d9a77a'; ctx.fillRect(px + pw * .15, py, pw * .7, ph * .3);
   ctx.fillStyle = '#4a2f1d'; ctx.fillRect(px + pw * .1, py, pw * .8, ph * .09);
   ctx.fillStyle = '#17140f'; ctx.fillRect(px + pw * (player.face > 0 ? .6 : .25), py + ph * .13, pw * .15, ph * .06);
-  ctx.fillStyle = '#9a4f3a'; ctx.fillRect(px, py + ph * .3, pw, ph * .42);
+  ctx.fillStyle = ARMOR[player.armor]?.color || '#9a4f3a'; ctx.fillRect(px, py + ph * .3, pw, ph * .42);
+  if (player.armor) { ctx.fillRect(px + pw * .1, py - ph * .02, pw * .8, ph * .1); ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(px, py + ph * .3, pw, ph * .07); }
   ctx.fillStyle = '#3d4a5c'; ctx.fillRect(px + pw * .08, py + ph * .72, pw * .34, ph * .28);
   ctx.fillRect(px + pw * .58, py + ph * .72, pw * .34, ph * .28);
   ctx.globalAlpha = 1;
@@ -1774,6 +2092,7 @@ const GEAR_ART = {
   bow: [[2, 0, 2, 1], [4, 1, 1, 1], [5, 2, 1, 4], [4, 6, 1, 1], [2, 7, 2, 1]],
   wand: [[1, 6, 1, 1], [2, 5, 1, 1], [3, 4, 1, 1], [4, 3, 1, 1]],
   wing: [[0, 1, 3, 1], [5, 1, 3, 1], [0, 2, 4, 2], [4, 2, 4, 2], [1, 4, 2, 2], [5, 4, 2, 2]],
+  armor: [[0, 1, 2, 3], [6, 1, 2, 3], [2, 2, 4, 5], [2, 1, 1, 1], [5, 1, 1, 1]],
   boots: [[1, 1, 2, 4], [1, 4, 3, 2], [5, 1, 2, 4], [5, 4, 3, 2]]
 };
 function gearIcon(kind, color) {
@@ -1825,6 +2144,9 @@ function openChest(x, y) {
   saveNow(); stopInput();
   $('chestName').textContent = TILES[get(x, y)].name;
   $('chest').style.display = 'flex'; renderChest(); sfx.place();
+  // A pocket's own chests have notes tucked in them: one in the western half, one in the eastern.
+  const p = pocketAt(x, y), found = p && get(x, y) === p.chest ? 1 + POCKETS.findIndex(q => q.key === p.key) * 2 + (x < p.cx ? 0 : 1) : 0;
+  $('chestNote').textContent = found && addNote(found) ? NOTES[found][0] + ': “' + NOTES[found][1] + '”' : '';
 }
 function take(key) {
   const box = held(), n = box[key];
@@ -1891,7 +2213,7 @@ function cost(recipe) {
 }
 // Returns why a recipe cannot be made, or an empty string if it can.
 function blocker(r) {
-  for (const gear of ['pick', 'sword'])
+  for (const gear of ['pick', 'sword', 'armor'])
     if (r[gear] && player[gear] >= r[gear]) return player[gear] === r[gear] ? 'You have this' : 'You have a better one';
   for (const gear of ['bow', 'wand'])
     if (r[gear] && player[gear] >= r[gear]) return player[gear] === r[gear] ? 'You have this' : 'You have a better one';
@@ -1907,19 +2229,48 @@ function craft(r) {
   if (r.bow || r.wand) { const gear = r.bow ? 'bow' : 'wand'; player[gear] = r[gear]; player.weapon = gear; }
   else if (r.flight) { player.flights.push(r.flight); player.flight = r.flight; }
   else if (r.pick) player.pick = r.pick;
+  else if (r.armor) player.armor = r.armor;
   else if (r.sword) { player.sword = r.sword; if (SWORDS[r.sword].damage > activeSword().damage) player.equip = ''; }
   else { player.inv[r.gives] = (player.inv[r.gives] || 0) + (r.count || 1); player.selected = r.gives; }
   sfx.place(); changed(); updateHotbar(); updateWeapon(); renderBag();
   toast('Made: ' + recipeName(r));
 }
-const recipeName = r => r.bow ? BOWS[r.bow].name : r.wand ? WANDS[r.wand].name : r.flight ? FLIGHT[r.flight].name : r.pick ? PICKS[r.pick].name : r.sword ? SWORDS[r.sword].name : TILES[r.gives].name + (r.count > 1 ? ' ×' + r.count : '');
-const recipeIcon = r => r.bow ? gearIcon('bow', BOWS[r.bow].color) : r.wand ? gearIcon('wand', WANDS[r.wand].color) : r.flight ? flightIcon(r.flight) : r.pick ? pickIcon(r.pick) : r.sword ? swordIcon(SWORDS[r.sword]) : icon(r.gives);
+const recipeName = r => r.armor ? ARMOR[r.armor].name : r.bow ? BOWS[r.bow].name : r.wand ? WANDS[r.wand].name : r.flight ? FLIGHT[r.flight].name : r.pick ? PICKS[r.pick].name : r.sword ? SWORDS[r.sword].name : TILES[r.gives].name + (r.count > 1 ? ' ×' + r.count : '');
+const recipeIcon = r => r.armor ? gearIcon('armor', ARMOR[r.armor].color) : r.bow ? gearIcon('bow', BOWS[r.bow].color) : r.wand ? gearIcon('wand', WANDS[r.wand].color) : r.flight ? flightIcon(r.flight) : r.pick ? pickIcon(r.pick) : r.sword ? swordIcon(SWORDS[r.sword]) : icon(r.gives);
+
+// Sword fusion appears once you own three unique swords.
+let fuseOpen = false, fusePicks = [];
+function fuse() {
+  if (fusePicks.length !== 3 || (player.inv[VOID] || 0) < FUSE_COST || !nearStation(ANVIL)) return;
+  player.inv[VOID] -= FUSE_COST;
+  player.fused = [...fusePicks];
+  player.uniques = player.uniques.filter(key => !fusePicks.includes(key));
+  player.equip = 'fused'; player.weapon = 'sword'; fusePicks = []; fuseOpen = false;
+  sfx.roar(); changed(); updateHotbar(); renderBag(); toast('The Starfused blade is yours');
+}
+function renderFusion() {
+  const box = $('fusion'), show = open => { $('bench').style.display = open ? 'none' : 'flex'; };
+  if (player.uniques.length < 3) { show(false); box.replaceChildren(); return; }
+  show(fuseOpen);
+  fusePicks = fusePicks.filter(key => player.uniques.includes(key));
+  const head = el('button', { textContent: fuseOpen ? 'Hide sword fusion' : 'Fuse swords…', onclick: () => { fuseOpen = !fuseOpen; renderBag(); } });
+  if (!fuseOpen) { box.replaceChildren(head); return; }
+  const picks = el('div', { className: 'pick' }, ...player.uniques.map(key => el('button', { className: 'chip', onclick: () => {
+    fusePicks = fusePicks.includes(key) ? fusePicks.filter(k => k !== key) : [...fusePicks, key].slice(-3);
+    renderBag();
+  } }, (fusePicks.includes(key) ? '✓ ' : '') + UNIQUES[key].name)));
+  const void_ = player.inv[VOID] || 0;
+  const why = fusePicks.length < 3 ? 'Choose three swords' : void_ < FUSE_COST ? 'Missing ' + (FUSE_COST - void_) + ' void ore' : !nearStation(ANVIL) ? 'Stand near an anvil' : '';
+  box.replaceChildren(head, el('div', { textContent: 'Three swords and ' + FUSE_COST + ' void ore become one with all their powers. The three are used up' + (player.fused.length ? ', and your old fused blade is lost.' : '.') }), picks,
+    el('button', { textContent: why || 'Fuse', disabled: !!why, onclick: fuse }));
+}
 
 let chosen = 1;
 function renderBag() {
   $('items').replaceChildren(
-    ...['', ...player.uniques].map(key => {
-      const w = UNIQUES[key] || SWORDS[player.sword];
+    ...(wardenDead && !finalDead ? [el('button', { className: 'chip on', onclick: () => { $('bag').style.display = 'none'; summon(); } }, '✺ Use the Star Seed')] : []),
+    ...['', ...player.uniques, ...(player.fused.length ? ['fused'] : [])].map(key => {
+      const w = swordFor(key);
       return el('button', { className: 'chip' + (player.weapon === 'sword' && player.equip === key ? ' on' : ''), onclick: () => { player.equip = key; player.weapon = 'sword'; changed(); updateWeapon(); renderBag(); toast(w.name + (w.note ? ': ' + w.note : '')); } },
         swordIcon(w), w.name + ' ' + w.damage);
     }),
@@ -1934,8 +2285,10 @@ function renderBag() {
     ...Object.entries(player.ench).filter(([, key]) => key).map(([slot, key]) => el('div', { className: 'chip' }, '✦ ' + enchantInfo(slot, key)[0])),
     el('div', { className: 'chip' }, pickIcon(player.pick), PICKS[player.pick].name),
     el('div', { className: 'chip' }, 'Gold ' + player.gold),
+    ...(player.armor ? [el('div', { className: 'chip' }, gearIcon('armor', ARMOR[player.armor].color), ARMOR[player.armor].name)] : []),
     ...ITEMS.filter(id => player.inv[id] > 0).map(id => el('div', { className: 'chip', title: TILES[id].name }, icon(id), TILES[id].name + ' ' + player.inv[id])));
 
+  renderFusion();
   const r = RECIPES[chosen], have = { ...player.inv };
   $('grid').replaceChildren(...r.grid.map(cell => {
     if (!cell) return el('div', { className: 'cell' });
@@ -1952,7 +2305,7 @@ function renderBag() {
   list.replaceChildren(...RECIPES.map((recipe, i) => {
     const why = blocker(recipe);
     const gear = recipe.sword ? SWORDS[recipe.sword] : BOWS[recipe.bow] || WANDS[recipe.wand];
-    const needs = (gear ? gear.damage + ' damage · ' : recipe.flight ? FLIGHT[recipe.flight].time + 's of flight · ' : '') + cost(recipe).map(([id, n]) => n + ' ' + TILES[id].name.toLowerCase()).join(', ');
+    const needs = (recipe.armor ? ARMOR[recipe.armor].def * 100 + '% less damage · ' : gear ? gear.damage + ' damage · ' : recipe.flight ? FLIGHT[recipe.flight].time + 's of flight · ' : '') + cost(recipe).map(([id, n]) => n + ' ' + TILES[id].name.toLowerCase()).join(', ');
     const b = el('button', { className: i === chosen ? 'on' : '' }, recipeIcon(recipe),
       el('div', {}, recipeName(recipe), el('small', { textContent: needs }),
         el('small', { className: why && !why.startsWith('You') ? 'short' : '', textContent: why || 'Ready to craft' })));
@@ -1992,38 +2345,109 @@ function updateDepth() {
   const vitals = Math.ceil(player.hp) + ' HP · ' + player.gold + ' gold';
   if ($('vitalText').textContent !== vitals) $('vitalText').textContent = vitals;
   $('boss').style.display = boss ? 'block' : 'none';
-  if (boss) $('bossHp').style.width = Math.max(0, boss.hp) / BOSS_HP * 100 + '%';
+  if (boss) { $('bossHp').style.width = Math.max(0, boss.hp) / boss.max * 100 + '%'; $('bossName').textContent = boss.name; }
 }
 
 function openMenu() {
   saveNow(); stopInput();
-  $('seedText').textContent = ['World seed ' + seed, omen(), ...rumors()].filter(Boolean).join('\n');
+  const deep = bossDead && !wardenDead ? 'The Hollow Warden: at the very bottom, to the ' + (hollow().cx < W / 2 ? 'west' : 'east') : '';
+  $('questText').textContent = quest < QUESTS.length ? 'Quest: ' + QUESTS[quest][0] : 'Every quest is done';
+  $('openLore').textContent = 'Lore notes (' + notes.length + ' of ' + NOTES.length + ')';
+  $('seedText').textContent = [worldName + ' · seed ' + seed, omen(), deep, ...rumors()].filter(Boolean).join('\n');
+  renderWorlds();
   $('seedText').style.whiteSpace = 'pre-line';
-  $('saveText').value = ''; $('newWorld').textContent = 'New world';
+  $('saveText').value = ''; $('import').textContent = 'Import save';
   $('menu').style.display = 'flex';
 }
 function enterWorld() { settle(); chunks.clear(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
 $('openMenu').onclick = openMenu;
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
+// Up to three worlds. The character is saved on its own and travels between them.
+const character = () => canSave ? playerData() : readJson(SAVE_PLAYER);
+function enterSlot(n) {
+  slot = n; canSave = true;
+  try { localStorage.setItem(SAVE_SLOT, n); } catch (e) {}
+  enterWorld(); saveNow(); $('menu').style.display = 'none';
+}
+function playWorld(n) {
+  saveNow();
+  const before = slot, p = character();
+  try { slot = n; apply(readJson(worldKey(n)), p); }
+  catch (e) { slot = before; toast('That world could not be read'); return; }
+  enterSlot(n); toast(worldName);
+}
+function createWorld(n, name) {
+  saveNow();
+  const p = character();
+  generate(Math.floor(Math.random() * 1e9)); spawn();
+  if (!canSave && p) { // the old world was unreadable, so fetch the character separately
+    const spot = { x: player.x, y: player.y };
+    apply(worldData(), p); Object.assign(player, spot);
+  }
+  worldName = name.trim().slice(0, 20) || 'World ' + n;
+  enterSlot(n); toast(omen());
+}
+function renderWorlds() {
+  $('worlds').replaceChildren(...[1, 2, 3].map(n => {
+    const row = el('div', { className: 'world' }), data = n === slot ? worldData() : readJson(worldKey(n));
+    const used = n === slot || localStorage.getItem(worldKey(n)) !== null;
+    const label = el('span', { textContent: !used ? 'Empty' : data ? (data.name || 'World ' + n) + ' · day ' + (data.day || 1) : 'Unreadable world' });
+    if (n === slot) { row.append(label, el('em', { textContent: 'playing' })); return row; }
+    if (!used) {
+      row.append(label, el('button', { textContent: 'New world', onclick: () => {
+        const input = el('input', { value: 'World ' + n, maxLength: 20 });
+        row.replaceChildren(input, el('button', { textContent: 'Create', onclick: () => createWorld(n, input.value) }));
+        input.select();
+      } }));
+      return row;
+    }
+    const remove = el('button', { textContent: 'Delete', onclick: () => {
+      if (remove.textContent === 'Delete') { remove.textContent = 'Really delete?'; return; }
+      localStorage.removeItem(worldKey(n)); renderWorlds();
+    } });
+    row.append(label, el('button', { textContent: 'Play', onclick: () => playWorld(n) }), remove);
+    return row;
+  }));
+}
+function exportData() {
+  const worlds = {};
+  for (const n of [1, 2, 3]) {
+    const data = n === slot ? worldData() : readJson(worldKey(n));
+    if (data) worlds[n] = data;
+  }
+  return JSON.stringify({ game: 'strataria', slot, worlds, player: playerData() });
+}
 $('export').onclick = () => {
   const box = $('saveText');
-  box.value = JSON.stringify({ game: 'strataria', world: worldData(), player: playerData() });
+  box.value = exportData();
   box.select();
   navigator.clipboard?.writeText(box.value).then(() => toast('Save copied'), () => {});
 };
-$('import').onclick = () => {
+// Every world in the text is checked before anything stored is touched. An older, single-world save goes into the current slot.
+function importData(text) {
+  const keep = { w: worldData(), p: playerData(), slot };
+  const ready = [];
   try {
-    const data = JSON.parse($('saveText').value);
+    const data = JSON.parse(text);
     if (data.game !== 'strataria') throw new Error('bad save');
-    apply(data.world, data.player);
-  } catch (e) { toast('That is not a valid save'); return; }
-  canSave = true; enterWorld(); saveNow(); $('menu').style.display = 'none'; toast('Save imported');
-};
-$('newWorld').onclick = () => {
-  const b = $('newWorld');
-  if (b.textContent === 'New world') { b.textContent = 'Tap again to replace this world'; return; }
-  generate(Math.floor(Math.random() * 1e9)); spawn();
-  canSave = true; enterWorld(); saveNow(); $('menu').style.display = 'none'; toast(omen());
+    const list = data.worlds ? [1, 2, 3].filter(n => data.worlds[n]).map(n => [n, data.worlds[n]]) : [[slot, data.world]];
+    if (!list.length) throw new Error('bad save');
+    const last = list.find(([n]) => n === data.slot) || list[0];
+    for (const entry of [...list.filter(e => e !== last), last]) {
+      slot = entry[0]; apply(entry[1], data.player);
+      ready.push([slot, JSON.stringify(worldData())]);
+    }
+  } catch (e) { slot = keep.slot; apply(keep.w, keep.p); return false; }
+  try { for (const [n, json] of ready) localStorage.setItem(worldKey(n), json); } catch (e) { toast('Not enough room to store every world'); }
+  enterSlot(slot);
+  return true;
+}
+$('import').onclick = () => {
+  const b = $('import');
+  if (!$('saveText').value.trim()) { toast('Paste a save into the box first'); return; }
+  if (b.textContent === 'Import save') { b.textContent = 'Tap again to replace saved worlds'; return; }
+  b.textContent = 'Import save';
+  toast(importData($('saveText').value) ? 'Save imported' : 'That is not a valid save');
 };
 
 // ---------- Main loop ----------
