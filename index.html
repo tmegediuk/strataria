@@ -373,7 +373,6 @@ const RECIPES = [
   { wand: 2, at: ANVIL, grid: [0, 0, [JADE, 6], 0, [SNOW, 10], 0, wood2, 0, 0] },
   { flight: 'silver', at: ANVIL, grid: [[SILVER, 5], 0, [SILVER, 5], [SNOW, 4], 0, [SNOW, 4], 0, 0, 0] },
   { bow: 3, at: ANVIL, grid: [0, [COBALT, 3], 0, [COBALT, 3], 0, 0, 0, [COBALT, 3], 0] },
-  { flight: 'boots', at: ANVIL, grid: [[GOLD, 4], 0, [GOLD, 4], [IRON, 3], 0, [IRON, 3], 0, 0, 0] },
   { bow: 4, at: ANVIL, grid: [0, [EMBER, 3], 0, [EMBER, 3], 0, 0, 0, [EMBER, 3], 0] },
   { wand: 3, at: ANVIL, grid: [0, 0, [VOID, 8], 0, [GOLD, 4], 0, wood2, 0, 0] },
   { flight: 'ember', at: ANVIL, grid: [[EMBER, 5], 0, [EMBER, 5], [VOID, 2], 0, [VOID, 2], 0, 0, 0] },
@@ -403,7 +402,7 @@ const WANDS = [null,
   { name: 'Spark wand', damage: 15, cost: 10, color: '#ffd45a' },
   { name: 'Frost wand', damage: 24, cost: 13, color: '#9adfff', slow: true, note: 'slows' },
   { name: 'Void wand', damage: 38, cost: 18, color: '#d08cff', pierce: true, note: 'passes through foes' }];
-// Wings glide and spare you from falls. Rocket boots are a short hard burst instead.
+// Jetpacks burn fuel to climb, glide you down gently and spare you from falls.
 // Charms: one lies in the chests of each pocket. You can wear two at a time.
 const CHARMS = {
   jungle: { name: 'Magpie feather', note: 'coins and hearts fly to you from afar', color: '#6ad0c0' },
@@ -417,10 +416,9 @@ const wears = key => player.worn.includes(key);
 const healing = amount => amount * (wears('marsh') ? 1.5 : 1);
 const reachNow = () => PICKS[player.pick].reach; // how far a tap can open or use something
 const FLIGHT = {
-  patch: { name: 'Patchwork wings', time: 1.3, speed: 5.5, color: '#c9b98a' },
-  silver: { name: 'Silver wings', time: 2.4, speed: 6.5, color: '#e6ecf5' },
-  ember: { name: 'Ember wings', time: 4, speed: 8, color: '#ff7a3a' },
-  boots: { name: 'Rocket boots', time: .7, speed: 13, color: '#f0c43c', boots: true }
+  patch: { name: 'Scrap jetpack', time: 1.3, speed: 5.5, color: '#b8a888', note: 'Salvaged tanks bolted to a frame. It coughs and burns out quickly.' },
+  silver: { name: 'Silver jetpack', time: 2.4, speed: 6.5, color: '#e6ecf5', note: 'Snow-cooled silver tanks hold more fuel and burn cleaner.' },
+  ember: { name: 'Ember jetpack', time: 4, speed: 8, color: '#ff7a3a', note: 'Burns ember and void together. The strongest thrust anyone has built.' }
 };
 const ENCHANTS = {
   weapon: { label: 'Weapons', list: {
@@ -1122,7 +1120,7 @@ function apply(w, p) {
   player.look = cleanLook(p?.look);
   // Older saves had a fixed hotbar of dirt, stone and wood; start from that.
   const saved = Array.isArray(p?.slots) ? p.slots.slice(0, 80) : ['s:', DIRT, STONE, PLANK];
-  player.slots = saved.map((key, i) => (ITEMS.includes(key) || (typeof key === 'string' && /^(s:[a-z]*|bow|wand|pick|star|[fc]:[a-z]+|a:(head|body|feet):[1-9])$/.test(key))) && saved.indexOf(key) === i ? key : null);
+  player.slots = saved.map((key, i) => (ITEMS.includes(key) || (typeof key === 'string' && /^(s:[a-z]*|bow|wand|pick|star|[fc]:[a-z]+|a:(head|body|feet):[1-9])$/.test(key))) && saved.indexOf(key) === i && key !== 'f:boots' ? key : null);
   // Saves from before the pickaxe was an item get it in the second place on the hotbar.
   if (!player.slots.includes('pick')) {
     while (player.slots.length < 2) player.slots.push(null);
@@ -2009,8 +2007,8 @@ function update(dt) {
   }
 
   // a dash in mid-air holds its height
-  // With wings, leaning down on the stick folds them and plunges.
-  const wingGear = FLIGHT[player.flight], plunge = !!wingGear && !wingGear.boots && !player.grounded && (keys.has('KeyS') || keys.has('ArrowDown') || stick.dy > .5);
+  // With a jetpack, leaning down on the stick cuts the thrust and plunges.
+  const wingGear = FLIGHT[player.flight], plunge = !!wingGear && !player.grounded && (keys.has('KeyS') || keys.has('ArrowDown') || stick.dy > .5);
   player.vy = dashing && !player.grounded ? 0 : Math.min(player.vy + LEAP * (plunge ? 1.4 : 1) * dt, plunge ? 34 : 30);
   const wasGrounded = player.grounded;
   // Holding down drops through platforms.
@@ -2024,9 +2022,9 @@ function update(dt) {
   player.flying = !!gear && !plunge && !wasGrounded && held && player.fuel > 0 && (player.flying || player.vy > -4);
   if (player.flying) {
     player.fuel -= dt;
-    player.vy = Math.max(-gear.speed, player.vy - (gear.boots ? 170 : 150) * dt); // wings reach climbing speed almost at once
+    player.vy = Math.max(-gear.speed, player.vy - 150 * dt); // the jetpack reaches climbing speed almost at once
     player.fallTop = player.y;
-  } else if (gear && !gear.boots && player.vy > 0) { // wings slow the descent; hold down to drop faster
+  } else if (gear && player.vy > 0) { // the jetpack slows the descent; hold down to drop faster
     if (!plunge && !down) player.vy = Math.min(player.vy, 8.5); // a steady glide; hold down to drop at full speed
     player.fallTop = player.y;
   }
@@ -2050,7 +2048,7 @@ function update(dt) {
     }
     const fall = player.y - player.fallTop;
     player.vy = 0; player.grounded = true; player.jumps = 0;
-    const safe = FLIGHT[player.flight]?.boots ? 16 : 8; // the boots cushion a landing
+    const safe = 8;
     if (fall > safe) hurt(Math.round((fall - safe) * 6), 0, true);
     if (player.early > 0 && player.grounded) { player.early = 0; jump(); } // tapped a moment before landing
   } else {
@@ -3546,7 +3544,7 @@ function paintPlayer(now) {
   const look = lookColors(), body = person({
     walk, air: player.grounded ? 0 : player.vy < 0 ? -1 : 1, crouch: player.squash > 0, breathe: Math.floor(now / 700) % 2, blink: now % 3400 < 130,
     reach: striking ? Math.round(Math.sin(player.aim) * 2) : undefined,
-    ...look, shirt: chest?.color || look.shirt, boot: gear?.boots ? gear.color : legs?.color || look.boot
+    ...look, shirt: chest?.color || look.shirt, boot: legs?.color || look.boot
   });
   const { neck, crown } = body;
   dress(body, look.hair, chest);
@@ -3562,72 +3560,39 @@ function paintTrader(now) {
   P('#c8c0b0', 0, crown + 4, 3, 2); // beard
 }
 
-// ---------- Wings ----------
-// Jointed feathered wings, a far one and a near one behind the body, posed for flapping, gliding, rising, diving and resting.
-const WING = { patch: { s: .68, period: .3 }, silver: { s: 1, period: .4 }, ember: { s: 1.3, period: .5, spark: '#ffe08a' } };
-const wingMix = (a, b, t) => a + (b - a) * t;
-const wingEase = k => (1 - Math.cos(Math.PI * k)) / 2;
-function wingPose(mode, beat) {
-  const swell = Math.sin(beat * Math.PI * 2), DOWN = .42;
-  if (mode === 'fly') {
-    if (beat < DOWN) { const k = beat / DOWN; return { lift: 72 - 112 * wingEase(k), fold: 6 - 26 * Math.sin(Math.PI * k) }; }
-    const k = (beat - DOWN) / (1 - DOWN);
-    return { lift: -40 + 112 * wingEase(k), fold: 6 + 62 * Math.sin(Math.PI * k) };
+// ---------- Jetpacks ----------
+// A pack on the back: tanks, a frame and nozzles, with a flame while it burns and a puff of vapour while you glide.
+const PACK = { patch: { w: .52, tanks: 1, trim: '#6a5a40', rivets: true }, silver: { w: .64, tanks: 2, trim: '#8a96a8', glow: '#aee0ff' }, ember: { w: .74, tanks: 2, trim: '#5a2410', glow: '#ffb04a', fins: true } };
+function drawJetpack(px, py, pw, ph, gear) {
+  const st = PACK[player.flight] || PACK.silver, face = player.face, now = performance.now() / 1000, u = TS / 8;
+  const w = TS * st.w, h = ph * .58, cx = px + pw / 2 - face * (pw * .5 + w * .32), top = py + ph * .22, left = cx - w / 2;
+  const box = (x, y, bw, bh, color) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), Math.round(bw), Math.round(bh)); };
+  const burning = player.flying, vapour = !player.grounded && !burning && player.vy > 0;
+  const nozzles = st.tanks === 1 ? [cx] : [cx - w * .25, cx + w * .25];
+  if (st.fins) { const fy = top + h * .5; ctx.fillStyle = '#2a1810'; ctx.beginPath(); ctx.moveTo(cx, fy); ctx.lineTo(cx - face * w * .9, fy + u * 3); ctx.lineTo(cx, fy + u * 4); ctx.fill(); }
+  box(left - 1, top - 1, w + 2, h + 2, '#140f0c');
+  box(left, top, w, h, st.trim);
+  const tw = w / st.tanks - u * .8;
+  for (let i = 0; i < st.tanks; i++) {
+    const tx = left + u * .4 + i * (w / st.tanks);
+    box(tx, top + u * .4, tw, h - u * .8, gear.color); box(tx, top + u * .4, tw * .3, h - u * .8, 'rgba(255,255,255,.45)'); box(tx + tw * .7, top + u * .4, tw * .3, h - u * .8, 'rgba(0,0,0,.25)');
+    box(tx, top + h * .3, tw, Math.max(1, u * .5), st.trim);
+    if (st.glow) box(tx + tw * .3, top + h * .55, tw * .4, u * 1.2, st.glow);
   }
-  if (mode === 'glide') return { lift: 22 + 4 * swell, fold: -6 + 5 * Math.sin(beat * Math.PI * 4) };
-  if (mode === 'rise') return { lift: 44, fold: 34 };
-  if (mode === 'dive') return { lift: 68 + 4 * swell, fold: 18 + 5 * swell };
-  return { lift: 58 + 2.5 * swell, fold: 168, resting: true };
-}
-function paintWing(sx, sy, face, k, s, pose, c) {
-  const at = ([u, v]) => [sx - face * u * k, sy - v * k];
-  const along = (from, deg, len) => { const a = deg * Math.PI / 180; return [from[0] + Math.cos(a) * len, from[1] + Math.sin(a) * len]; };
-  const between = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-  ctx.lineJoin = 'round';
-  const poly = (pts, color) => {
-    ctx.beginPath(); pts.forEach((q, n) => { const [x, y] = at(q); n ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath();
-    ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = c.edge; ctx.lineWidth = Math.max(1, TS / 28); ctx.stroke();
-  };
-  const line = (a, b, color, w) => { const [x1, y1] = at(a), [x2, y2] = at(b); ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
-  const { lift, fold, resting } = pose, root = [0, 0];
-  const elbow = along(root, lift + (resting ? 0 : 8), 7.5 * s), outer = lift - fold, tip = along(elbow, outer, (resting ? 8 : 10) * s);
-  const feather = (base, angle, length, width, main, end) => {
-    const mid = along(base, angle, length * .55), point = along(base, angle, length), side = (from, by) => along(from, angle + 90, by);
-    poly([side(base, width * .6), side(mid, width), point, side(mid, -width), side(base, -width * .6)], main);
-    poly([side(mid, width * .8), point, side(mid, -width * .8)], end);
-  };
-  const spread = resting ? .25 : 1;
-  for (let i = 7; i >= 0; i--) {
-    const t = i / 7, angle = resting ? -104 + t * 8 : wingMix(-62 + lift * .35, outer - 4, t * spread);
-    feather(between(elbow, tip, t), angle, (8.5 + 3.5 * Math.sin(t * 2.4)) * s * (resting ? .85 : 1), 1.45 * s, i % 2 ? c.mid : c.light, c.tip);
+  if (st.rivets) for (const rx of [left + 2, left + w - 3]) for (const ry of [top + 2, top + h - 3]) box(rx, ry, 1.5, 1.5, '#3a2f1c');
+  box(left - u * .6, top + h * .15, u * .7, h * .5, '#3a2f1c'); // strap
+  for (const nx of nozzles) {
+    box(nx - u * .8, top + h, u * 1.6, u * 1.2, '#2a2420'); box(nx - u * .6, top + h + u * 1.1, u * 1.2, u * .5, '#6a625a');
+    const y0 = top + h + u * 1.6;
+    if (burning) {
+      const len = u * (4 + Math.sin(now * 60 + nx) * 1.2 + gear.speed * .25);
+      ctx.fillStyle = '#ff7a2a'; ctx.beginPath(); ctx.moveTo(nx - u, y0); ctx.lineTo(nx + u, y0); ctx.lineTo(nx, y0 + len); ctx.fill();
+      ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.moveTo(nx - u * .5, y0); ctx.lineTo(nx + u * .5, y0); ctx.lineTo(nx, y0 + len * .6); ctx.fill();
+      if (Math.random() < .35) burst((nx + camX) / TS, (y0 + len + camY) / TS, Math.random() < .5 ? '#ffb04a' : '#cfc6b8', 1, 1.2);
+    } else if (vapour) {
+      ctx.fillStyle = 'rgba(220,230,240,.35)'; ctx.beginPath(); ctx.arc(nx, y0 + u * (1 + (now * 5 + nx) % 2), u * .8, 0, 7); ctx.fill();
+    }
   }
-  for (let i = 5; i >= 0; i--) {
-    const t = i / 5, angle = resting ? -98 - t * 6 : wingMix(-100, -66, t) + lift * .3;
-    feather(between(root, elbow, .1 + t * .9), angle, (6 + t * 2.6) * s, 1.4 * s, i % 2 ? c.light : c.mid, c.mid);
-  }
-  for (let i = 0; i <= 5; i++) {
-    const t = i / 5, on = t < .5 ? between(root, elbow, t * 2) : between(elbow, tip, (t - .5) * 1.5);
-    feather(on, resting ? -95 : -75 + lift * .4 + t * 20, (4.2 - t) * s, 1.1 * s, c.light, c.mid);
-  }
-  line(root, elbow, c.bone, Math.max(1.5, k * s * 1.5)); line(elbow, between(elbow, tip, .85), c.bone, Math.max(1, k * s));
-  if (c.spark) for (const t of [.35, .7]) { const [x, y] = at(between(elbow, tip, t)); ctx.fillStyle = c.spark; ctx.beginPath(); ctx.arc(x, y, Math.max(1.2, k * s * .7), 0, 7); ctx.fill(); }
-}
-function wingColors(hex, far, spark) {
-  const n = parseInt(hex.slice(1), 16), rgb = [n >> 16, n >> 8 & 255, n & 255];
-  const f = far ? .62 : 1, to = (list, a) => 'rgb(' + list.map(v => Math.round(v * f * (1 + a))).map(v => Math.min(255, v)).join(',') + ')';
-  return { light: to(rgb, .25), mid: to(rgb, 0), tip: to(rgb, -.3), edge: 'rgba(20,16,28,.8)', bone: far ? '#4a3d30' : '#6e5c48', spark: spark && !far ? spark : null };
-}
-function drawWings(px, py, pw, ph, gear) {
-  const key = player.flight, st = WING[key] || WING.silver, now = performance.now() / 1000, face = player.face;
-  let mode, beat = 0;
-  if (player.flying) { mode = 'fly'; beat = (now / st.period) % 1; }
-  else if (player.grounded) { mode = 'rest'; beat = (now / 2.4) % 1; }
-  else if (player.vy > 0) { mode = (keys.has('KeyS') || keys.has('ArrowDown') || stick.dy > .75) ? 'dive' : 'glide'; beat = (now / .9) % 1; }
-  else mode = 'rise';
-  const k = TS / 12, s = st.s * .72, sx = px + pw / 2 - face * TS * .08, sy = py + ph * .38, pose = wingPose(mode, beat);
-  const far = { ...pose, lift: pose.lift + (pose.resting ? 4 : 11) };
-  paintWing(sx - face * 2.5 * s * k, sy - 2 * s * k, face, k, s, far, wingColors(gear.color, true, st.spark));
-  paintWing(sx, sy, face, k, s, pose, wingColors(gear.color, false, st.spark));
 }
 
 // ---------- Drawing ----------
@@ -3758,11 +3723,10 @@ function draw() {
   }
   const px = player.x * TS - camX, py = (player.y + ease) * TS - camY, pw = PW * TS, ph = PH * TS;
   const gear = FLIGHT[player.flight];
-  if (gear && !gear.boots) drawWings(px, py, pw, ph, gear);
+  if (gear) drawJetpack(px, py, pw, ph, gear);
   ctx.globalAlpha = player.hurtFor > 0 && Math.floor(player.hurtFor * 12) % 2 ? .35 : 1;
   stamp(() => paintPlayer(performance.now()), px + pw / 2, py + ph, player.face < 0);
   ctx.globalAlpha = 1;
-  if (gear?.boots && player.flying) { ctx.fillStyle = '#ff6a2a'; ctx.fillRect(px + pw * .1, py + ph, pw * .25, ph * .2); ctx.fillRect(px + pw * .65, py + ph, pw * .25, ph * .2); }
   if (gear && player.fuel < gear.time) { // the flight meter
     ctx.fillStyle = '#1c1812'; ctx.fillRect(px - 2, py - 8, pw + 4, 4);
     ctx.fillStyle = gear.color; ctx.fillRect(px - 2, py - 8, (pw + 4) * Math.max(0, player.fuel / gear.time), 4);
@@ -3855,11 +3819,11 @@ function swordIcon(w) {
   g.fillStyle = '#6a4b29'; g.fillRect(1, 4, 1, 1); g.fillRect(2, 5, 1, 1); g.fillRect(3, 6, 1, 1); g.fillRect(0, 7, 1, 1); g.fillRect(1, 6, 1, 1);
   return c;
 }
-// Small pictures for bows, wands, wings and boots.
+// Small pictures for bows, wands, jetpacks and boots.
 const GEAR_ART = {
   bow: [[2, 0, 2, 1], [4, 1, 1, 1], [5, 2, 1, 4], [4, 6, 1, 1], [2, 7, 2, 1]],
   wand: [[1, 6, 1, 1], [2, 5, 1, 1], [3, 4, 1, 1], [4, 3, 1, 1]],
-  wing: [[0, 1, 3, 1], [5, 1, 3, 1], [0, 2, 4, 2], [4, 2, 4, 2], [1, 4, 2, 2], [5, 4, 2, 2]],
+  pack: [[1, 0, 2, 5], [5, 0, 2, 5], [3, 1, 2, 4], [1, 5, 2, 1], [5, 5, 2, 1]],
   armor: [[0, 1, 2, 3], [6, 1, 2, 3], [2, 2, 4, 5], [2, 1, 1, 1], [5, 1, 1, 1]],
   head: [[2, 0, 4, 1], [1, 1, 6, 2], [1, 3, 2, 3], [5, 3, 2, 3], [3, 4, 2, 1]],
   body: [[0, 1, 2, 3], [6, 1, 2, 3], [2, 2, 4, 5], [2, 1, 1, 1], [5, 1, 1, 1]],
@@ -3873,7 +3837,7 @@ function gearIcon(kind, color) {
   g.fillStyle = color; for (const [x, y, w, h] of GEAR_ART[kind]) g.fillRect(x, y, w, h);
   if (kind === 'bow') { g.fillStyle = '#e8dfcc'; g.fillRect(2, 1, 1, 6); }
   if (kind === 'wand') g.fillRect(5, 0, 2, 3);
-  if (kind === 'boots') { g.fillStyle = '#ff6a2a'; g.fillRect(2, 6, 1, 2); g.fillRect(6, 6, 1, 2); }
+  if (kind === 'pack') { g.fillStyle = '#3a3646'; g.fillRect(3, 1, 2, 4); g.fillRect(1, 5, 2, 1); g.fillRect(5, 5, 2, 1); g.fillStyle = '#ff9a3a'; g.fillRect(1, 6, 2, 2); g.fillRect(5, 6, 2, 2); }
   return c;
 }
 function charmIcon(key) {
@@ -3884,7 +3848,7 @@ function charmIcon(key) {
   fill(CHARMS[key].color, 2, 4, 4, 3); fill('#ffffff', 2, 4, 1, 1);
   return c;
 }
-const flightIcon = key => gearIcon(FLIGHT[key].boots ? 'boots' : 'wing', FLIGHT[key].color);
+const flightIcon = key => gearIcon('pack', FLIGHT[key].color);
 
 function el(tag, props, ...children) {
   const e = Object.assign(document.createElement(tag), props);
@@ -3985,7 +3949,7 @@ function updateHotbar() {
 // ---------- Worn gear ----------
 // Places: armor, wings, and two charms.
 const WEAR_SPOTS = ['head', 'body', 'feet', 'wings', 'charm0', 'charm1', 'charm2'];
-const SPOT_NAMES = { head: 'Helmet', body: 'Chestplate', feet: 'Boots', wings: 'Flight', charm0: 'Charm', charm1: 'Charm', charm2: 'Charm' };
+const SPOT_NAMES = { head: 'Helmet', body: 'Chestplate', feet: 'Boots', wings: 'Jetpack', charm0: 'Charm', charm1: 'Charm', charm2: 'Charm' };
 const wornAt = spot => PART_KEYS.includes(spot) ? (player.dressed[spot] ? 'a:' + spot + ':' + player.dressed[spot] : null)
   : spot === 'wings' ? (player.flight ? 'f:' + player.flight : null)
   : player.worn[Number(spot.slice(5))] ? 'c:' + player.worn[Number(spot.slice(5))] : null;
@@ -4079,9 +4043,9 @@ function describe(key) {
     out.note = 'Worn, not held. Falls ignore armor.';
   } else if (key.startsWith('f:')) {
     const f = FLIGHT[key.slice(2)];
-    out.kind = f.boots ? 'Flight · boots' : 'Flight · wings';
-    out.lines.push(f.time + ' seconds of flight', 'Climbs ' + f.speed + ' blocks a second');
-    out.note = f.boots ? 'A short hard burst of thrust, and a soft landing.' : 'Hold jump in the air to fly. Landing refills it. You also glide down gently and never take fall damage.';
+    out.kind = 'Jetpack';
+    out.lines.push(f.time + ' seconds of fuel', 'Climbs ' + f.speed + ' blocks a second');
+    out.note = f.note + ' Hold jump in the air to fly; landing refuels it. It also lets you glide down gently, and you never take fall damage. Lean the walking stick down to plunge.';
   } else if (key.startsWith('c:')) {
     out.kind = 'Charm'; out.note = cap(CHARMS[key.slice(2)].note) + '.';
   }
