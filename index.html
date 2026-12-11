@@ -47,7 +47,7 @@
   #vitals { text-align: center; background: rgba(0,0,0,.55); border-radius: 8px; padding: 4px 8px; font-size: 12px; }
   #hpBar { width: 110px; height: 8px; background: #3a1d18; border-radius: 4px; overflow: hidden; }
   #hp { height: 100%; width: 100%; background: #d4523f; }
-  #attack { right: calc(env(safe-area-inset-right) + 96px); bottom: 134px;
+  #attack { right: calc(env(safe-area-inset-right) + 96px); bottom: 170px;
     width: 58px; height: 58px; padding: 0; border-radius: 50%; opacity: .85; background: rgba(139,62,48,.9); display: flex; align-items: center; justify-content: center; }
   #attack2 { left: calc(env(safe-area-inset-left) + max(92px, 12vw) - 29px); bottom: 178px;
     width: 58px; height: 58px; padding: 0; border-radius: 50%; opacity: .85; background: rgba(139,62,48,.9); display: flex; align-items: center; justify-content: center; }
@@ -72,7 +72,10 @@
     border: 1px solid #6b5330; border-radius: 10px; -webkit-user-select: text; user-select: text; }
   #recipes small { display: block; color: #a89c82; }
   #recipes small.short { color: #e08a74; }
-  #openBag { right: calc(env(safe-area-inset-right) + 10px); top: calc(env(safe-area-inset-top) + 196px); width: 88px; }
+  #openBag, #openInv { top: calc(env(safe-area-inset-top) + 166px); width: 46px; height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; }
+  #openInv { left: calc(env(safe-area-inset-left) + 10px); }
+  #openBag { left: calc(env(safe-area-inset-left) + 61px); }
+  #openBag svg, #openInv svg { width: 30px; height: 30px; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0b09; color: #e8dfcc;
     font: 14px/1.4 -apple-system, system-ui, sans-serif;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -116,7 +119,6 @@
   .slot b { font-size: 24px; color: #ffd27a; }
   #invBar { background: #221d15; border-radius: 10px; padding: 6px 0; }
   .slot.ghost { position: fixed; z-index: 5; width: 50px; height: 50px; pointer-events: none; transform: translate(-50%, -80%) scale(1.15); background: #4a3f2a; }
-  #openInv { right: calc(env(safe-area-inset-right) + 10px); top: calc(env(safe-area-inset-top) + 150px); width: 88px; padding: 10px 0; }
   #minimap { top: calc(env(safe-area-inset-top) + 56px); right: calc(env(safe-area-inset-right) + 10px); width: 84px; height: 84px; image-rendering: pixelated;
     border: 2px solid #6b5330; border-radius: 8px; background: #0d0b09; touch-action: none; }
   #map { inset: 0; display: none; z-index: 3; background: #0d0b09; }
@@ -127,7 +129,7 @@
   .slot.on { border-color: #e8b66a; }
   .slot canvas { width: 28px; height: 28px; image-rendering: pixelated; }
   .slot span { position: absolute; right: 3px; bottom: 1px; font-size: 11px; text-shadow: 0 1px 2px #000; }
-  #jump { right: calc(env(safe-area-inset-right) + 22px); bottom: 130px;
+  #jump { right: calc(env(safe-area-inset-right) + 22px); bottom: 166px;
     width: 62px; height: 62px; padding: 0; border-radius: 50%; opacity: .8; display: flex; align-items: center; justify-content: center; }
   #menu { inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.7); z-index: 2; }
   #panel { background: #221d15; border-radius: 14px; padding: 16px; width: min(320px, 86vw); max-height: 86vh; overflow: auto; }
@@ -156,8 +158,8 @@
 <button class="hud" id="jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 4 L4.5 12.5 H9 V20 H15 V12.5 H19.5 Z" fill="#e8dfcc" stroke="#17140f" stroke-width="1.2" stroke-linejoin="round"/></svg></button>
 <button class="hud" id="attack">Use</button>
 <button class="hud" id="attack2">Use</button>
-<button class="hud" id="openBag">Craft</button>
-<button class="hud" id="openInv">Inventory</button>
+<button class="hud" id="openBag" aria-label="Craft"><svg viewBox="0 0 24 24"><path d="M3 8 H13 V4 H17 L21 8 V10 H17 V12 H15 V21 H10 V12 H3 Z" fill="#e8dfcc" stroke="#17140f" stroke-width="1.2" stroke-linejoin="round"/><rect x="5" y="9.5" width="6" height="1.5" fill="#a89c82"/></svg></button>
+<button class="hud" id="openInv" aria-label="Inventory"><svg viewBox="0 0 24 24"><path d="M9 4 H15 Q16 4 16 5 V7 H8 V5 Q8 4 9 4 Z" fill="#a89c82" stroke="#17140f" stroke-width="1.2" stroke-linejoin="round"/><path d="M6 8 Q6 7 8 7 H16 Q18 7 18 8 L19.5 19 Q19.5 21 17.5 21 H6.5 Q4.5 21 4.5 19 Z" fill="#e8dfcc" stroke="#17140f" stroke-width="1.2" stroke-linejoin="round"/><rect x="7.5" y="13" width="9" height="5" rx="1" fill="#c9b98a" stroke="#17140f" stroke-width="1"/></svg></button>
 <canvas class="hud" id="minimap" width="64" height="64" role="button" aria-label="Map"></canvas>
 <div class="hud" id="map">
   <canvas id="mapView"></canvas>
@@ -1546,12 +1548,17 @@ const pointer = { id: null, x: 0, y: 0, mode: null }; // the finger that mines o
 const stickCentre = () => ({ x: Math.max(92, width * .12), y: height - 112 });
 // A second stick, over the buttons on the right, moves the white box or points the bow.
 const aimStick = { id: null, dx: 0, dy: 0, next: 0 };
-const aimCentre = () => ({ x: width - Math.max(92, width * .12), y: height - 76 });
+const aimCentre = () => ({ x: width - Math.max(92, width * .12), y: height - 112 });
 const box = { ox: 1, oy: 1 }; // where the box sits, in tiles from your upper body
 let aimed = { angle: 0, until: 0 };
 // The cursor is like a mouse: the right stick puts it anywhere in a box around you and it stays there. Reach is unchanged; it only sets the direction.
 const cursor = { ox: 3, oy: 0 }; // in blocks from your middle
 const cursorMax = () => ({ x: Math.min(9, width / TS / 2 - .7), y: Math.min(7.5, height / TS / 2 - 2) });
+// How far the cursor may go in a given direction: the edge of the box, so any angle all the way round is reachable.
+function reachAt(angle) {
+  const m = cursorMax();
+  return 1 / Math.sqrt((cos(angle) / m.x) ** 2 + (sin(angle) / m.y) ** 2);
+}
 function setCursor(ox, oy) {
   const m = cursorMax();
   cursor.ox = Math.max(-m.x, Math.min(m.x, ox)); cursor.oy = Math.max(-m.y, Math.min(m.y, oy));
@@ -1593,8 +1600,8 @@ function moveAim(e) {
 // The right stick turns the aim, which is shown by the + and kept when you let go.
 function steerAim() {
   if (aimStick.id === null || Math.hypot(aimStick.dx, aimStick.dy) < .12) return;
-  const m = cursorMax();
-  setCursor(aimStick.dx * m.x, aimStick.dy * m.y);
+  const angle = Math.atan2(aimStick.dy, aimStick.dx), pull = Math.min(1, Math.hypot(aimStick.dx, aimStick.dy)), far = reachAt(angle) * pull;
+  setCursor(cos(angle) * far, sin(angle) * far);
   if (mode() === 'shoot' || mode() === 'melee') aimed.until = performance.now() + 3000;
 }
 function moveStick(e) {
