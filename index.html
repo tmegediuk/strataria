@@ -3456,7 +3456,7 @@ function tone(hex, f) {
 function person(o) {
   const legs = o.legs ?? 4, torso = o.torso ?? 5, head = o.head ?? 5, wide = o.wide ?? 6, half = wide >> 1;
   // Walking moves only the legs, scissoring through a passing frame. The body stays put.
-  const step = o.walk === undefined ? null : [[-2, 2], [0, 0], [2, -2], [0, 0]][o.walk];
+  const step = o.walk === undefined ? null : [[-1, 1], [0, 0], [1, -1], [0, 0]][o.walk];
   const bob = o.walk === undefined ? (o.breathe ? 1 : 0) : 0;
   const hip = -legs + (o.crouch ? 1 : 0), neck = hip - torso + bob, crown = neck - head;
   const leg = (x, lift, color) => { P(color, x, hip, 2, -hip - lift - 1); P(o.boot, x, -lift - 1, 3, 1); };
@@ -3464,9 +3464,11 @@ function person(o) {
   const sleeve = tone(o.shirt, -.35);
   // far arm and leg sit behind
   if (!o.noArms) P(sleeve, -half - 1 - armAt, neck + 1, 2, torso - 1);
-  if (o.air) { leg(-3, o.air < 0 ? 2 : 0, tone(o.pants, -.35)); leg(1, o.air < 0 ? 1 : 1, o.pants); }
-  else if (o.crouch) { leg(-3, 0, tone(o.pants, -.35)); leg(1, 0, o.pants); }
-  else { leg(step ? -1 + step[0] : -2, 0, tone(o.pants, -.35)); leg(step ? -1 + step[1] : 0, 0, o.pants); }
+  // both legs are the same length and nearly the same shade; only their spacing changes
+  const far = tone(o.pants, -.12);
+  if (o.air) { leg(-2, 0, far); leg(0, 0, o.pants); }
+  else if (o.crouch) { leg(-2, 0, far); leg(0, 0, o.pants); }
+  else { leg(step ? -1 + step[0] : -2, 0, far); leg(step ? -1 + step[1] : 0, 0, o.pants); }
   // body
   P(o.shirt, -half, neck, wide, hip - neck);
   P(tone(o.shirt, .2), half - 2, neck, 1, hip - neck - 1);
@@ -3538,7 +3540,7 @@ function paintMob(m, now) {
 }
 
 function paintPlayer(now) {
-  const walk = player.grounded && Math.abs(player.vx) > .4 ? Math.floor(player.walked * 2.6) % 4 : undefined;
+  const walk = player.grounded && Math.abs(player.vx) > .4 ? Math.floor(player.walked * .8) % 4 : undefined;
   const head = wornPiece('head'), chest = wornPiece('body'), legs = wornPiece('feet');
   const gear = FLIGHT[player.flight];
   const striking = player.swing > 0;
@@ -3554,7 +3556,7 @@ function paintPlayer(now) {
 }
 function paintTrader(now) {
   const t = trader, walking = Math.abs(t.dir) > 0 && t.grounded !== false;
-  const { neck, crown } = person({ walk: walking ? Math.floor(Math.abs(t.x) * 3) % 4 : undefined, breathe: Math.floor(now / 800) % 2, skin: '#d9a77a', hair: '#c8c0b0', shirt: '#6b4a8a', pants: '#4a3560', boot: '#2a1d12' });
+  const { neck, crown } = person({ walk: walking ? Math.floor(Math.abs(t.x) * 1.1) % 4 : undefined, breathe: Math.floor(now / 800) % 2, skin: '#d9a77a', hair: '#c8c0b0', shirt: '#6b4a8a', pants: '#4a3560', boot: '#2a1d12' });
   P('#6b4a8a', -4, -4, 8, 2); // long coat
   P('#8a6439', -7, neck, 4, 6); P('#a87a45', -7, neck, 4, 2); P('#e0b050', -6, neck + 3, 2, 1); // pack
   P('#e0b050', -5, crown, 10, 1); P('#c9962f', -3, crown - 2, 6, 2); // wide hat
