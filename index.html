@@ -33,6 +33,7 @@
   #enchantList div { display: flex; flex-wrap: wrap; gap: 6px; }
   #manaBar { width: 110px; height: 5px; background: #1b2140; border-radius: 3px; overflow: hidden; margin-top: 2px; display: none; }
   #mana { height: 100%; background: #5a7fe8; }
+  #potion { right: calc(env(safe-area-inset-right) + 116px); bottom: calc(env(safe-area-inset-bottom) + 158px); width: 74px; padding: 7px 0; font-size: 12px; display: none; }
   #weapon { right: calc(env(safe-area-inset-right) + 116px); bottom: calc(env(safe-area-inset-bottom) + 112px); width: 74px; padding: 7px 0; font-size: 12px; display: none; }
   #shopBuy, #shopSell, #shopBack { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; min-height: 40px; }
   #chest { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box;
@@ -136,6 +137,7 @@
 <button class="hud" id="openBag">Craft</button>
 <button class="hud" id="openInv">Inventory</button>
 <button class="hud" id="weapon">Sword</button>
+<button class="hud" id="potion">Potion</button>
 <canvas class="hud" id="minimap" width="64" height="64" role="button" aria-label="Map"></canvas>
 <div class="hud" id="map">
   <canvas id="mapView"></canvas>
@@ -219,7 +221,9 @@ const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COPPER = 4, TIN = 5, IRON = 6, TR
 const SILVER = 11, GOLD = 12, COBALT = 13, JADE = 14, EMBER = 15, VOID = 16, TABLE = 17, ANVIL = 18, RUNE = 19;
 const CHEST = 20, VINE_CHEST = 21, SUN_CHEST = 22, MIRE_CHEST = 23, FROST_CHEST = 24, IRON_CHEST = 25;
 const MOSS = 26, SAND = 27, SNOW = 28, MUD = 29, BRICK = 30, VINE = 31, CACTUS = 32, REED = 33, ICICLE = 34, SCONCE = 35, BUSH = 36, FRUIT = 37;
-const WOOD_WALL = 38, STONE_WALL = 39, PLATFORM = 40, DOOR = 41, DOOR_TOP = 42, STAIR_R = 43, STAIR_L = 44, ROOF_R = 45, ROOF_L = 46, BED = 47, ARROW = 48, ENCHANTER = 49;
+const WOOD_WALL = 38, STONE_WALL = 39, PLATFORM = 40, DOOR = 41, DOOR_TOP = 42, STAIR_R = 43, STAIR_L = 44, ROOF_R = 45, ROOF_L = 46, BED = 47, ARROW = 48, ENCHANTER = 49, POTION = 50;
+// A potion heals far more than fruit, but you can't gulp them one after another.
+const POTION_HEAL = 60, POTION_WAIT = 20;
 const TILES = [
   null,
   { name: 'Grass', solid: true, time: .45, gives: DIRT },
@@ -266,7 +270,8 @@ const TILES = [
   { name: 'Roof', solid: true, time: .4, gives: ROOF_R },
   { name: 'Bed', solid: false, time: .8, gives: BED },
   { name: 'Arrows', solid: false, time: 0, gives: 0 },
-  { name: 'Enchanting table', solid: false, time: .8, gives: ENCHANTER }
+  { name: 'Enchanting table', solid: false, time: .8, gives: ENCHANTER },
+  { name: 'Healing potion', solid: false, time: 0, gives: 0 }
 ];
 // Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
 const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
@@ -278,7 +283,7 @@ const CHESTS = [CHEST, VINE_CHEST, SUN_CHEST, MIRE_CHEST, FROST_CHEST, IRON_CHES
 const FRUIT_HEAL = 25;
 const ORE_COLORS = { [COPPER]: '#d4804a', [TIN]: '#cfd8d6', [IRON]: '#c9a58c' };
 for (let id = SILVER; id <= VOID; id++) ORE_COLORS[id] = TILES[id].color;
-const ITEMS = [FRUIT, ARROW, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID];
+const ITEMS = [FRUIT, POTION, ARROW, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID];
 const PLACEABLE = [DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK];
 // Best pickaxe is used automatically. Order matters: saves store the position in this list.
 const PICKS = [
@@ -324,6 +329,7 @@ const RECIPES = [
   { gives: STAIR_R, count: 4, at: TABLE, grid: [0, 0, [PLANK, 1], 0, [PLANK, 1], 0, [PLANK, 1], 0, 0] },
   { gives: ROOF_R, count: 4, at: TABLE, grid: [0, [PLANK, 1], 0, [PLANK, 1], 0, [PLANK, 1], 0, 0, 0] },
   { gives: BED, at: TABLE, grid: [0, 0, 0, wood2, wood2, wood2, 0, 0, 0] },
+  { gives: POTION, at: TABLE, grid: [0, [FRUIT, 2], 0, 0, [PLANK, 1], 0, 0, 0, 0] },
   { gives: ARROW, count: 12, at: TABLE, grid: [[STONE, 1], 0, 0, [PLANK, 1], 0, 0, 0, 0, 0] },
   { gives: ENCHANTER, at: TABLE, grid: [0, [SILVER, 3], 0, [STONE, 2], [STONE, 2], [STONE, 2], 0, 0, 0] },
   { bow: 1, at: TABLE, grid: [0, wood2, 0, wood2, 0, 0, 0, wood2, 0] },
@@ -423,7 +429,7 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 let world, explored, surface, seed;
 const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, gold: 0,
   uniques: [], equip: '', slots: ['s:', DIRT, STONE, PLANK], fused: [], armor: 0, look: {}, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', ench: { weapon: '', tool: '', body: '' },
-  mana: MAX_MANA, walked: 0, squash: 0, run: 0, early: 0, jumping: false, jumpTime: 0, dash: 0, dashWay: 0, dashRest: 0, airDash: true, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
+  mana: MAX_MANA, potionWait: 0, walked: 0, squash: 0, run: 0, early: 0, jumping: false, jumpTime: 0, dash: 0, dashWay: 0, dashRest: 0, airDash: true, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
 let mobs = [], drops = [], spawnTimer = 6;
 let bossDead = false, boss = null, hazards = [];
 let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
@@ -841,13 +847,13 @@ function updateTrader(dt) {
   else { t.grounded = t.vy > 0; t.y = slide(t.y, ny, blocked); t.vy = 0; }
 }
 
-const SELL = { [PLANK]: 1, [STONE]: 1, [FRUIT]: 4, [COPPER]: 3, [TIN]: 3, [IRON]: 4, [SILVER]: 7, [GOLD]: 9, [COBALT]: 14, [JADE]: 16, [EMBER]: 24, [VOID]: 30 };
+const SELL = { [PLANK]: 1, [STONE]: 1, [FRUIT]: 4, [POTION]: 8, [COPPER]: 3, [TIN]: 3, [IRON]: 4, [SILVER]: 7, [GOLD]: 9, [COBALT]: 14, [JADE]: 16, [EMBER]: 24, [VOID]: 30 };
 const GOODS = [[FRUIT, 3, 36], [ARROW, 30, 30], [PLANK, 20, 60], [COPPER, 6, 54], [TIN, 6, 54], [IRON, 6, 72], [SILVER, 6, 130], [GOLD, 6, 170],
   [BED, 1, 30], [CHEST, 1, 30], [DOOR, 2, 30], [STONE_WALL, 12, 24], [BRICK, 15, 45], [MOSS, 15, 30], [SNOW, 15, 30], [SAND, 15, 30]];
-// Fruit is always for sale; three other goods change every day.
+// Fruit and potions are always for sale; three other goods change every day.
 function offers() {
   const r = rng(seed + day * 131), pool = GOODS.slice(1);
-  return [GOODS[0], ...[0, 1, 2].map(() => pool.splice(Math.floor(r() * pool.length), 1)[0])];
+  return [GOODS[0], ...[0, 1, 2].map(() => pool.splice(Math.floor(r() * pool.length), 1)[0]), [POTION, 2, 50]];
 }
 function openShop() { selling = ''; saveNow(); stopInput(); $('shop').style.display = 'flex'; renderShop(); }
 function renderShop() {
@@ -1165,6 +1171,7 @@ function tileImage(id, layer, version = 0) {
   else if (id === ICICLE) { fill('#bfe9ff', 2, 0, 3, 3); fill('#bfe9ff', 3, 3, 1, 4); }
   else if (id === SCONCE) { fill('#6a4b29', 3, 4, 2, 4); fill('#ff9a3a', 3, 2, 2, 2); fill('#ffd27a', 3, 1, 1, 1); }
   else if (id === BUSH) { fill('#355f28', 1, 4, 6, 4); fill('#4a7f36', 2, 3, 4, 2); for (const [x, y] of [[2, 5], [5, 4], [4, 6]]) fill('#e8556a', x, y, 1, 1); }
+  else if (id === POTION) { fill('#8a6439', 3, 0, 2, 2); fill('#cfd8d6', 3, 2, 2, 1); fill('#cfd8d6', 2, 3, 4, 1); fill('#cfd8d6', 1, 4, 6, 4); fill('#e04a5a', 2, 4, 4, 3); fill('#ff9aa6', 2, 4, 1, 2); }
   else if (id === FRUIT) { fill('#e8556a', 2, 3, 4, 4); fill('#f58a98', 2, 3, 1, 2); fill('#5da03c', 4, 1, 2, 2); }
   else if (id === WOOD_WALL) { fill('#7a5632', 3, 0, 2, 8); fill('#9a7044', 3, 0, 1, 8); fill('#5a3f24', 3, 3, 2, 1); }
   else if (id === STONE_WALL) { fill('#7d776d', 3, 0, 2, 8); fill('#99938a', 3, 0, 1, 8); fill('#55504a', 3, 2, 2, 1); fill('#55504a', 3, 6, 2, 1); }
@@ -1534,6 +1541,7 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   if (!e.repeat && ['Space', 'KeyW', 'ArrowUp'].includes(e.code)) { e.preventDefault(); jump(); }
   if (!e.repeat && e.code === 'KeyJ') attack();
+  if (!e.repeat && e.code === 'KeyQ') drink();
   if (!e.repeat && ['KeyA', 'ArrowLeft'].includes(e.code)) flick(-1);
   if (!e.repeat && ['KeyD', 'ArrowRight'].includes(e.code)) flick(1);
 });
@@ -2540,6 +2548,7 @@ function drawUnburied() {
 
 function updateCombat(dt) {
   player.hurtFor = Math.max(0, player.hurtFor - dt);
+  if (player.potionWait > 0) { player.potionWait -= dt; updatePotion(); }
   player.slow = Math.max(0, player.slow - dt);
   const here = pocketAt(Math.floor(player.x + PW / 2), Math.floor(player.y + PH / 2)) || null;
   if (here && here !== inPocket) toast(here.name);
@@ -3245,6 +3254,7 @@ function slotButton(key) {
 function useSlot(key) {
   if (key === null) return;
   if (key === FRUIT) { eat(); return; }
+  if (key === POTION) { drink(); return; }
   if (typeof key === 'number') {
     if (PLACEABLE.includes(key)) player.selected = key;
     toast(TILES[key].name);
@@ -3257,7 +3267,7 @@ function useSlot(key) {
   changed(); updateHotbar(); updateWeapon();
 }
 function updateHotbar() {
-  updateWeapon();
+  updateWeapon(); updatePotion();
   sortSlots();
   if (!(player.inv[player.selected] > 0) && !player.slots.slice(0, BAR).includes(player.selected)) player.selected = DIRT;
   $('hotbar').replaceChildren(...player.slots.slice(0, BAR).map(key => {
@@ -3325,6 +3335,26 @@ function eat() {
   player.inv[FRUIT]--; player.hp = Math.min(MAX_HP, player.hp + FRUIT_HEAL);
   sfx.heart(); changed(); updateHotbar();
 }
+
+function drink() {
+  if (!(player.inv[POTION] > 0)) return;
+  if (player.hp >= MAX_HP) { toast('Your health is full'); return; }
+  if (player.potionWait > 0) { toast('Wait ' + Math.ceil(player.potionWait) + 's before another potion'); return; }
+  const healed = Math.min(POTION_HEAL, MAX_HP - player.hp);
+  player.inv[POTION]--; player.hp += healed; player.potionWait = POTION_WAIT;
+  number(player.x + PW / 2, player.y, '+' + Math.round(healed), '#7ee08a');
+  burst(player.x + PW / 2, player.y + PH / 2, '#ff8a96', 10, 3);
+  sfx.heart(); changed(); updateHotbar(); updatePotion();
+}
+// The quick button shows only while you carry a potion.
+function updatePotion() {
+  const n = player.inv[POTION] || 0, wait = Math.ceil(player.potionWait || 0);
+  const text = wait > 0 ? 'Wait ' + wait + 's' : 'Potion · ' + n, button = $('potion');
+  button.style.display = n ? 'block' : 'none';
+  button.style.opacity = wait > 0 ? .45 : '';
+  if (button.textContent !== text) button.textContent = text;
+}
+$('potion').addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); drink(); });
 
 // ---------- Chests ----------
 const held = () => chests[openedChest] || (chests[openedChest] = {});
