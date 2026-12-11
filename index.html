@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Strataria</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Strataria">
+<meta name="theme-color" content="#17140f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+  html, body { margin: 0; background: #17140f; color: #e8dfcc; font: 15px/1.4 -apple-system, system-ui, sans-serif; }
+  body { padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  canvas { display: block; width: 100%; height: 38vh; background: #241f17; border-radius: 8px; touch-action: none; }
+  button { font: inherit; padding: 12px 16px; margin: 8px 6px 0 0; border: 0; border-radius: 8px; background: #6b5330; color: #fff; touch-action: manipulation; }
+  table { border-collapse: collapse; margin-top: 10px; width: 100%; }
+  td, th { border: 1px solid #4a4030; padding: 5px 8px; text-align: left; }
+  textarea { box-sizing: border-box; width: 100%; height: 60px; margin-top: 8px; font: 16px ui-monospace, monospace; }
+  #noscript { background: #7a2f22; padding: 10px; border-radius: 8px; }
+  #info { color: #a89c82; font-size: 13px; word-break: break-all; }
+</style>
+</head>
+<body>
+<div id="noscript">Scripts are NOT running. This is a preview, not a real browser.</div>
+<h1>Strataria: persistence test</h1>
+<canvas id="c"></canvas>
+
+<table>
+  <tr><th></th><th>Found at open</th><th>Last write</th></tr>
+  <tr><th>localStorage</th><td id="lsFound">…</td><td id="lsWrite">–</td></tr>
+  <tr><th>IndexedDB</th><td id="dbFound">…</td><td id="dbWrite">–</td></tr>
+</table>
+<p>Current number: <strong id="num">0</strong></p>
+<button id="add">Add 1 and save</button>
+<button id="exp">Export</button>
+<button id="imp">Import</button>
+<textarea id="box" placeholder="Export puts save text here. Paste save text here, then tap Import." autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+<p id="msg"></p>
+<p id="offline">Offline copy: not ready</p>
+<p id="info"></p>
+
+<script>
+'use strict';
+const KEY = 'sandbox-persistence-test';
+const $ = id => document.getElementById(id);
+$('noscript').remove();
+$('info').textContent = 'Opened as ' + location.protocol + ' — ' + navigator.userAgent;
+
+let num = 0;
+const show = () => { $('num').textContent = num; };
+const errText = e => 'FAILED: ' + ((e && e.name) || e);
+
+// localStorage
+function lsLoad() {
+  const v = localStorage.getItem(KEY);
+  return v === null ? null : Number(v);
+}
+function lsSave(n) {
+  try {
+    localStorage.setItem(KEY, String(n));
+    $('lsWrite').textContent = lsLoad() === n ? 'ok (' + n + ')' : 'FAILED: read-back differs';
+  } catch (e) { $('lsWrite').textContent = errText(e); }
+}
+
+// IndexedDB
+let dbPromise;
+function db() {
+  return dbPromise || (dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(KEY, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('save');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+    setTimeout(() => reject('timed out'), 4000); // Safari can hang here without erroring
+  }));
+}
+async function dbRun(mode, action) {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const tx = d.transaction('save', mode);
+    const req = action(tx.objectStore('save'));
+    tx.oncomplete = () => resolve(req.result);
+    tx.onabort = tx.onerror = () => reject(tx.error);
+  });
+}
+const dbLoad = async () => {
+  const v = await dbRun('readonly', s => s.get('num'));
+  return v === undefined ? null : v;
+};
+async function dbSave(n) {
+  try {
+    await dbRun('readwrite', s => s.put(n, 'num'));
+    $('dbWrite').textContent = 'ok (' + n + ')';
+  } catch (e) { $('dbWrite').textContent = errText(e); }
+}
+
+function save() { show(); lsSave(num); dbSave(num); }
+
+async function load() {
+  let ls = null, idb = null;
+  try { ls = lsLoad(); $('lsFound').textContent = ls ?? 'nothing'; }
+  catch (e) { $('lsFound').textContent = errText(e); }
+  try { idb = await dbLoad(); $('dbFound').textContent = idb ?? 'nothing'; }
+  catch (e) { $('dbFound').textContent = errText(e); }
+  num = Math.max(ls ?? 0, idb ?? 0);
+  show();
+  for (const id of ['add', 'exp', 'imp']) $(id).disabled = false;
+}
+
+// Buttons stay off until the stored number has loaded, so a fast tap can't overwrite it.
+for (const id of ['add', 'exp', 'imp']) $(id).disabled = true;
+
+$('add').onclick = () => { num++; save(); };
+$('exp').onclick = () => {
+  $('box').value = JSON.stringify({ game: KEY, num });
+  $('box').select();
+  $('msg').textContent = 'Copy the text above and keep it, for example in Notes.';
+};
+$('imp').onclick = () => {
+  try {
+    const data = JSON.parse($('box').value);
+    if (data.game !== KEY || !Number.isSafeInteger(data.num) || data.num < 0) throw 0;
+    num = data.num;
+    save();
+    $('msg').textContent = 'Imported ' + num + '.';
+  } catch (e) { $('msg').textContent = 'That is not valid save text.'; }
+};
+
+// Square: drag anywhere on the canvas and it follows, relative to the finger.
+const canvas = $('c'), ctx = canvas.getContext('2d');
+const SIZE = 40;
+let x = 20, y = 20, drag = null;
+const clamp = (v, max) => Math.max(0, Math.min(max, v));
+function draw() {
+  const w = canvas.clientWidth, h = canvas.clientHeight, r = window.devicePixelRatio || 1;
+  canvas.width = w * r; canvas.height = h * r;
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+  x = clamp(x, w - SIZE); y = clamp(y, h - SIZE);
+  ctx.fillStyle = '#d99a4e';
+  ctx.fillRect(x, y, SIZE, SIZE);
+}
+canvas.onpointerdown = e => {
+  if (drag) return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  canvas.setPointerCapture(e.pointerId);
+};
+canvas.onpointermove = e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  x += e.clientX - drag.x; y += e.clientY - drag.y;
+  drag.x = e.clientX; drag.y = e.clientY;
+  draw();
+};
+canvas.onpointerup = canvas.onpointercancel = e => { if (drag && e.pointerId === drag.id) drag = null; };
+window.addEventListener('resize', draw);
+
+draw();
+load();
+
+const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+$('info').textContent += standalone ? ' — from home screen' : ' — in browser tab';
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(e => { $('offline').textContent = 'Offline copy: ' + errText(e); });
+  navigator.serviceWorker.ready.then(() => { $('offline').textContent = 'Offline copy: ready'; });
+} else {
+  $('offline').textContent = 'Offline copy: not supported here';
+}
+</script>
+</body>
+</html>

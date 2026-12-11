@@ -1,0 +1,10 @@
+{
+  "name": "Strataria",
+  "short_name": "Strataria",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#17140f",
+  "theme_color": "#17140f",
+  "icons": [{ "src": "icon.png", "sizes": "180x180", "type": "image/png" }]
+}
