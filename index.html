@@ -548,9 +548,9 @@ const QUESTS = [
   // Earns the key to the Citadel gate. Worlds from before the Citadel skip it.
   ['Bring the old gatekeeper 6 slime gel, 4 bat fangs and 3 brute hide for the Citadel key', () => (player.inv[GEL] || 0) >= 6 && (player.inv[FANG] || 0) >= 4 && (player.inv[HIDE] || 0) >= 3, () => !HUGE,
     () => { player.inv[GEL] -= 6; player.inv[FANG] -= 4; player.inv[HIDE] -= 3; citadelKey = true; updateHotbar(); setTimeout(() => { toast('The gatekeeper gives you the Citadel key. Find its gate'); sfx.heart(); }, 3000); }],
-  ['Forge a silver or gold pickaxe', () => player.pick >= 4],
+  ['Forge a silver or gold pickaxe (in new worlds, felling the first boss brings these ores)', () => player.pick >= 4],
   ['Search a chest in one of the lush pockets', () => notes.some(n => n > 0 && n < 11)],
-  ['Forge a cobalt or jade pickaxe', () => player.pick >= 6],
+  ['Forge a cobalt or jade pickaxe (in new worlds, a keeper of the second layer brings these ores)', () => player.pick >= 6],
   ['Wear cobalt armor or better', () => (ARMOR[player.dressed.body]?.def || 0) >= .34],
   ['Descend to the Hollow, the deepest layer', () => wardenDead || layerAt(player.y + PH / 2) === 4],
   ['Break the Hollow Warden', () => wardenDead],
@@ -628,7 +628,7 @@ function noise2(s) {
 }
 
 function generate(newSeed) {
-  seed = newSeed; W = NEW_W; H = NEW_H; setScale(11);
+  seed = newSeed; W = NEW_W; H = NEW_H; setScale(12);
   const rand = rng(seed), hill = noise2(seed), cave = noise2(seed + 1), big = noise2(seed + 2);
   world = new Uint8Array(W * H);
   explored = new Uint8Array(W * H);
@@ -672,7 +672,7 @@ function generate(newSeed) {
       }
     }
   }
-  addDeepOres();
+  // Only copper, tin and iron exist in a new world. Deeper ores form as bosses fall (see releaseOre).
   // Trees
   for (let x = 3; x < W - 3; x += 3 + Math.floor(rand() * 6)) {
     if (Math.abs(x - W / 2) < 3 || world[idx(x, surface[x])] !== GRASS) continue;
@@ -733,6 +733,41 @@ function addDeepOres() {
       }
     }
   });
+}
+
+// In new worlds each boss that falls wakes the next ores: the first lair, then the keepers of layers 2, 3 and 4.
+const ORE_TIERS = [[SILVER, GOLD], [COBALT, JADE], [EMBER], [VOID]];
+const KEEPER_LAYER = { jungle: 1, desert: 1, marsh: 2, tundra: 2, dungeon: 3 };
+const released = tier => tier === 0 ? bossDead : felled.some(k => KEEPER_LAYER[k] === tier);
+const oreOpen = id => { const tier = ORE_TIERS.findIndex(t => t.includes(id)); return !GATED || tier < 0 || released(tier); };
+// Veins form thickest in the layer the ore belongs to, and more thinly everywhere else below the soil.
+function releaseOre(tier) {
+  const rand = rng(seed + 500 + tier), layer = H / 5, many = 110 * H * W / 80000;
+  const vein = (ore, top, deep) => {
+    let x = Math.floor(rand() * W), y = Math.floor(top + rand() * deep);
+    for (let n = 0; n < 7; n++) {
+      if (get(x, y) === STONE) world[idx(x, y)] = ore;
+      x += Math.floor(rand() * 3) - 1; y += Math.floor(rand() * 3) - 1;
+    }
+  };
+  for (const ore of ORE_TIERS[tier]) {
+    for (let v = 0; v < many; v++) vein(ore, (tier + 1) * layer, layer);
+    for (let v = 0; v < many * 1.4; v++) vein(ore, 30, H - 33);
+  }
+  chunks.clear(); plotAll(); changed();
+  return ORE_TIERS[tier].map(id => TILES[id].name.replace(' ore', '').toLowerCase()).join(' and ');
+}
+// Gear made of an ore that does not exist yet turns into the best that can be had for now.
+function tame(key) {
+  if (!GATED) return key;
+  const [kind, a, b] = key.split(':');
+  const best = (n, open) => { while (n > 1 && !open(n)) n--; return n; };
+  if (kind === 'sword') return 'sword:' + best(Number(a), n => oreOpen(SWORDS[n].ore));
+  if (kind === 'a' && Number(b) <= 6) return 'a:' + a + ':' + best(Number(b), n => oreOpen(ARMOR[n].ore));
+  if (kind === 'bow') return 'bow:' + best(Number(a), n => oreOpen([, , IRON, COBALT, EMBER][n]));
+  if (kind === 'wand') return 'wand:' + best(Number(a), n => oreOpen([, , JADE, VOID][n]));
+  if (kind === 'f' && ((a === 'silver' && !oreOpen(SILVER)) || (a === 'ember' && !(oreOpen(EMBER) && oreOpen(VOID))))) return 'f:' + (a === 'ember' && oreOpen(SILVER) ? 'silver' : 'patch');
+  return key;
 }
 
 // The boss's chamber, a stair leading down to it and standing stones at the stair's mouth.
@@ -797,8 +832,8 @@ const POCKETS = [
 ];
 // Worlds from before v8 keep their small pockets and arenas; new ones are far larger.
 // v8 worlds are 400 by 400 with big pockets; v9 are 600 by 600 with many huge biomes and the Citadel.
-let BIG = true, HUGE = true, AMOEBA = true, RUINS = true, RX = 56, RY = 22, HALL = 24, HH = 7;
-function setScale(v) { RUINS = v >= 11; AMOEBA = v >= 10; HUGE = v >= 9; BIG = v >= 8; RX = HUGE ? 56 : BIG ? 42 : 22; RY = HUGE ? 22 : BIG ? 17 : 9; HALL = BIG ? 24 : 13; HH = BIG ? 7 : 4; }
+let BIG = true, HUGE = true, AMOEBA = true, RUINS = true, GATED = true, RX = 56, RY = 22, HALL = 24, HH = 7;
+function setScale(v) { GATED = v >= 12; RUINS = v >= 11; AMOEBA = v >= 10; HUGE = v >= 9; BIG = v >= 8; RX = HUGE ? 56 : BIG ? 42 : 22; RY = HUGE ? 22 : BIG ? 17 : 9; HALL = BIG ? 24 : 13; HH = BIG ? 7 : 4; }
 let pocketPlaces = [], pocketSeed = null, pocketH = 0, pocketW = 0, pocketBlob = false;
 function pockets() {
   if (pocketSeed !== seed || pocketH !== H || pocketW !== W || pocketBlob !== AMOEBA) {
@@ -1099,7 +1134,7 @@ function buildPockets() {
     for (let y = p.cy - tall + 1; y < p.cy + tall; y++)
       for (let x = p.cx - wide + 3; x < p.cx + wide - 2; x++)
         if (within(x, y) && !solidAt(x, y) && solidAt(x, y + 1) && !solidAt(x, y - 1)) spots.push([x, y]);
-    const ores = HUGE ? ORE_BY_LAYER[p.layer] : [[SILVER, GOLD], [SILVER, GOLD], [COBALT, JADE], [COBALT, JADE], [EMBER, VOID]][n];
+    const ores = HUGE ? ORE_BY_LAYER[GATED ? 0 : p.layer] : [[SILVER, GOLD], [SILVER, GOLD], [COBALT, JADE], [COBALT, JADE], [EMBER, VOID]][n];
     const count = !HUGE ? (BIG ? 2 : 3) : p.lore ? 2 : r() < .5 ? 2 : 1;
     for (let c = 0; c < count && spots.length; c++) {
       const band = spots.filter(([x]) => Math.floor((x - p.cx + wide) / (wide * 2 / count + .1)) === c);
@@ -1360,7 +1395,7 @@ const GOODS = [[FRUIT, 3, 36], [ARROW, 30, 30], [PLANK, 20, 60], [COPPER, 6, 54]
   [BED, 1, 30], [CHEST, 1, 30], [DOOR, 2, 30], [STONE_WALL, 12, 24], [BRICK, 15, 45], [MOSS, 15, 30], [SNOW, 15, 30], [SAND, 15, 30]];
 // Fruit and potions are always for sale; three other goods change every day.
 function offers() {
-  const r = rng(seed + day * 131), pool = GOODS.slice(1);
+  const r = rng(seed + day * 131), pool = GOODS.slice(1).filter(([id]) => oreOpen(id));
   return [GOODS[0], ...[0, 1, 2].map(() => pool.splice(Math.floor(r() * pool.length), 1)[0]), [POTION, 2, 50]];
 }
 // Anything without a set value changes hands for nothing.
@@ -1519,7 +1554,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ v: 11, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ v: 12, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -2917,7 +2952,8 @@ function update(dt) {
 }
 
 // ---------- Mobs and combat ----------
-const POWER = [1, 1.8, 2.8, 4.2, 6]; // by depth layer
+// How much harder things are in each depth layer: their health, how hard they hit, and the gold they carry.
+const VIGOR = [1, 2.8, 5, 7.5, 10.5], BITE = [1, 2.5, 3.8, 5.4, 7.2], PURSE = [1, 1.8, 2.8, 4.2, 6];
 const KINDS = {
   slime: { ai: 'hop', w: .9, h: .7, hp: 22, damage: 7, gold: 2, speed: 2.6 },
   bat: { ai: 'fly', w: .8, h: .55, hp: 15, damage: 7, gold: 3, speed: 3.2, flies: true },
@@ -2941,8 +2977,8 @@ const KINDS = {
 };
 // Every boss felled for the first time makes everything that lives in the world a little tougher.
 const bossesDown = () => (bossDead ? 1 : 0) + felled.length + (wardenDead ? 1 : 0) + (finalDead ? 1 : 0);
-const toughness = () => 1 + .14 * bossesDown();
-const stir = () => setTimeout(() => toast('The world grows darker. Its creatures are stronger now.'), 3700);
+const toughness = () => 1 + .08 * bossesDown();
+const stir = ores => setTimeout(() => toast(ores ? 'The earth shifts. New ore has formed below: ' + ores : 'The world grows darker. Its creatures are stronger now.'), 3700);
 // What each creature may drop: materials as [item, chance, least, most] and finds as [gear, chance]. Rarer creatures give rarer things.
 const LOOT = {
   slime: { mats: [[GEL, .6, 1, 2], [FRUIT, .08, 1, 1]], gear: [['c:coin', .004]] },
@@ -2976,8 +3012,10 @@ function dropBossLoot(key, x, y) {
   const t = BOSS_LOOT[key];
   if (!t) return;
   t.mats.forEach(([id, lo, hi], i) => drops.push({ x: x + (i - .5) * .8, y, vy: -9, item: id, n: lo + Math.floor(Math.random() * (hi - lo + 1)), age: 0 }));
-  for (const [k, chance] of t.gear) if (Math.random() < chance)
+  for (const [raw, chance] of t.gear) if (Math.random() < chance) {
+    const k = tame(raw);
     drops.push({ x: x + Math.random() * 2 - 1, y, vy: -10, gear: k, ench: Math.random() < .65 ? rollEnchant(k, Math.random) : '', age: 0 });
+  }
 }
 function dropLoot(m) {
   const t = LOOT[m.kind];
@@ -2985,17 +3023,21 @@ function dropLoot(m) {
   const x = m.x + m.w / 2, y = m.y + m.h / 2, layer = layerAt(y), citadelKind = CITADEL_POCKET.mobs.includes(m.kind);
   for (const [id, chance, lo, hi] of t.mats) if (Math.random() < chance)
     drops.push({ x: x + (Math.random() - .5) * .6, y, vy: -7 - Math.random() * 2, item: id, n: lo + Math.floor(Math.random() * (hi - lo + 1)), age: 0 });
-  for (const [k, chance] of t.gear) if (Math.random() < chance * (1 + layer * .2))
+  for (const [raw, chance] of t.gear) if (Math.random() < chance * (1 + layer * .2)) {
+    const k = tame(raw);
     drops.push({ x, y, vy: -9, gear: k, ench: Math.random() < (citadelKind ? .4 : .22) ? rollEnchant(k, Math.random) : '', age: 0 });
+  }
 }
 const TINTS = ['#6fa04a', '#7f8f9a', '#4f9d8e', '#8a68b8', '#b8567c'];
 
 function makeMob(kind, x, y, surfaceMob) {
   // Surface mobs grow stronger after dark. Raiders also toughen a little as days pass.
   const k = KINDS[kind], layer = layerAt(y);
-  const power = (!surfaceMob ? POWER[layer] * (k.tint ? 1.1 : 1) : kind === 'raider' ? 1 + Math.min(1, day * .08) : isNight() ? 1.6 : 1) * toughness();
-  return { kind, x, y, w: k.w, h: k.h, vx: 0, vy: 0, kx: 0, hp: Math.round(k.hp * power), maxHp: Math.round(k.hp * power),
-    damage: Math.round(k.damage * power), gold: Math.round(k.gold * power), tint: k.tint || TINTS[surfaceMob ? 0 : layer], poison: 0, tick: 0, slow: 0,
+  const topside = (kind === 'raider' ? 1 + Math.min(1, day * .08) : isNight() ? 1.6 : 1), rare = k.tint ? 1.1 : 1;
+  const grown = by => (surfaceMob ? topside : by[layer] * rare) * toughness();
+  const hp = Math.round(k.hp * grown(VIGOR));
+  return { kind, x, y, w: k.w, h: k.h, vx: 0, vy: 0, kx: 0, hp, maxHp: hp,
+    damage: Math.round(k.damage * grown(BITE)), gold: Math.round(k.gold * grown(PURSE)), tint: k.tint || TINTS[surfaceMob ? 0 : layer], poison: 0, tick: 0, slow: 0,
     grounded: false, wait: Math.random(), flash: 0 };
 }
 
@@ -3935,16 +3977,22 @@ function killBoss() {
   }
   if (boss.kind === 'keeper') {
     const key = boss.key, n = POCKETS.findIndex(p => p.key === key), k = KEEPERS[key];
+    const tier = KEEPER_LAYER[key], fresh = GATED && !released(tier);
     leaveBoss(); felled.push(key);
-    spill(x, y, 6, 12 + n * 4, 3); dropBossLoot(key, x, y); stir();
-    for (const ore of k.prize) player.inv[ore] = (player.inv[ore] || 0) + 8;
-    sfx.roar(); toast(k.name + ' falls. You take 8 ' + k.prize.map(id => TILES[id].name.toLowerCase()).join(' and 8 ')); updateHotbar(); saveNow(); changed(); return;
+    const ores = fresh ? releaseOre(tier) : '';
+    // a first taste of the ores this keeper has woken
+    const prize = GATED ? ORE_TIERS[tier] : k.prize, each = GATED ? 4 : 8;
+    spill(x, y, 6, 12 + n * 4, 3); dropBossLoot(key, x, y); stir(ores);
+    for (const ore of prize) player.inv[ore] = (player.inv[ore] || 0) + each;
+    sfx.roar(); toast(k.name + ' falls. You take ' + prize.map(id => each + ' ' + TILES[id].name.toLowerCase()).join(' and ')); updateHotbar(); saveNow(); changed(); return;
   }
   if (boss.kind === 'unburied') {
     leaveBoss(); finalDead = true; mobs = []; player.gold += 500; addNote(12); dropBossLoot('unburied', x, y);
     sfx.roar(); saveNow(); toast('The Unburied is ended. +500 gold'); openLore(); return;
   }
-  boss = null; hazards = []; bossDead = true; gainSword('thorn'); dropBossLoot('root', x, y); stir();
+  boss = null; hazards = []; bossDead = true; gainSword('thorn');
+  const ores = GATED ? releaseOre(0) : '';
+  dropBossLoot('root', x, y); stir(ores);
   for (let i = 0; i < 6; i++) drops.push({ x: x + (i - 2.5) * .5, y, vy: -9, gold: 10, age: 0 });
   for (let i = 0; i < 3; i++) drops.push({ x: x + i - 1, y, vy: -7, heart: true, age: 0 });
   sfx.roar(); toast('The Rootbound falls. You claim Thornheart.'); updateHotbar(); saveNow(); changed();
@@ -5486,6 +5534,14 @@ function toggleCharm(key) {
 const held = () => chests[openedChest] || (chests[openedChest] = {});
 function openChest(x, y) {
   openedChest = x + ',' + y;
+  const held = chests[openedChest];
+  for (const k of Object.keys(held || {})) {
+    if (!k.startsWith('g:')) continue;
+    const now = 'g:' + tame(k.slice(2));
+    if (now === k) continue;
+    if (!(now in held)) held[now] = held[k];
+    delete held[k];
+  }
   saveNow(); stopInput();
   $('chestName').textContent = TILES[get(x, y)].name;
   $('chest').style.display = 'flex'; renderChest(); sfx.place();
