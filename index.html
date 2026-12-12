@@ -754,7 +754,7 @@ function releaseOre(tier) {
     for (let v = 0; v < many; v++) vein(ore, (tier + 1) * layer, layer);
     for (let v = 0; v < many * 1.4; v++) vein(ore, 30, H - 33);
   }
-  chunks.clear(); plotAll(); changed();
+  forgetArt(); plotAll(); changed();
   return ORE_TIERS[tier].map(id => TILES[id].name.replace(' ore', '').toLowerCase()).join(' and ');
 }
 // Gear made of an ore that does not exist yet turns into the best that can be had for now.
@@ -1820,20 +1820,6 @@ function tileImage(id, layer, version = 0) {
   else if (id === ENCHANTER) { fill('#4a3a66', 1, 4, 6, 2); fill('#2e2442', 2, 6, 4, 2); fill('#e8dfcc', 2, 3, 4, 1); fill('#b48cff', 3, 1, 1, 1); fill('#b48cff', 5, 0, 1, 1); }
   else if (id === ARROW) { for (let n = 0; n < 5; n++) fill('#8a6439', 1 + n, 6 - n, 1, 1); fill('#cfd8d6', 5, 1, 2, 2); fill('#e8dfcc', 0, 6, 1, 1); fill('#e8dfcc', 1, 7, 1, 1); }
   else if (id === ANVIL) { fill('#8d9096', 0, 3, 8, 2); fill('#62656b', 2, 5, 4, 1); fill('#62656b', 1, 6, 6, 2); } else if (id === TRUNK) { fill('#5b4028', 2, 0, 4, 8); fill('#46301d', 3, 0, 1, 8); speckle('#6e5033', 3); }
-  else if (id === LEAVES) { // clumps of foliage, lit from the top left, that wrap so neighbours join up
-    g.scale(.5, .5); fill('#1f3016', 0, 0, 16, 16);
-    const wrap = (X, Y, color) => { for (const ox of [-16, 0, 16]) for (const oy of [-16, 0, 16]) fill(color, X + ox, Y + oy, 1, 1); };
-    for (let k = 0; k < 7; k++) {
-      const cx = Math.floor(r() * 16), cy = Math.floor(r() * 16), R = 3 + Math.floor(r() * 2);
-      for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
-        const d = Math.hypot(x, y); if (d > R) continue;
-        const lit = x + y;
-        wrap(cx + x, cy + y, lit > R * .6 ? '#2b4220' : lit < -R * .5 ? '#6f9443' : d > R - 1 ? '#34502a' : '#47672f');
-      }
-    }
-    for (let k = 0; k < 16; k++) { const x = Math.floor(r() * 16), y = Math.floor(r() * 16); wrap(x, y, '#97bf5a'); wrap(x + 1, y, '#7ea64a'); }
-    for (let k = 0; k < 4; k++) { const x = Math.floor(r() * 16), y = Math.floor(r() * 16); wrap(x, y, '#15210f'); wrap(x + 1, y + 1, '#15210f'); }
-  }
   tileCache.set(key, c);
   return c;
 }
@@ -1850,7 +1836,7 @@ const nearHidden = (x, y) => hidden(x - 1, y) || hidden(x + 1, y) || hidden(x, y
 // ---------- Chunked rendering ----------
 const CHUNK = 16, chunks = new Map();
 // a block's edges and shadows reach into its neighbours, which may belong to another chunk
-const invalidate = (x, y) => { stirLiquid(x, y); for (const dx of [-1, 1]) for (const dy of [-1, 1]) chunks.delete(Math.floor((x + dx) / CHUNK) + ',' + Math.floor((y + dy) / CHUNK)); plot(x, y); };
+const invalidate = (x, y) => { stirLiquid(x, y); forgetLeaves(x, y); for (const dx of [-1, 1]) for (const dy of [-1, 1]) chunks.delete(Math.floor((x + dx) / CHUNK) + ',' + Math.floor((y + dy) / CHUNK)); plot(x, y); };
 const full = (x, y) => !inside(x, y) || TERRAIN.has(world[idx(x, y)]);
 
 const corner = document.createElement('canvas'); corner.width = corner.height = 16;
@@ -1917,15 +1903,87 @@ function drawTrunk(g, x, y, px, py) {
     fill('#241810', left - 3, 15, 2, 1); fill('#241810', left + width + 1, 15, 2, 1);
   }
 }
-function ragged(x, y, version) {
-  const g = corner.getContext('2d'), r = rng(idx(x, y) * 53 + 1);
-  g.clearRect(0, 0, 16, 16); g.drawImage(tileImage(LEAVES, 0, version), 0, 0);
-  const leafy = (a, b) => get(a, b) === LEAVES || get(a, b) === TRUNK;
-  for (const [open, bite] of [[!leafy(x, y - 1), (i, d) => [i, 0, 2, d]], [!leafy(x, y + 1), (i, d) => [i, 16 - d, 2, d]],
-    [!leafy(x - 1, y), (i, d) => [0, i, d, 2]], [!leafy(x + 1, y), (i, d) => [16 - d, i, d, 2]]])
-    if (open) for (let i = 0; i < 16; i += 2) g.clearRect(...bite(i, Math.floor(r() * 4)));
-  return corner;
+// Treetops are painted as one soft mass, finer than the block grid, with loose leaves around the outside.
+// Everything comes from a block's place in the world, so neighbouring pieces meet without a seam.
+const LEAF_DOTS = 32, canopies = new Map();
+const canopied = (x, y) => get(x, y) === LEAVES || (get(x, y) === TRUNK && (get(x, y - 1) === LEAVES || (get(x - 1, y) === LEAVES && get(x + 1, y) === LEAVES)));
+function canopyImage(cx, cy) {
+  const key = cx + ',' + cy;
+  if (canopies.has(key)) { const c = canopies.get(key); canopies.delete(key); canopies.set(key, c); return c; }
+  const D = LEAF_DOTS, x0 = cx * CHUNK, y0 = cy * CHUNK, cells = [];
+  for (let y = y0 - 2; y < y0 + CHUNK + 2; y++) for (let x = x0 - 2; x < x0 + CHUNK + 2; x++)
+    if (inside(x, y) && canopied(x, y)) cells.push([x, y]);
+  let c = null;
+  if (cells.length) {
+    c = document.createElement('canvas'); c.width = c.height = CHUNK * D;
+    const g = c.getContext('2d');
+    const spot = (x, y) => [(x - x0 + .5) * D, (y - y0 + .5) * D];
+    const dice = (x, y, k) => rng(idx(x, y) * 97 + k);
+    const bare = (x, y) => !canopied(x, y) && get(x, y) !== TRUNK;
+    const disc = (x, y, radius) => { g.beginPath(); g.arc(x, y, radius, 0, 7); g.fill(); };
+    const puff = (x, y, radius, rgb, strength) => {
+      const soft = g.createRadialGradient(x, y, 0, x, y, radius);
+      soft.addColorStop(0, `rgba(${rgb},${strength})`); soft.addColorStop(.6, `rgba(${rgb},${strength * .55})`); soft.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = soft; disc(x, y, radius);
+    };
+    const leaf = (x, y, angle, long, color) => {
+      const dx = Math.cos(angle) * long, dy = Math.sin(angle) * long;
+      g.fillStyle = color; g.beginPath(); g.moveTo(x - dx, y - dy);
+      g.quadraticCurveTo(x - dy * .75, y + dx * .75, x + dx, y + dy);
+      g.quadraticCurveTo(x + dy * .75, y - dx * .75, x - dx, y - dy);
+      g.fill();
+    };
+    // the body: overlapping rounds
+    g.fillStyle = '#3b672d';
+    for (const [x, y] of cells) { const r = dice(x, y, 1), [px, py] = spot(x, y); disc(px + (r() - .5) * 5, py + (r() - .5) * 5, D * (.64 + r() * .12)); }
+    // soft light and shade inside it
+    g.globalCompositeOperation = 'source-atop';
+    for (const [x, y] of cells) if (bare(x, y + 1)) { const [px, py] = spot(x, y); puff(px + 4, py + D * .55, D * 1.05, '22,44,24', .7); }
+    for (const [x, y] of cells) {
+      const r = dice(x, y, 2), [px, py] = spot(x, y), top = bare(x, y - 1) || bare(x - 1, y);
+      if (!top && r() > .3) continue;
+      const ox = px + (r() - .5) * D * .6 - 5, oy = py + (r() - .5) * D * .6 - 6;
+      puff(ox + 4, oy + D * .55, D * .8, '24,48,24', .4); // the hollow under each clump
+      const wide = D * (.75 + r() * .25);
+      puff(ox, oy, wide, '128,176,72', top ? .6 : .4);
+      // a few leaves along its upper rim give each clump a shape
+      for (let i = 0; i < 5; i++) {
+        const a = -2.9 + i * .55 + (r() - .5) * .3, far = wide * (.52 + r() * .12);
+        leaf(ox + Math.cos(a) * far, oy + Math.sin(a) * far, a + 1.57 + (r() - .5) * .9, 3.5 + r() * 2, top ? (i < 3 ? '#7fac48' : '#649440') : '#578634');
+      }
+    }
+    g.globalCompositeOperation = 'source-over';
+    // loose leaves round the edge, paler where the light falls
+    for (const [x, y] of cells) {
+      const r = dice(x, y, 3), [px, py] = spot(x, y);
+      for (const [sx, sy, shades] of [[0, -1, ['#6f9c40', '#86b24c', '#5b8a37']], [-1, 0, ['#5f8d38', '#76a444', '#4d7c31']], [1, 0, ['#3b672d', '#4b7a32', '#2f5528']], [0, 1, ['#284a24', '#33592a', '#213f20']]]) {
+        if (!bare(x + sx, y + sy)) continue;
+        for (let i = 0; i < 6; i++) {
+          const along = (i + r()) / 6 - .5, out = D * (.5 + r() * .24);
+          leaf(px + sx * out - sy * along * D * 1.1, py + sy * out + sx * along * D * 1.1,
+            Math.atan2(sy, sx) + (r() - .5) * 2.4, 4 + r() * 3, shades[Math.floor(r() * 3)]);
+        }
+      }
+    }
+    // and a scattering of single leaves catching the light
+    for (const [x, y] of cells) {
+      const r = dice(x, y, 4), [px, py] = spot(x, y), top = bare(x, y - 1) || bare(x - 1, y);
+      for (let i = 0; i < (top ? 3 : r() < .35 ? 1 : 0); i++)
+        leaf(px + (r() - .6) * D * .8, py + (r() - .65) * D * .8, -.7 + (r() - .5) * 1.4, 3.5 + r() * 2, top ? '#9cc45a' : '#5e8c39');
+    }
+    // never over the ground or anything built
+    for (let y = y0; y < y0 + CHUNK; y++) for (let x = x0; x < x0 + CHUNK; x++) {
+      const t = get(x, y);
+      if (inside(x, y) && t !== AIR && t !== LEAVES && t !== TRUNK) g.clearRect((x - x0) * D, (y - y0) * D, D, D);
+    }
+  }
+  canopies.set(key, c);
+  if (canopies.size > 24) canopies.delete(canopies.keys().next().value); // iOS limits canvas memory
+  return c;
 }
+// Foliage hangs over its neighbours, so a change can show up to two blocks away.
+function forgetLeaves(x, y) { for (const dx of [-2, 2]) for (const dy of [-2, 2]) canopies.delete(Math.floor((x + dx) / CHUNK) + ',' + Math.floor((y + dy) / CHUNK)); }
+function forgetArt() { chunks.clear(); canopies.clear(); }
 
 // Grass, flowers, mushrooms and pebbles sit on top of the ground. They are only for show.
 function drawPlant(g, x, y, px, py) {
@@ -1976,7 +2034,7 @@ function chunkImage(cx, cy) {
       if (full(x, y - 1)) { g.fillRect(px, py, 16, 3); g.fillRect(px, py + 3, 16, 2); }
       if (full(x - 1, y)) g.fillRect(px, py, 3, 16);
     }
-    if (t === LEAVES) g.drawImage(ragged(x, y, version), px, py);
+    if (t === LEAVES) continue; // foliage is painted as whole canopies, over the trunks
     else if (t === TRUNK) drawTrunk(g, x, y, px, py);
     else if (t) g.drawImage(tileImage(t, layerAt(y)), px, py);
     else if (!wet) drawPlant(g, x, y, px, py);
@@ -4793,6 +4851,14 @@ function draw() {
   for (let cy = Math.floor(camY / size); cy * size < camY + height; cy++)
     for (let cx = Math.floor(camX / size); cx * size < camX + width; cx++)
       ctx.drawImage(chunkImage(cx, cy), cx * size - camX, cy * size - camY, size + .5, size + .5);
+  // treetops go over every chunk, smoothed
+  ctx.imageSmoothingEnabled = true;
+  for (let cy = Math.floor(camY / size); cy * size < camY + height; cy++)
+    for (let cx = Math.floor(camX / size); cx * size < camX + width; cx++) {
+      const leaves = cx >= 0 && cy >= 0 && cx * CHUNK < W && cy * CHUNK < H && canopyImage(cx, cy);
+      if (leaves) ctx.drawImage(leaves, cx * size - camX, cy * size - camY, size + .5, size + .5);
+    }
+  ctx.imageSmoothingEnabled = false;
 
   // Night falls on the surface only.
   if (isNight()) {
@@ -5755,7 +5821,7 @@ function widenBeds() {
     else if (ok(x - 1)) { world[i - 1] = BED; world[i] = BED_END; if (home?.x === x && home?.y === y) home = { x: x - 1, y }; }
   }
 }
-function enterWorld() { player.asleep = null; player.oreSight = player.ward = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); scanTraps(); shedLeaves(); chunks.clear(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
+function enterWorld() { player.asleep = null; player.oreSight = player.ward = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); scanTraps(); shedLeaves(); forgetArt(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
 $('openMenu').onclick = openMenu;
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 // Up to three worlds. The character is saved on its own and travels between them.
