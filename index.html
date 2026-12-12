@@ -253,7 +253,7 @@ const CHEST = 20, VINE_CHEST = 21, SUN_CHEST = 22, MIRE_CHEST = 23, FROST_CHEST 
 const MOSS = 26, SAND = 27, SNOW = 28, MUD = 29, BRICK = 30, VINE = 31, CACTUS = 32, REED = 33, ICICLE = 34, SCONCE = 35, BUSH = 36, FRUIT = 37;
 const WOOD_WALL = 38, STONE_WALL = 39, PLATFORM = 40, DOOR = 41, DOOR_TOP = 42, STAIR_R = 43, STAIR_L = 44, ROOF_R = 45, ROOF_L = 46, BED = 47, ARROW = 48, ENCHANTER = 49, POTION = 50, WATER = 51, LAVA = 52, OBSIDIAN = 53;
 const CBRICK = 54, CGATE = 55, SPIKES = 56, DARTER = 57, VENT = 58, CCHEST = 59, BANNER = 60;
-const GEL = 61, FANG = 62, HIDE = 63, ESSENCE = 64, SAC = 65, SHELL = 66, GLAND = 67, SHARD = 68, PLATE = 69, CREST = 70, STEEL = 71;
+const GEL = 61, FANG = 62, HIDE = 63, ESSENCE = 64, SAC = 65, SHELL = 66, GLAND = 67, SHARD = 68, PLATE = 69, CREST = 70, STEEL = 71, BED_END = 72;
 // Pools lie still: they never flow, and a block placed into one takes its place.
 const isLiquid = t => t === WATER || t === LAVA;
 // A potion heals far more than fruit, but you can't gulp them one after another.
@@ -320,7 +320,8 @@ const TILES = [
   // Things monsters drop.
   ...[['Slime gel', '#6fe08a'], ['Bat fang', '#e8e0d0'], ['Brute hide', '#a8744a'], ['Shade essence', '#8a6ad8'], ['Venom sac', '#c8d84a'], ['Scarab shell', '#d8883a'],
     ['Toad gland', '#8aa840'], ['Frost shard', '#bfeaff'], ['Knight plate', '#a8a4c0'], ['Royal crest', '#e8c860'], ['Castle steel', '#9aa6c0']]
-    .map(([name, color]) => ({ name, solid: false, time: 0, gives: 0, color }))
+    .map(([name, color]) => ({ name, solid: false, time: 0, gives: 0, color })),
+  { name: 'Bed', solid: false, time: .8, gives: BED } // the foot of a bed; BED is its head
 ];
 // Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
 const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
@@ -835,7 +836,7 @@ function pocketAt(x, y) {
 
 // An open hall in the middle of each keeper's pocket, where it sleeps. Things you built are left alone.
 function carveHall(p) {
-  const keep = t => t === TABLE || t === ANVIL || t === ENCHANTER || t === BED || (t >= WOOD_WALL && t <= BED) || t === PLANK || TILES[t]?.chest;
+  const keep = t => t === TABLE || t === ANVIL || t === ENCHANTER || t === BED || t === BED_END || (t >= WOOD_WALL && t <= BED) || t === PLANK || TILES[t]?.chest;
   const set = (x, y, t) => { if (inside(x, y) && !keep(world[idx(x, y)])) { world[idx(x, y)] = t; } };
   for (let x = p.cx - HALL; x <= p.cx + HALL; x++) {
     for (let y = p.cy - HH; y < p.cy + HH; y++) set(x, y, AIR);
@@ -1057,7 +1058,7 @@ function hollow() {
 const insideHollow = (x, y) => { const a = hollow(); return x > a.left && x < a.right && y > a.top && y < a.floor; };
 function buildHollow() {
   const a = hollow();
-  const keep = t => t === TABLE || t === ANVIL || t === ENCHANTER || t === BED || TILES[t]?.chest;
+  const keep = t => t === TABLE || t === ANVIL || t === ENCHANTER || t === BED || t === BED_END || TILES[t]?.chest;
   const set = (x, y, t) => { if (inside(x, y) && !keep(world[idx(x, y)])) world[idx(x, y)] = t; };
   for (let y = a.top - 1; y <= a.floor; y++)
     for (let x = a.left - 1; x <= a.right; x++) {
@@ -1560,7 +1561,13 @@ function tileImage(id, layer, version = 0) {
     if (id === ROOF_L) { g.translate(8, 0); g.scale(-1, 1); }
     for (let x = 0; x < 8; x++) { fill('#9c4a35', x, 7 - x, 1, 3); fill('#c4654a', x, 7 - x, 1, 1); }
   }
-  else if (id === BED) { fill('#6a4b29', 0, 3, 1, 5); fill('#6a4b29', 7, 5, 1, 3); fill('#6a4b29', 0, 6, 8, 1); fill('#a03f3f', 1, 4, 6, 2); fill('#e8dfcc', 1, 3, 2, 1); }
+  else if (id === BED) { // headboard, pillow and the top of the blanket
+    fill('#6a4b29', 0, 1, 1, 7); fill('#8a6439', 0, 1, 1, 1); fill('#6a4b29', 1, 6, 7, 1); fill('#4a331d', 1, 7, 1, 1);
+    fill('#d8cfbb', 1, 4, 7, 2); fill('#f4efe2', 1, 3, 3, 2); fill('#a03f3f', 4, 4, 4, 2); fill('#c4545a', 4, 4, 4, 1);
+  } else if (id === BED_END) { // the rest of the blanket and the footboard
+    fill('#6a4b29', 7, 3, 1, 5); fill('#8a6439', 7, 3, 1, 1); fill('#6a4b29', 0, 6, 7, 1);
+    fill('#a03f3f', 0, 4, 7, 2); fill('#c4545a', 0, 4, 7, 1); fill('#e8b860', 4, 4, 1, 2);
+  }
   else if (id === ENCHANTER) { fill('#4a3a66', 1, 4, 6, 2); fill('#2e2442', 2, 6, 4, 2); fill('#e8dfcc', 2, 3, 4, 1); fill('#b48cff', 3, 1, 1, 1); fill('#b48cff', 5, 0, 1, 1); }
   else if (id === ARROW) { for (let n = 0; n < 5; n++) fill('#8a6439', 1 + n, 6 - n, 1, 1); fill('#cfd8d6', 5, 1, 2, 2); fill('#e8dfcc', 0, 6, 1, 1); fill('#e8dfcc', 1, 7, 1, 1); }
   else if (id === ANVIL) { fill('#8d9096', 0, 3, 8, 2); fill('#62656b', 2, 5, 4, 1); fill('#62656b', 1, 6, 6, 2); } else if (id === TRUNK) { fill('#5b4028', 2, 0, 4, 8); fill('#46301d', 3, 0, 1, 8); speckle('#6e5033', 3); }
@@ -1879,6 +1886,7 @@ const inMenu = () => ['menu', 'looks', 'inv', 'bag', 'chest', 'enchant', 'lore',
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
+  if (player.asleep) { wakeUp(); return; }
   const c = stickCentre(), a = aimCentre();
   if (aimStick.id === null && !pinch && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 70) {
     aimStick.id = e.pointerId; aimStick.next = 0; if (autoUse) use(); aimStick.from = { x: e.clientX, y: e.clientY }; aimStick.base = { ox: cursor.ox, oy: cursor.oy }; aimStick.rx = aimStick.ry = 0; moveAim(e);
@@ -1946,25 +1954,32 @@ canvas.addEventListener('pointermove', e => {
   if (pinch && fingers.size >= 2) { zoom = pinch.zoom * spread() / pinch.distance; applyZoom(); }
   if (e.pointerId === pointer.id) { pointer.x = e.clientX; pointer.y = e.clientY; }
 });
+// The square under a finger, or else the nearest one that will do, since fingers are blunt.
+function tapped(wx, wy, ok) {
+  let best = null, bestD = .9;
+  for (let y = Math.floor(wy) - 1; y <= Math.floor(wy) + 1; y++)
+    for (let x = Math.floor(wx) - 1; x <= Math.floor(wx) + 1; x++) {
+      if (!inside(x, y) || !explored[idx(x, y)] || !ok(x, y)) continue;
+      const d = x === Math.floor(wx) && y === Math.floor(wy) ? 0 : Math.hypot(x + .5 - wx, y + .5 - wy);
+      if (d < bestD) { bestD = d; best = [x, y]; }
+    }
+  return best;
+}
 function release(e) {
   if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; flickReady = true; }
   if (e.pointerId === aimStick.id) { aimStick.id = null; aimStick.dx = aimStick.dy = 0; }
   if (e.pointerId === pointer.id) {
     pointer.id = null;
     // A quick tap opens or uses what you touched, or puts the block in your hand there.
-    const x = Math.floor((pointer.x + camX) / TS), y = Math.floor((pointer.y + camY) / TS);
-    const tap = e.type === 'pointerup' && performance.now() - pointer.start < 400 && Math.hypot(pointer.x - pointer.from[0], pointer.y - pointer.from[1]) < 14;
-    if (tap && inside(x, y) && explored[idx(x, y)]) {
-      if (get(x, y) === CGATE && inReach(x, y) && !boss) { fingers.delete(e.pointerId); tryGate(); return; }
-      if (usable(get(x, y)) && inReach(x, y) && !boss) {
-        fingers.delete(e.pointerId);
-        if (get(x, y) === BED) { home = { x, y }; changed(); sfx.heart(); toast('Home set. You will wake here'); }
-        else if (get(x, y) === ENCHANTER) openEnchant();
-        else if (get(x, y) === RUNE) readStone(y);
-        else openChest(x, y);
-        return;
+    const wx = (pointer.x + camX) / TS, wy = (pointer.y + camY) / TS;
+    const tap = e.type === 'pointerup' && performance.now() - pointer.start < 500 && Math.hypot(pointer.x - pointer.from[0], pointer.y - pointer.from[1]) < 24;
+    if (tap) {
+      const thing = tapped(wx, wy, (x, y) => (usable(get(x, y)) || get(x, y) === CGATE) && inReach(x, y));
+      if (thing && !boss) { fingers.delete(e.pointerId); interact(...thing); return; }
+      if (mode() === 'place') {
+        const at = tapped(wx, wy, (x, y) => inReach(x, y) && canPlace(x, y));
+        if (at) { setCursor(at[0] + .5 - player.x - PW / 2, at[1] + .5 - player.y - PH / 2); place(...at); }
       }
-      if (mode() === 'place' && buildable().some(([cx, cy]) => cx === x && cy === y)) { setCursor(x + .5 - player.x - PW / 2, y + .5 - player.y - PH / 2); place(x, y); }
     }
   }
   if (fingers.delete(e.pointerId) && pinch && !fingers.size) {
@@ -1996,12 +2011,19 @@ $('auto').addEventListener('pointerdown', e => {
 // Two action buttons, one under each thumb, do the same thing.
 const pressed = new Set();
 for (const id of ['attack', 'attack2']) {
-  $(id).addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); pressed.add(id); attackHeld = true; use(); });
+  $(id).addEventListener('pointerdown', e => {
+    e.preventDefault(); unlockAudio();
+    if (player.asleep) { wakeUp(); return; }
+    const near = !inMenu() && nearItem();
+    if (near) { interact(...near); return; }
+    pressed.add(id); attackHeld = true; use();
+  });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $(id).addEventListener(type, () => { pressed.delete(id); attackHeld = pressed.size > 0; });
 }
 
 let jumpHeld = false;
 function jump() {
+  if (player.asleep) { wakeUp(); return; }
   if (player.jumps >= 2) { player.early = .13; return; } // remember it, in case the ground is close
   if (player.jumps === 1 && !player.grounded) burst(player.x + PW / 2, player.y + PH, '#e8dfcc', 7, 2.5);
   player.vy = -JUMP; player.jumps++; player.grounded = false;
@@ -2015,7 +2037,7 @@ addEventListener('keydown', e => {
   if (['TEXTAREA', 'INPUT'].includes(e.target.tagName) || inMenu()) return;
   keys.add(e.code);
   if (!e.repeat && ['Space', 'KeyW', 'ArrowUp'].includes(e.code)) { e.preventDefault(); jump(); }
-  if (!e.repeat && e.code === 'KeyJ') use();
+  if (!e.repeat && e.code === 'KeyJ') { const near = nearItem(); if (near) { keys.delete('KeyJ'); interact(...near); } else use(); }
   if (!e.repeat && e.code === 'KeyQ') drink();
   if (!e.repeat && ['KeyA', 'ArrowLeft'].includes(e.code)) flick(-1);
   if (!e.repeat && ['KeyD', 'ArrowRight'].includes(e.code)) flick(1);
@@ -2026,7 +2048,49 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------- Mining and placing ----------
 let mining = null; // { x, y, done, tick }
-const usable = t => t === BED || t === ENCHANTER || t === RUNE || !!TILES[t]?.chest;
+const usable = t => t === BED || t === BED_END || t === TABLE || t === ANVIL || t === ENCHANTER || t === RUNE || !!TILES[t]?.chest;
+function interact(x, y) {
+  const t = get(x, y);
+  if (t === CGATE) tryGate();
+  else if (t === BED || t === BED_END) sleep(t === BED_END ? x - 1 : x, y);
+  else if (t === TABLE || t === ANVIL) openBag();
+  else if (t === ENCHANTER) openEnchant();
+  else if (t === RUNE) readStone(y);
+  else openChest(x, y);
+}
+// The thing close enough to work with the action button. Not while something is after you.
+function nearItem() {
+  if (boss || player.asleep || foes().some(m => Math.hypot(m.x - player.x, m.y - player.y) < 6)) return null;
+  const cx = player.x + PW / 2, cy = player.y + PH / 2;
+  let best = null, bestD = 1.75;
+  for (let y = Math.floor(player.y); y <= Math.floor(player.y + PH - .01); y++)
+    for (let x = Math.floor(cx) - 2; x <= Math.floor(cx) + 2; x++) {
+      const t = inside(x, y) ? get(x, y) : AIR, d = Math.hypot(x + .5 - cx, (y + .5 - cy) * .5);
+      if ((usable(t) || t === CGATE) && explored[idx(x, y)] && d < bestD) { bestD = d; best = [x, y]; }
+    }
+  return best;
+}
+// Sleeping runs the clock forward to morning and heals you. Moving, jumping or tapping gets you up.
+function sleep(x, y) {
+  if (boss || raid) { toast('Not now. Something is after you'); return; }
+  if (foes().some(m => Math.hypot(m.x - x, m.y - y) < 9)) { toast('Not safe to sleep with monsters near'); return; }
+  home = { x, y }; stopInput(); mobs = [];
+  const at = x + 1 - PW / 2, feet = y + 1 - PH - .01;
+  if (!hits(at, feet)) { player.x = at; player.y = feet; }
+  player.vx = player.vy = player.run = 0; player.fallTop = player.y;
+  player.asleep = { x, y, t: 0 };
+  changed(); sfx.heart(); toast('You lie down to sleep');
+}
+function wakeUp(why) { if (!player.asleep) return; player.asleep = null; if (why) toast(why); changed(); }
+function tickSleep(dt) {
+  const bed = player.asleep;
+  if (stick.id !== null || jumpHeld || attackHeld || keys.size || get(bed.x, bed.y) !== BED) { wakeUp(); return; }
+  bed.t += dt;
+  if (bed.t < 1) return; // settle in first
+  clock += dt * 90;
+  player.hp = Math.min(MAX_HP, player.hp + MAX_HP * dt / 3); player.mana = MAX_MANA;
+  if (clock >= CYCLE) { clock = 30; day++; bought = []; trader = null; wakeUp('Morning. You wake rested'); saveNow(); }
+}
 const inReach = (x, y) => Math.hypot(x + .5 - (player.x + PW / 2), y + .5 - (player.y + PH / 2)) <= reachNow();
 
 // A tree's crown: the shape grown around the top of its trunk.
@@ -2056,6 +2120,9 @@ function breakTile(x, y) {
   // A door comes out in one piece.
   if (t === DOOR && get(x, y - 1) === DOOR_TOP) { world[idx(x, y - 1)] = AIR; invalidate(x, y - 1); }
   if (t === DOOR_TOP && get(x, y + 1) === DOOR) { world[idx(x, y + 1)] = AIR; invalidate(x, y + 1); }
+  // A bed comes up whole.
+  if (t === BED && get(x + 1, y) === BED_END) { world[idx(x + 1, y)] = AIR; invalidate(x + 1, y); }
+  if (t === BED_END && get(x - 1, y) === BED) { world[idx(x - 1, y)] = AIR; invalidate(x - 1, y); if (home?.x === x - 1 && home?.y === y) home = null; }
   for (const [cx, cy] of cells) { world[idx(cx, cy)] = AIR; invalidate(cx, cy); burst(cx + .5, cy + .5, color, 9); }
   if (t === TRUNK) for (const [lx, ly] of shedLeaves(x)) { invalidate(lx, ly); burst(lx + .5, ly + .5, '#56753a', 3, 2); }
   const item = TILES[t].gives;
@@ -2068,10 +2135,14 @@ function breakTile(x, y) {
   sfx.broke(); changed();
 }
 
+const freeFor = (x, y) => inside(x, y) && (get(x, y) === AIR || isLiquid(get(x, y)))
+  && ![{ x: player.x, y: player.y, w: PW, h: PH }, ...mobs].some(b => x + 1 > b.x && x < b.x + b.w && y + 1 > b.y && y < b.y + b.h);
+// A bed is two blocks side by side on solid ground. Returns the column of its head, or null.
+const bedSpot = (x, y) => [x, x - 1].find(a => [a, a + 1].every(c => freeFor(c, y) && solidAt(c, y + 1))) ?? null;
 function canPlace(x, y) {
-  if (!inside(x, y) || !(get(x, y) === AIR || isLiquid(get(x, y))) || !(player.inv[player.selected] > 0)) return false;
-  if ([{ x: player.x, y: player.y, w: PW, h: PH }, ...mobs].some(b => x + 1 > b.x && x < b.x + b.w && y + 1 > b.y && y < b.y + b.h)) return false;
-  if (player.selected === TABLE || player.selected === ANVIL || player.selected === BED || player.selected === ENCHANTER || TILES[player.selected].chest) return solidAt(x, y + 1);
+  if (!freeFor(x, y) || !(player.inv[player.selected] > 0)) return false;
+  if (player.selected === BED) return bedSpot(x, y) !== null;
+  if (player.selected === TABLE || player.selected === ANVIL || player.selected === ENCHANTER || TILES[player.selected].chest) return solidAt(x, y + 1);
   if (player.selected === DOOR) // two tiles tall, standing on something
     return solidAt(x, y + 1) && get(x, y - 1) === AIR && !(x + 1 > player.x && x < player.x + PW && y > player.y && y - 1 < player.y + PH);
   // Stairs and roofs climb diagonally, so they may also hang from a corner.
@@ -2106,22 +2177,41 @@ function castAim(range) {
   }
   return { open, hit: null };
 }
-// Digging goes for whatever is nearest to you inside a cone around the cursor, so it clears what is in your way first
-// and works along in a staircase, whether the cursor is level, up or down. Blocks further out wait their turn.
+// Digging takes what the + is on. With the + further off, it clears the way there: the tunnel you need
+// when aiming level, the shaft when aiming up or down, and otherwise the first block along the aim.
 function digTarget(reach) {
-  const cx = player.x + PW / 2, cy = player.y + PH / 2, base = aimed.angle, cone = 1.05; // about 60 degrees either side
+  const cx = player.x + PW / 2, cy = player.y + PH / 2, dx = Math.cos(aimed.angle), dy = Math.sin(aimed.angle);
+  const can = (x, y) => {
+    if (!inside(x, y) || inBody(x, y) || !explored[idx(x, y)]) return false;
+    const t = get(x, y);
+    return t !== AIR && !isLiquid(t) && TILES[t].time !== Infinity && Math.hypot(x + .5 - cx, y + .5 - cy) <= reach;
+  };
+  const left = Math.floor(player.x), right = Math.floor(player.x + PW - 1e-6), top = Math.floor(player.y), bottom = Math.floor(player.y + PH - 1e-6);
+  // The block under the +, if it is against your body (corners included) or has an open face.
+  const tx = Math.floor(cx + cursor.ox), ty = Math.floor(cy + cursor.oy);
+  const against = tx >= left - 1 && tx <= right + 1 && ty >= top - 1 && ty <= bottom + 1;
+  const exposed = () => SIDES.some(([a, b]) => { const t = get(tx + a, ty + b); return t === AIR || isLiquid(t); });
+  if (can(tx, ty) && (against || exposed())) return [tx, ty];
+  const rows = bodyRows().reverse(); // feet first
+  if (Math.abs(dx) > .87) for (let step = 1; step <= reach; step++) {
+    const col = dx > 0 ? right + step : left - step, y = rows.find(r => can(col, r));
+    if (y !== undefined) return [col, y];
+  }
+  if (Math.abs(dy) > .87) for (let step = 1; step <= reach; step++) {
+    const row = dy > 0 ? bottom + step : top - step, x = [bodyColumn(), left, right].find(c => can(c, row));
+    if (x !== undefined) return [x, row];
+  }
+  const hit = castAim(reach).hit;
+  if (hit && can(...hit)) return hit;
+  if (Math.abs(dx) > .87 || Math.abs(dy) > .87) return null; // level or plumb with nothing there
   let best = null, bestScore = Infinity;
   for (let y = Math.floor(cy - reach); y <= Math.ceil(cy + reach); y++)
     for (let x = Math.floor(cx - reach); x <= Math.ceil(cx + reach); x++) {
-      if (!inside(x, y) || inBody(x, y) || !explored[idx(x, y)]) continue;
-      const t = get(x, y);
-      if (t === AIR || isLiquid(t) || TILES[t].time === Infinity) continue;
-      const dx = x + .5 - cx, dy = y + .5 - cy, d = Math.hypot(dx, dy);
-      if (d > reach) continue;
-      let off = Math.atan2(dy, dx) - base;
+      if (!can(x, y)) continue;
+      let off = Math.atan2(y + .5 - cy, x + .5 - cx) - aimed.angle;
       off = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
-      if (off > cone) continue;
-      const score = d + off * 1.1;
+      if (off > .45) continue; // about 26 degrees either side
+      const score = Math.hypot(x + .5 - cx, y + .5 - cy) + off * 3;
       if (score < bestScore) { bestScore = score; best = [x, y]; }
     }
   return best;
@@ -2138,6 +2228,12 @@ function target() {
 
 function place(x, y) {
   if (!canPlace(x, y)) return;
+  if (player.selected === BED) {
+    const head = bedSpot(x, y);
+    world[idx(head, y)] = BED; world[idx(head + 1, y)] = BED_END; player.inv[BED]--;
+    invalidate(head, y); invalidate(head + 1, y); updateHotbar(); sfx.place(); changed(); burst(head + 1, y + .9, '#9a8a70', 6, 2);
+    return;
+  }
   // Stairs and roofs rise in the direction you are facing.
   const left = player.face < 0 && (player.selected === STAIR_R || player.selected === ROOF_R);
   world[idx(x, y)] = player.selected + (left ? 1 : 0); player.inv[player.selected]--;
@@ -2282,6 +2378,7 @@ function sheltered(x, y) {
   return built;
 }
 function update(dt) {
+  if (player.asleep) { tickSleep(dt); return; }
   const key = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
   const move = key || (Math.abs(stick.dx) > .2 ? stick.dx : 0);
   if (move) {
@@ -2669,6 +2766,7 @@ function hurt(amount, push, ignoreCooldown) {
   const armor = ignoreCooldown ? 0 : armorDef();
   amount = Math.max(1, Math.round(amount * (has('guard') ? .8 : has('glass') ? 1.5 : 1) * (1 - armor)));
   if (has('steady')) push = 0;
+  player.asleep = null;
   player.hp -= amount; player.hurtFor = .9; sfx.hurt(); changed();
   number(player.x + PW / 2, player.y, amount, '#ff7060'); burst(player.x + PW / 2, player.y + PH / 2, '#b4332a', 7);
   pause(.07);
@@ -3652,7 +3750,7 @@ function updateCombat(dt) {
   tickTime(dt); tickFlow(dt);
   tickStory(dt);
   updateBoss(dt); updateTraps(dt);
-  if ((spawnTimer -= dt) <= 0) { spawnTimer = 2.5; if (!boss) trySpawn(); }
+  if ((spawnTimer -= dt) <= 0) { spawnTimer = 2.5; if (!boss && !player.asleep) trySpawn(); }
   const px = player.x + PW / 2, py = player.y + PH / 2;
   mobs = mobs.filter(m => m.kind === 'raider' || m.kind === 'pylon' || Math.hypot(m.x - px, m.y - py) < 30);
   for (const m of mobs) {
@@ -4304,9 +4402,18 @@ function draw() {
   }
   const px = player.x * TS - camX, py = (player.y + ease) * TS - camY, pw = PW * TS, ph = PH * TS;
   const gear = FLIGHT[player.flight];
-  if (gear) drawJetpack(px, py, pw, ph, gear);
+  const bed = player.asleep;
+  if (gear && !bed) drawJetpack(px, py, pw, ph, gear);
   ctx.globalAlpha = player.hurtFor > 0 && Math.floor(player.hurtFor * 12) % 2 ? .35 : 1;
-  stamp(() => paintPlayer(performance.now()), px + pw / 2, py + ph, player.face < 0);
+  if (bed) { // lying down, head on the pillow
+    ctx.fillStyle = 'rgba(4,5,18,' + Math.min(.6, bed.t * .45) + ')'; ctx.fillRect(0, 0, width, height);
+    const bx = bed.x * TS - camX, by = bed.y * TS - camY;
+    ctx.save(); ctx.translate(bx + TS * 1.85, by + TS * .45); ctx.rotate(-Math.PI / 2);
+    stamp(() => paintPlayer(0), 0, 0, false); ctx.restore();
+    ctx.fillStyle = '#a03f3f'; ctx.fillRect(bx + TS * .8, by + TS * .45, TS * 1.05, TS * .3); // the blanket pulled up
+    ctx.fillStyle = '#e8dfcc'; ctx.font = 'bold ' + Math.round(TS * .55) + 'px system-ui'; ctx.textAlign = 'left';
+    for (let i = 0; i < 3; i++) { const k = (performance.now() / 1600 + i / 3) % 1; ctx.globalAlpha = 1 - k; ctx.fillText('z', bx + TS * (.6 + k), by - TS * (.2 + k * 1.6)); }
+  } else stamp(() => paintPlayer(performance.now()), px + pw / 2, py + ph, player.face < 0);
   ctx.globalAlpha = 1;
   if (gear && player.fuel < gear.time) { // the flight meter
     ctx.fillStyle = '#1c1812'; ctx.fillRect(px - 2, py - 8, pw + 4, 4);
@@ -4338,7 +4445,8 @@ function draw() {
     const how = mode(), at = target();
     if (at) {
       const x = at[0] * TS - camX, y = at[1] * TS - camY;
-      if (how === 'place') { ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(x, y, TS, TS); }
+      if (how === 'place' && player.selected === BED) { ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect((bedSpot(...at) ?? at[0]) * TS - camX, y, TS * 2, TS); }
+      else if (how === 'place') { ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(x, y, TS, TS); }
       ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 4; ctx.strokeRect(x + 1, y + 1, TS - 2, TS - 2);
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, TS - 2, TS - 2);
     }
@@ -4381,7 +4489,9 @@ function toast(text) {
 function icon(id) {
   const c = document.createElement('canvas');
   c.className = 'icon'; c.width = c.height = 16;
-  c.getContext('2d').drawImage(tileImage(id, 0), 0, 0);
+  const g = c.getContext('2d');
+  if (id === BED) { g.drawImage(tileImage(BED, 0), 0, 4, 8, 8); g.drawImage(tileImage(BED_END, 0), 8, 4, 8, 8); }
+  else g.drawImage(tileImage(id, 0), 0, 0);
   return c;
 }
 function pickIcon(i) {
@@ -4579,7 +4689,7 @@ const ITEM_NOTES = {
   [WOOD_WALL]: 'A thin wall you can walk behind.', [STONE_WALL]: 'A thin wall of stone for rooms and shelter.',
   [PLATFORM]: 'Stand on it; drop through it by holding down.', [DOOR]: 'Opens for you but holds monsters out.',
   [STAIR_R]: 'Steps that climb the way you face.', [ROOF_R]: 'A sloped roof that climbs the way you face.',
-  [BED]: 'Tap it to set your home. You wake here.',
+  [BED]: 'Takes two blocks of floor. Tap it to sleep until morning; you wake here if you die.',
   [TABLE]: 'Stand near it to craft most things.', [ANVIL]: 'Stand near it to forge metal tools, weapons and armor.',
   [ENCHANTER]: 'Tap it to put a random enchantment on your gear.',
   [MOSS]: 'Damp green growth from the lush pockets.', [SAND]: 'Fine sand from the buried desert.', [SNOW]: 'Packed snow from the frozen hollow.',
@@ -4859,10 +4969,16 @@ function useLabel() {
 let useSig = '';
 function updatePotion() {
   const key = handKey(), wait = key === POTION && player.potionWait > 0 ? Math.ceil(player.potionWait) : 0;
-  const sig = [key, player.pick, player.bow, player.wand, player.dressed.body, wait].join('|');
+  const near = nearItem(), item = near ? get(...near) : null, shown = item === BED_END ? BED : item;
+  const sig = [key, player.pick, player.bow, player.wand, player.dressed.body, wait, shown].join('|');
   if (sig === useSig) return;
   useSig = sig;
   for (const id of ['attack', 'attack2']) {
+    if (shown !== null) { // the button becomes the thing beside you
+      $(id).replaceChildren(icon(shown));
+      $(id).setAttribute('aria-label', (shown === BED ? 'Sleep in the ' : 'Open the ') + TILES[shown].name);
+      continue;
+    }
     $(id).replaceChildren(key === null ? el('b', { textContent: '✊' }) : slotIcon(key), ...(wait ? [el('span', { textContent: wait })] : []));
     $(id).setAttribute('aria-label', useLabel());
   }
@@ -5091,7 +5207,16 @@ function wakeAll() {
     if (get(x, y + 1) === AIR || get(x - 1, y) === AIR || get(x + 1, y) === AIR) flowing.add(i);
   }
 }
-function enterWorld() { wakeAll(); settle(); scanTraps(); shedLeaves(); chunks.clear(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
+// Beds from before they were two wide get their other half where there is room.
+function widenBeds() {
+  for (let i = 0; i < world.length; i++) {
+    if (world[i] !== BED || world[i + 1] === BED_END) continue;
+    const x = i % W, y = Math.floor(i / W), ok = c => inside(c, y) && world[idx(c, y)] === AIR && solidAt(c, y + 1);
+    if (ok(x + 1)) world[i + 1] = BED_END;
+    else if (ok(x - 1)) { world[i - 1] = BED; world[i] = BED_END; if (home?.x === x && home?.y === y) home = { x: x - 1, y }; }
+  }
+}
+function enterWorld() { player.asleep = null; widenBeds(); wakeAll(); settle(); scanTraps(); shedLeaves(); chunks.clear(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
 $('openMenu').onclick = openMenu;
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 // Up to three worlds. The character is saved on its own and travels between them.
@@ -5188,7 +5313,7 @@ const mapImage = document.createElement('canvas');
 mapImage.width = W; mapImage.height = H;
 const mapPen = mapImage.getContext('2d');
 const MAP_TILES = { [GRASS]: '#6f9440', [DIRT]: '#7d5a3a', [TRUNK]: '#6e5033', [LEAVES]: '#456332', [PLANK]: '#b0814c', [BEDROCK]: '#2a272c',
-  [TABLE]: '#ffd27a', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [CBRICK]: '#4a5274', [CGATE]: '#e8c860', [SPIKES]: '#b8c0d0', [DARTER]: '#a04030', [VENT]: '#d06a2a', [BED]: '#d05050', [ENCHANTER]: '#b48cff', [WATER]: '#3a78c8', [LAVA]: '#ff6a1a', [OBSIDIAN]: '#4a3a78' };
+  [TABLE]: '#ffd27a', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [CBRICK]: '#4a5274', [CGATE]: '#e8c860', [SPIKES]: '#b8c0d0', [DARTER]: '#a04030', [VENT]: '#d06a2a', [BED]: '#d05050', [BED_END]: '#d05050', [ENCHANTER]: '#b48cff', [WATER]: '#3a78c8', [LAVA]: '#ff6a1a', [OBSIDIAN]: '#4a3a78' };
 function mapColor(x, y) {
   const t = world[idx(x, y)];
   if (t) {
@@ -5365,7 +5490,7 @@ function frame(now) {
     updateFx(dt); followCamera(dt);
     shake = shake > .3 ? shake * Math.exp(-14 * dt) : 0;
     if (freeze > 0) freeze -= dt; // hold the picture for an instant so a hit registers
-    else { update(dt); updateCombat(dt); reveal(); act(dt); updateDepth(); }
+    else { update(dt); updateCombat(dt); reveal(); act(dt); updateDepth(); updatePotion(); }
     draw(); drawMinimap();
   }
   requestAnimationFrame(frame);
