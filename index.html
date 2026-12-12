@@ -1717,6 +1717,8 @@ function tileImage(id, layer, version = 0) {
 const open = (x, y) => inside(x, y) && (y < surface[x] || explored[idx(x, y)] === 1);
 const nearOpen = (x, y) => open(x - 1, y) || open(x + 1, y) || open(x, y - 1) || open(x, y + 1) || open(x - 1, y - 1) || open(x + 1, y - 1) || open(x - 1, y + 1) || open(x + 1, y + 1);
 const hidden = (x, y) => inside(x, y) && !open(x, y);
+const unseenAir = (x, y) => hidden(x, y) && seeThrough(world[idx(x, y)]);
+const nearUnseenAir = (x, y) => unseenAir(x - 1, y) || unseenAir(x + 1, y) || unseenAir(x, y - 1) || unseenAir(x, y + 1);
 const nearHidden = (x, y) => hidden(x - 1, y) || hidden(x + 1, y) || hidden(x, y - 1) || hidden(x, y + 1) || hidden(x - 1, y - 1) || hidden(x + 1, y - 1) || hidden(x - 1, y + 1) || hidden(x + 1, y + 1);
 
 // ---------- Chunked rendering ----------
@@ -1858,16 +1860,31 @@ function chunkImage(cx, cy) {
   return c;
 }
 
+// Rock is only seen close by. Open air is seen much further, as far as it runs on unbroken from where you are.
+const AIR_SIGHT = 28;
+const seeThrough = t => !TILES[t]?.solid || t === PLATFORM;
 let seenAt = '';
 function reveal() {
   const px = Math.floor(player.x + PW / 2), py = Math.floor(player.y + PH / 2);
   if (seenAt === px + ',' + py) return;
   seenAt = px + ',' + py;
-  const sight = SIGHT + (has('sight') ? 3 : 0);
-  for (let y = py - sight; y <= py + sight; y++) for (let x = px - sight; x <= px + sight; x++) {
-    if (!inside(x, y) || explored[idx(x, y)] || (x - px) ** 2 + (y - py) ** 2 > sight * sight + 2) continue;
-    explored[idx(x, y)] = 1; changed();
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) invalidate(x + dx, y + dy); // the soft edge moves too
+  const keen = has('sight') ? 3 : 0, sight = SIGHT + keen, far = AIR_SIGHT + keen * 3;
+  const fresh = (x, y) => {
+    if (explored[idx(x, y)]) return;
+    explored[idx(x, y)] = 1; changed(); stirLiquid(x, y); plot(x, y);
+    // the soft edge moves too, sometimes into the next chunk
+    for (const dx of [-1, 1]) for (const dy of [-1, 1]) chunks.delete(Math.floor((x + dx) / CHUNK) + ',' + Math.floor((y + dy) / CHUNK));
+  };
+  for (let y = py - sight; y <= py + sight; y++) for (let x = px - sight; x <= px + sight; x++)
+    if (inside(x, y) && (x - px) ** 2 + (y - py) ** 2 <= sight * sight + 2) fresh(x, y);
+  // follow the air outwards
+  const reached = new Set([idx(px, py)]), queue = [[px, py]];
+  while (queue.length) {
+    const [cx, cy] = queue.pop();
+    for (const [x, y] of [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]]) {
+      if (!inside(x, y) || reached.has(idx(x, y)) || (x - px) ** 2 + (y - py) ** 2 > far * far || !seeThrough(world[idx(x, y)])) continue;
+      reached.add(idx(x, y)); queue.push([x, y]); fresh(x, y);
+    }
   }
 }
 
@@ -2245,6 +2262,7 @@ function shedLeaves(skip) {
   return gone;
 }
 function breakTile(x, y) {
+  seenAt = ''; // a new way through may open up more to see
   const t = get(x, y), color = mapColor(x, y);
   // Cutting a trunk fells everything above the cut.
   const cells = [[x, y]];
@@ -3987,7 +4005,7 @@ function drawFog() {
   for (let j = 0, p = 0; j < rows; j++) for (let i = 0; i < cols; i++, p += 4) {
     const x = left + i, y = top + j;
     d[p] = 13; d[p + 1] = 11; d[p + 2] = 9;
-    d[p + 3] = !inside(x, y) ? 255 : open(x, y) ? (y >= surface[x] && nearHidden(x, y) ? 90 : 0) : nearOpen(x, y) ? 215 : 255;
+    d[p + 3] = !inside(x, y) ? 255 : open(x, y) ? (y >= surface[x] && (seeThrough(world[idx(x, y)]) ? nearUnseenAir : nearHidden)(x, y) ? 90 : 0) : nearOpen(x, y) ? 215 : 255;
   }
   fogPen.putImageData(fogData, 0, 0);
   ctx.imageSmoothingEnabled = true;
