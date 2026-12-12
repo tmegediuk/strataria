@@ -13,7 +13,10 @@
 <style>
   #lore { inset: 0; display: none; flex-direction: column; z-index: 3; background: #17140f; box-sizing: border-box;
     padding: calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 10px); overflow: auto; }
-  #lore button { touch-action: manipulation; }
+  #quests { inset: 0; display: none; flex-direction: column; z-index: 3; background: #17140f; box-sizing: border-box;
+    padding: calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 10px); overflow: auto; }
+  #lore button, #quests button { touch-action: manipulation; }
+  #questList { overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; min-height: 0; flex: 1; }
   #loreList h4 { margin: 18px 0 4px; font-size: 13px; color: #e8b66a; }
   #loreList p, #chestNote { margin: 0; font-style: italic; color: #cfc4aa; }
   #chestNote { margin-top: 10px; }
@@ -72,10 +75,18 @@
     border: 1px solid #6b5330; border-radius: 10px; -webkit-user-select: text; user-select: text; }
   #recipes small { display: block; color: #a89c82; }
   #recipes small.short { color: #e08a74; }
-  #openBag, #openInv { top: calc(env(safe-area-inset-top) + 166px); width: 46px; height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; }
+  #openBag, #openInv, #openQuests { top: calc(env(safe-area-inset-top) + 166px); width: 46px; height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; }
   #openInv { left: calc(env(safe-area-inset-left) + 10px); }
   #openBag { top: calc(env(safe-area-inset-top) + 148px); right: calc(env(safe-area-inset-right) + 10px); }
-  #openBag svg, #openInv svg { width: 30px; height: 30px; }
+  #openQuests { top: calc(env(safe-area-inset-top) + 148px); right: calc(env(safe-area-inset-right) + 62px); }
+  #openQuests.new::after { content: ''; position: absolute; top: 4px; right: 4px; width: 11px; height: 11px; border-radius: 6px; background: #ff6a4a; border: 2px solid #17140f; }
+  .quest { background: rgba(255,255,255,.05); border: 1px solid #6b5330; border-radius: 10px; padding: 10px 12px; margin: 6px 0; }
+  .quest p { margin: 6px 0; color: #c9b98a; font-style: italic; }
+  #questList .hint { color: #a89c82; }
+  #questList .done { color: #8aa870; margin: 3px 2px; }
+  .hand { display: block; width: 100%; margin: 4px 0; text-align: left; }
+  .hand:disabled { opacity: .5; }
+  #openBag svg, #openInv svg, #openQuests svg { width: 30px; height: 30px; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0b09; color: #e8dfcc;
     font: 14px/1.4 -apple-system, system-ui, sans-serif;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -164,6 +175,7 @@
 <button class="hud" id="attack">Use</button>
 <button class="hud" id="attack2">Use</button>
 <button class="hud" id="openBag" aria-label="Craft"><svg viewBox="0 0 24 24"><g transform="rotate(45 12 12)"><rect x="10.3" y="8" width="3.4" height="15" rx="1.2" fill="#c9a06a" stroke="#17140f" stroke-width="1.1"/><rect x="4" y="2.5" width="16" height="6.5" rx="1.5" fill="#e8dfcc" stroke="#17140f" stroke-width="1.1"/><rect x="5.5" y="4" width="13" height="1.6" fill="#fff" opacity=".6"/></g></svg></button>
+<button class="hud" id="openQuests" aria-label="Quests"><svg viewBox="0 0 24 24"><path d="M6 4 H18 V18 Q18 21 15 21 H6 Q9 21 9 18 V4" fill="#e8dfcc" stroke="#17140f" stroke-width="1.2" stroke-linejoin="round"/><path d="M6 21 Q3.5 21 3.5 17.5 H9" fill="#c9b98a" stroke="#17140f" stroke-width="1.2" stroke-linejoin="round"/><path d="M11.5 8 H16 M11.5 11.5 H16 M11.5 15 H14.5" stroke="#6a5a3a" stroke-width="1.5" stroke-linecap="round"/></svg></button>
 <button class="hud" id="openInv" aria-label="Inventory"><svg viewBox="0 0 24 24"><path d="M9 4 H15 Q16 4 16 5 V7 H8 V5 Q8 4 9 4 Z" fill="#a89c82" stroke="#17140f" stroke-width="1.2" stroke-linejoin="round"/><path d="M6 8 Q6 7 8 7 H16 Q18 7 18 8 L19.5 19 Q19.5 21 17.5 21 H6.5 Q4.5 21 4.5 19 Z" fill="#e8dfcc" stroke="#17140f" stroke-width="1.2" stroke-linejoin="round"/><rect x="7.5" y="13" width="9" height="5" rx="1" fill="#c9b98a" stroke="#17140f" stroke-width="1"/></svg></button>
 <canvas class="hud" id="minimap" width="64" height="64" role="button" aria-label="Map"></canvas>
 <div class="hud" id="map">
@@ -194,6 +206,7 @@
   </div>
   <div id="invBody">
     <div id="invShop">
+      <div id="shopQuests"></div>
       <h4>Today's goods</h4>
       <div class="shelf" id="shopGoods"></div>
       <h4>You sold (buy back)</h4>
@@ -233,6 +246,10 @@
   <canvas id="preview" width="160" height="170"></canvas>
   <button id="randomLook">Randomize</button>
   <div id="lookRows"></div>
+</div>
+<div class="hud" id="quests">
+  <div class="row"><strong>Quests</strong><button id="closeQuests">Close</button></div>
+  <div id="questList"></div>
 </div>
 <div class="hud" id="lore">
   <div class="row"><strong>Lore notes</strong><button id="closeLore">Close</button></div>
@@ -422,6 +439,7 @@ ARMOR.slice(1).forEach((a, i) => { for (const [part, info] of Object.entries(PAR
 } });
 const pieceName = piece => { const [part, t] = piece.split(':'); return ARMOR[t].name.replace(' armor', '') + ' ' + PARTS[part].label.toLowerCase(); };
 const FUSE_COST = 6; // void ore, plus three unique swords
+const maxHp = () => MAX_HP + (player.vigor || 0);
 const MAX_HP = 100, SWORD_RANGE = 2.3, SHOT_RANGE = 11, MAX_MANA = 100;
 // Index 0 means none. As with pickaxes, saves store the position and the best one made is used.
 const BOWS = [null,
@@ -531,7 +549,7 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 
 // ---------- State ----------
 let world, explored, surface, seed;
-const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, gold: 0,
+const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, vigor: 0, gold: 0,
   uniques: [], equip: '', slots: ['s:', 'pick', DIRT, STONE, PLANK], hand: 0, pieces: [], dressed: { head: 0, body: 0, feet: 0 }, fused: [], look: {}, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', charms: [], worn: [], gearEnch: {}, ench: { weapon: '', tool: '', body: '' },
   mana: MAX_MANA, potionWait: 0, walked: 0, squash: 0, run: 0, early: 0, jumping: false, jumpTime: 0, dash: 0, dashWay: 0, dashRest: 0, airDash: true, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
 let mobs = [], drops = [], spawnTimer = 6;
@@ -541,7 +559,7 @@ let mark = null, bombs = []; // your waypoint, and lit bombs
 let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
 // Story progress belongs to the world, not the character.
 let felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, citadelKey = false, worldName = 'World 1', slot = 1, storyTimer = 1;
-function resetStory() { felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; }
+function resetStory() { felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); }
 const QUESTS = [
   ['Forge a metal pickaxe at an anvil', () => player.pick >= 1],
   ['Silence what stirs beneath the surface', () => bossDead],
@@ -559,6 +577,8 @@ const QUESTS = [
 function tickStory(dt) {
   if ((storyTimer -= dt) > 0) return;
   storyTimer = 1;
+  tickQuests();
+  if (GATED) return;
   while (quest < QUESTS.length && QUESTS[quest][2]?.()) quest++; // quests that do not apply to this world
   if (quest >= QUESTS.length || !QUESTS[quest][1]()) return;
   const reward = 15 * (quest + 1);
@@ -594,6 +614,268 @@ function openLore() {
 }
 $('closeLore').onclick = () => { $('lore').style.display = 'none'; };
 $('openLore').onclick = openLore;
+// ---------- Quests ----------
+// Worlds with unlocking ores also have a story of their own, written from the seed. Each chapter opens once
+// the boss before it has fallen, and finishing it lets you wake the next one. Side quests run alongside.
+const freshStory = () => ({ step: 0, have: 0, kills: 0, sides: [], found: [], unread: false });
+let story = freshStory(), lineMemo = null, lineFor = '', sealedAt = 0;
+const WRITERS = ['Maren, the last surveyor', 'Old Tobin, a delver', 'Sister Ilse, keeper of the stones', 'Corvin, who fled the Citadel', 'Wenna, a ferry hand'];
+const CHAPTERS = [
+  ['The roots are still', ['The thing under the roots is dead, and the ground has not stopped humming. I left these notes for whoever managed it.', 'You broke the Rootbound. I hoped someone would. It was only ever the latch on a much deeper door.']],
+  ['What the keeper held', ['The first keeper stood guard over something lower. Before you go to the next one, be ready for it.', 'Each keeper holds a seal. With one broken, the others feel it, and they are waiting.']],
+  ['The old lock', ['Below here the diggers built a fortress to hold what they found. Its gatekeeper left a way back in.', 'We shut a door down here and gave the key away in pieces. Gather them.']],
+  ['Toward the Hollow', ['Only the Warden is left between you and the Star Seed. Do not go to it hungry or poorly armed.', 'The last keeper is down. What remains at the bottom has had a long time to think about visitors.']]
+];
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth'];
+const mobName = k => (KINDS[k].name || k[0].toUpperCase() + k.slice(1)).toLowerCase();
+const pocketOf = at => at && pockets().find(p => p.cx === at.cx && p.cy === at.cy);
+function placeHint(at) {
+  const p = pocketOf(at);
+  if (!p) return 'the Sunken Citadel';
+  const side = Math.abs(p.cx - W / 2) < 40 ? 'beneath the start' : p.cx < W / 2 ? 'west of the start' : 'east of the start';
+  return p.name + ' (' + ORDINALS[p.layer] + ' layer, ' + side + ')';
+}
+function mainLine() {
+  const stamp = seed + ':' + W + ':' + H;
+  if (lineFor === stamp) return lineMemo;
+  const r = rng(seed + 777), pick = list => list[Math.floor(r() * list.length)], used = new Set();
+  const place = layer => {
+    let list = pockets().filter(p => p.layer === layer && !p.boss);
+    if (!list.length) list = pockets().filter(p => !p.boss);
+    const unused = list.filter(p => !used.has(p)), p = pick(unused.length ? unused : list);
+    used.add(p); return p;
+  };
+  const at = p => ({ cx: p.cx, cy: p.cy });
+  const search = (layer, lines) => ({ type: 'search', at: at(place(layer)), text: pick(lines) });
+  const hunt = (layer, n, lines) => { const p = place(layer); return { type: 'hunt', mob: p.mob, n, at: at(p), text: pick(lines) }; };
+  const deliver = (options, lines, extra) => { const [item, n] = pick(options); return { type: 'deliver', item, n, text: pick(lines), ...extra }; };
+  const forge = (want, lines) => ({ type: 'forge', want, text: pick(lines) });
+  const shuffled = list => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; };
+  const acts = [
+    [ // the first errand is always a simple one
+      deliver([[GEL, 5], [GEL, 6], [FANG, 3]], ['Start small. The trader who walks the surface by day is making lamp oil and needs a few things from the creatures here.', 'Find the trader. They knew me, and they will trust you if you bring them this.']),
+      ...shuffled([
+        forge(pick(['pick1', 'sword1']), ['Wood will not take you far. Put up an anvil and make yourself something of metal.']),
+        search(0, ['I hid my field journal in a chest not far down. Go and look.', 'My first camp was close to the surface. Something of mine should still be in a chest there.'])
+      ])],
+    shuffled([
+      hunt(1, 5, ['The creatures there have grown bold. Thin them out so the path stays open.', 'My partner never came back from that place. See to the things that took them.']),
+      search(1, ['A sealed letter was left in a chest down there. It names what comes next.']),
+      deliver([[SILVER, 8], [GOLD, 6]], ['The trader can temper a ward for you, but needs the new metal that has formed below.']),
+      forge(pick(['sword4', 'armor3']), ['You will not survive the second keeper dressed like that. Use the new ore.'])
+    ]),
+    [
+      deliver([[GEL, 8]], ['The Citadel key was melted down and set in wax. The trader can cast it again, given gel to make the mould.'], { also: [[FANG, 4], [HIDE, 3]], key: true }),
+      ...shuffled([
+        search(2, ['The garrison sent its maps down to an outpost before the end. Find them.']),
+        hunt(2, 6, ['Something there is feeding on the old seals. Stop it.']),
+        forge('pick6', ['The deep stone turns lesser picks. Forge one that can bite it.'])
+      ])],
+    shuffled([
+      { type: 'hunt', mob: '', n: 6, citadel: true, text: 'The key is yours. The Citadel guard still keeps its watch inside. Break it.' },
+      search(3, ['The last thing I wrote is down there, and it is about the Warden.']),
+      deliver([[ESSENCE, 8], [PLATE, 6], [EMBER, 6]], ['The trader can bind a light that will hold in the Hollow. It needs a rare thing.'])
+    ])
+  ];
+  lineFor = stamp;
+  return lineMemo = { writer: pick(WRITERS), intros: CHAPTERS.map(([, lines]) => pick(lines)), acts };
+}
+// how many quests have to be done before the boss that ends chapter n can be woken
+const gateAt = n => mainLine().acts.slice(0, n).reduce((sum, act) => sum + act.length, 0);
+const actOf = step => { let n = 0; while (n < 4 && step >= gateAt(n + 1)) n++; return n; };
+const keeperFelled = layer => felled.some(k => KEEPER_LAYER[k] === layer);
+const chapterOpen = n => n === 0 ? bossDead : n < 4 && keeperFelled(n);
+function currentQuest() {
+  if (!GATED) return null;
+  const n = actOf(story.step);
+  return n < 4 && chapterOpen(n) ? { ...mainLine().acts[n][story.step - gateAt(n)], act: n } : null;
+}
+// The bosses after the first stay asleep until their chapter is done. 4 is the Warden.
+const bossOpen = n => !GATED || story.step >= gateAt(n);
+function stillSealed(name) {
+  if (performance.now() - sealedAt < 12000) return;
+  sealedAt = performance.now();
+  toast(name + ' does not stir. Your quests are not yet done');
+}
+function bossName(n) {
+  if (n === 4) return 'the Hollow Warden';
+  const p = pockets().find(q => q.boss && q.layer === n);
+  return p ? KEEPERS[p.key].name.replace(/^The /, 'the ') + ' in ' + placeHint(p) : 'the next keeper';
+}
+const needs = q => [[q.item, q.n], ...(q.also || [])];
+const counted = (n, id) => { const name = TILES[id].name.toLowerCase(); return n + ' ' + name + (n > 1 && /(potion|fang|sac|shell|gland|shard|plate|bomb)$/.test(name) ? 's' : ''); };
+const wantsText = q => needs(q).map(([id, n]) => counted(n, id)).join(', ');
+const FORGE = {
+  pick1: ['Forge a metal pickaxe', () => player.pick >= 1], sword1: ['Forge a metal sword', () => player.sword >= 1],
+  sword4: ['Forge a silver sword or better', () => player.sword >= 4], armor3: ['Wear a silver chestplate or better', () => (ARMOR[player.dressed.body]?.def || 0) >= .26],
+  pick6: ['Forge a cobalt or jade pickaxe', () => player.pick >= 6]
+};
+function objective(q) {
+  if (q.type === 'deliver') return 'Hand the trader ' + wantsText(q) + ' (tap the trader by day)';
+  if (q.type === 'forge') return FORGE[q.want][0];
+  if (q.type === 'search') return 'Search a chest in ' + placeHint(q.at);
+  const foe = q.mob ? mobName(q.mob) + 's' : q.citadel ? 'guards' : 'creatures';
+  return 'Defeat ' + q.n + ' ' + foe + (q.citadel ? ' inside the Sunken Citadel' : q.at ? ' in ' + placeHint(q.at) : '');
+}
+const progress = (q, have) => q.type === 'hunt' ? have + ' of ' + q.n
+  : q.type === 'deliver' ? needs(q).map(([id, n]) => Math.min(player.inv[id] || 0, n) + '/' + n + ' ' + TILES[id].name.toLowerCase()).join(', ') : '';
+function news(text) { story.unread = true; toast(text); sfx.heart(); changed(); updateQuestBadge(); }
+const updateQuestBadge = () => $('openQuests').classList.toggle('new', story.unread);
+function finishMain() {
+  const q = currentQuest();
+  if (!q) return;
+  const gold = 40 + 35 * q.act;
+  player.gold += gold; player.inv[POTION] = (player.inv[POTION] || 0) + 1;
+  if (q.key) citadelKey = true;
+  story.step++; story.have = 0; updateHotbar(); sfx.coin(); saveNow();
+  const done = actOf(story.step) > q.act;
+  news((q.key ? 'You have the Citadel key. ' : '') + 'Quest done: +' + gold + ' gold and a potion. ' + (done ? 'You can now wake ' + bossName(q.act + 1) : 'A new note waits in Quests'));
+}
+// A boss that falls leaves a note behind; picking it up opens the quests.
+function leaveNote(x, y) { if (!GATED) return; story.unread = true; updateQuestBadge(); drops.push({ x, y, vy: -10, scroll: true, age: 0 }); }
+
+// ---------- Side quests ----------
+const NOTE_KILLS = 100, KILL_NOTES = 10, CHEST_NOTES = 10, VIGOR_STEP = 10, VIGOR_MOST = 100;
+const SIDE_GEAR = ['c:coin', 'c:tooth', 'c:tusk', 'f:patch', 'f:silver', 'a:body:7', 'a:head:8', 'a:feet:8', 'bow:2', 'wand:2', 'sword:5', 'u:venom', 'u:sun'];
+const bossCount = () => (bossDead ? 1 : 0) + felled.length;
+function newSide(from) {
+  const n = story.sides.length, r = rng(seed + 9001 + n * 131), pick = list => list[Math.floor(r() * list.length)];
+  const tier = Math.min(3, bossCount()), type = pick(['deliver', 'hunt', 'hunt', 'search']);
+  const nearby = pockets().filter(p => !p.boss && p.layer <= tier + 1), p = pick(nearby.length ? nearby : pockets());
+  const side = { type, from, have: 0, done: false };
+  if (type === 'deliver') {
+    [side.item, side.n] = pick([[[GEL, 10], [FANG, 8], [HIDE, 6], [FRUIT, 6], [IRON, 10]], [[SAC, 6], [SHELL, 6], [SILVER, 8], [GOLD, 8], [FANG, 12]],
+      [[GLAND, 6], [SHARD, 6], [COBALT, 8], [JADE, 8], [ESSENCE, 6]], [[PLATE, 6], [EMBER, 8], [ESSENCE, 10], [STEEL, 5]]][tier]);
+  } else if (type === 'hunt') {
+    if (r() < .5) { side.mob = p.mob; side.n = 5 + Math.floor(r() * 4); side.at = { cx: p.cx, cy: p.cy }; }
+    else { side.mob = pick(['slime', 'bat', 'brute', 'shade']); side.n = 10 + Math.floor(r() * 3) * 5; }
+  } else side.at = { cx: p.cx, cy: p.cy };
+  const reward = { gold: 40 + 30 * tier + Math.floor(r() * 40) }, roll = r();
+  if (roll < .25) reward.vigor = true;
+  else if (roll < .55) { reward.gear = tame(pick(SIDE_GEAR)); reward.ench = r() < .5 ? rollEnchant(reward.gear, r) : ''; }
+  else if (roll < .85) [reward.item, reward.count] = pick([[BOMB, 10], [POTION, 4], [ORE_POTION, 2], [WARD_POTION, 2], [ARROW, 60], [ROPE, 30]]);
+  else reward.gold *= 3;
+  side.reward = reward;
+  story.sides.push(side);
+  news('A side quest note ' + (from === 'chest' ? 'was tucked in the chest' : 'fell from your latest kill') + '. See Quests');
+}
+function rewardText(w) {
+  return [w.gold + ' gold', w.vigor && '+' + VIGOR_STEP + ' maximum health', w.item && counted(w.count, w.item),
+    w.gear && gearInfo(...gearParts(w.gear)).name + (w.ench ? ' (enchanted)' : '')].filter(Boolean).join(', ');
+}
+function finishSide(side) {
+  const w = side.reward;
+  side.done = true; player.gold += w.gold;
+  if (w.vigor) {
+    if (player.vigor < VIGOR_MOST) { player.vigor += VIGOR_STEP; player.hp = maxHp(); } else player.gold += 100;
+  }
+  if (w.item) player.inv[w.item] = (player.inv[w.item] || 0) + w.count;
+  sfx.coin(); updateHotbar(); news('Side quest done: ' + rewardText(w));
+  if (w.gear) grantGear(w.gear, w.ench);
+  saveNow();
+}
+const openSides = () => story.sides.filter(s => !s.done);
+
+// ---------- What moves quests along ----------
+const inTarget = (q, x, y) => {
+  const p = pocketAt(x, y);
+  if (q.citadel) return p?.key === 'citadel';
+  return !q.at || (!!p && p.cx === q.at.cx && p.cy === q.at.cy);
+};
+function questKill(m) {
+  if (m.kind === 'pylon') return;
+  const x = Math.floor(m.x + m.w / 2), y = Math.floor(m.y + m.h / 2), counts = q => q.type === 'hunt' && (!q.mob || q.mob === m.kind) && inTarget(q, x, y);
+  const main = currentQuest();
+  if (main && counts(main) && ++story.have >= main.n) finishMain();
+  for (const side of openSides()) if (counts(side) && ++side.have >= side.n) finishSide(side);
+  story.kills++;
+  if (story.kills % NOTE_KILLS === 0 && story.kills <= NOTE_KILLS * KILL_NOTES) newSide('kills');
+  changed();
+}
+function questSearch(x, y) {
+  const main = currentQuest();
+  if (main?.type === 'search' && inTarget(main, x, y)) finishMain();
+  for (const side of openSides()) if (side.type === 'search' && inTarget(side, x, y)) finishSide(side);
+}
+// Some treasure chests, the same ones every time for a world, have a note in the bottom.
+function chestNote(x, y) {
+  const key = x + ',' + y, held = chests[key];
+  if (!held?.gold || story.found.includes(key) || story.found.length >= CHEST_NOTES || rng(seed + x * 911 + y * 3571)() >= .2) return;
+  story.found.push(key); newSide('chest');
+}
+function tickQuests() {
+  const main = currentQuest();
+  if (main?.type === 'forge' && FORGE[main.want][1]()) finishMain();
+  // if every chest that could be searched is gone, getting there is enough
+  const here = [Math.floor(player.x + PW / 2), Math.floor(player.y + PH / 2)];
+  const bare = q => q.type === 'search' && inTarget(q, ...here) && !Object.keys(chests).some(k => { const [x, y] = k.split(',').map(Number); return TILES[get(x, y)]?.chest && inTarget(q, x, y); });
+  if (main && bare(main)) finishMain();
+  for (const side of openSides()) if (bare(side)) finishSide(side);
+}
+const canHand = q => q.type === 'deliver' && needs(q).every(([id, n]) => (player.inv[id] || 0) >= n);
+function handIn(q, side) {
+  if (!canHand(q)) return;
+  for (const [id, n] of needs(q)) player.inv[id] -= n;
+  if (side) finishSide(side); else finishMain();
+  updateHotbar(); renderInv();
+}
+function handIns() {
+  const main = currentQuest();
+  return [...(main?.type === 'deliver' ? [[main, null]] : []), ...openSides().filter(s => s.type === 'deliver').map(s => [s, s])];
+}
+
+// ---------- The quests screen ----------
+function questCard(title, lines, note) {
+  return el('div', { className: 'quest' }, el('strong', { textContent: title }), ...(note ? [el('p', { textContent: note })] : []), ...lines.filter(Boolean).map(l => el('div', { textContent: l })));
+}
+function mainCards() {
+  if (!GATED) return [questCard('Story', [quest < QUESTS.length ? QUESTS[quest][0] : 'Every quest is done'])];
+  if (!bossDead) return [questCard('Nothing yet', ['Something stirs underground. Find it and put it down.'])];
+  if (finalDead) return [questCard('All is quiet', ['The story of this world is finished.'])];
+  if (wardenDead) return [questCard('The Star Seed', ['Carry it up under open sky and use it from your Inventory.'])];
+  const line = mainLine(), n = actOf(story.step);
+  if (n >= 4 || !chapterOpen(n)) return [questCard('The way is open', ['Wake and defeat ' + bossName(n)])];
+  const q = currentQuest(), act = line.acts[n], at = story.step - gateAt(n);
+  return [
+    el('p', { className: 'hint', textContent: line.intros[n] + ' — ' + line.writer }),
+    questCard('Chapter ' + (n + 1) + ': ' + CHAPTERS[n][0] + ' (' + (at + 1) + ' of ' + act.length + ')', [objective(q), progress(q, story.have)], '“' + q.text + '”'),
+    ...act.slice(0, at).map(done => el('div', { className: 'done', textContent: '✓ ' + objective({ ...done }) }))
+  ];
+}
+function openQuests() {
+  stopInput();
+  story.unread = false; updateQuestBadge(); changed();
+  const open = openSides(), done = story.sides.length - open.length;
+  $('questList').replaceChildren(el('h4', { textContent: 'Main story' }), ...mainCards(),
+    el('h4', { textContent: 'Side quests' + (done ? ' · ' + done + ' done' : '') }),
+    ...(open.length ? open.map(s => questCard(objective(s), [progress(s, s.have), 'Reward: ' + rewardText(s.reward)]))
+      : [el('p', { className: 'hint', textContent: 'None at the moment. Notes turn up in treasure chests, and with every ' + NOTE_KILLS + ' creatures you defeat.' })]),
+    el('p', { className: 'hint', textContent: 'Creatures defeated in this world: ' + story.kills }));
+  $('quests').style.display = 'flex';
+}
+$('closeQuests').onclick = () => { $('quests').style.display = 'none'; };
+$('openQuests').onclick = openQuests;
+
+// Loading: only well-formed side quests come back.
+function loadStory(s) {
+  story = freshStory();
+  if (!s) { // a world from before the story: the chapters behind the bosses already beaten count as done
+    if (GATED) { let n = 0; while (n < 3 && keeperFelled(n + 1)) n++; story.step = gateAt(wardenDead ? 4 : n); }
+    return;
+  }
+  const count = v => Number.isSafeInteger(v) && v >= 0;
+  if (count(s.step) && GATED) story.step = Math.min(s.step, gateAt(4));
+  if (count(s.have)) story.have = s.have;
+  if (count(s.kills)) story.kills = s.kills;
+  story.unread = s.unread === true;
+  if (Array.isArray(s.found)) story.found = s.found.filter(k => typeof k === 'string' && /^\d+,\d+$/.test(k)).slice(0, CHEST_NOTES);
+  const good = q => q && ['deliver', 'hunt', 'search'].includes(q.type) && count(q.have) && typeof q.done === 'boolean'
+    && (q.type !== 'deliver' || (ITEMS.includes(q.item) && count(q.n))) && (q.type !== 'hunt' || (count(q.n) && (!q.mob || Object.hasOwn(KINDS, q.mob))))
+    && (q.type !== 'search' || q.at) && (!q.at || (count(q.at.cx) && count(q.at.cy)))
+    && count(q.reward?.gold) && (!q.reward.item || (ITEMS.includes(q.reward.item) && count(q.reward.count))) && (!q.reward.gear || validGear(q.reward.gear));
+  if (Array.isArray(s.sides)) story.sides = s.sides.filter(good).slice(0, KILL_NOTES + CHEST_NOTES);
+}
+
 // Standing stones can be read.
 function readStone(y) { addNote(y < H / 2 ? 0 : 11); openLore(); }
 function gainSword(key) {
@@ -1605,8 +1887,8 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ v: 12, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
-const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, gold: player.gold,
+const worldData = () => ({ v: 12, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, ench: player.ench, gearEnch: player.gearEnch });
 
 // Decodes everything before changing anything, so a damaged save leaves the game as it was.
@@ -1625,7 +1907,8 @@ function apply(w, p) {
   player.selected = PLACEABLE.includes(p?.selected) ? p.selected : DIRT;
   player.pick = PICKS[p?.pick] ? p.pick : 0;
   player.sword = SWORDS[p?.sword] ? p.sword : 0;
-  player.hp = Number.isFinite(p?.hp) ? Math.max(1, Math.min(MAX_HP, p.hp)) : MAX_HP;
+  player.vigor = Number.isInteger(p?.vigor) ? Math.max(0, Math.min(VIGOR_MOST, p.vigor)) : 0;
+  player.hp = Number.isFinite(p?.hp) ? Math.max(1, Math.min(maxHp(), p.hp)) : maxHp();
   player.gold = Number.isSafeInteger(p?.gold) && p.gold > 0 ? p.gold : 0;
   settle();
   player.bow = BOWS[p?.bow] ? p.bow : 0;
@@ -1694,6 +1977,7 @@ function apply(w, p) {
   if (Array.isArray(w.bought)) bought = w.bought.filter(i => [0, 1, 2, 3].includes(i));
   setScale(w.v);
   citadelKey = w.citadelKey === true && HUGE;
+  loadStory(w.story); updateQuestBadge();
   if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
   if (w.v < 3) buildArena();
   if (w.v < 4) buildPockets();
@@ -2257,7 +2541,7 @@ const mode = () => {
   return key === 'pick' ? 'dig' : key === 'bow' || key === 'wand' ? 'shoot' : player.weapon === 'sword' ? 'melee' : PLACEABLE.includes(key) && player.inv[key] > 0 ? 'place' : null;
 };
 const keys = new Set();
-const inMenu = () => ['menu', 'looks', 'inv', 'bag', 'chest', 'enchant', 'lore', 'map'].some(id => ['flex', 'block'].includes($(id).style.display));
+const inMenu = () => ['menu', 'looks', 'inv', 'bag', 'chest', 'enchant', 'lore', 'quests', 'map'].some(id => ['flex', 'block'].includes($(id).style.display));
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
@@ -2614,7 +2898,7 @@ function tickSleep(dt) {
   bed.t += dt;
   if (bed.t < 1) return; // settle in first
   clock += dt * 90;
-  player.hp = Math.min(MAX_HP, player.hp + MAX_HP * dt / 3); player.mana = MAX_MANA;
+  player.hp = Math.min(maxHp(), player.hp + maxHp() * dt / 3); player.mana = MAX_MANA;
   if (clock >= CYCLE) { clock = 30; day++; bought = []; trader = null; wakeUp('Morning. You wake rested'); saveNow(); }
 }
 const inReach = (x, y) => Math.hypot(x + .5 - (player.x + PW / 2), y + .5 - (player.y + PH / 2)) <= reachNow();
@@ -3301,7 +3585,7 @@ function attack() {
     const reachable = m => Math.hypot(m.x + m.w / 2 - px, m.y + m.h / 2 - py) < reach + .5 && clearLine(px, py, m.x + m.w / 2, m.y + m.h / 2);
     const struck = blade.cleave ? [...new Set([target, ...foes().filter(reachable)])] : [target];
     for (const m of struck) strike(m, blade.damage, blade);
-    if (blade.heals) player.hp = Math.min(MAX_HP, player.hp + blade.heals);
+    if (blade.heals) player.hp = Math.min(maxHp(), player.hp + blade.heals);
   }
   if (blade.bolt) loose(14, { damage: Math.ceil(blade.damage * .5), life: .5, pierce: blade.pierce, color: blade.pierce ? '#b46cff' : undefined });
 }
@@ -3350,10 +3634,11 @@ function strike(m, damage, fx = {}, repeat = false) {
 function kill(m) {
   if (!mobs.includes(m)) return;
   mobs.splice(mobs.indexOf(m), 1);
+  questKill(m);
   const x = m.x + m.w / 2, y = m.y + m.h / 2;
   drops.push({ x, y, vy: -6, gold: m.gild || wears('coin') ? Math.round(m.gold * 1.5) : m.gold, age: 0 });
   dropLoot(m);
-  if (wears('tooth')) player.hp = Math.min(MAX_HP, player.hp + 4);
+  if (wears('tooth')) player.hp = Math.min(maxHp(), player.hp + 4);
   burst(x, y, m.tint, 16, 6); pause(.06);
   if (has('siphon')) player.mana = Math.min(MAX_MANA, player.mana + 25);
   if (Math.random() < .3) drops.push({ x: x + .3, y, vy: -8, heart: true, age: 0 });
@@ -3373,7 +3658,7 @@ function hurt(amount, push, ignoreCooldown) {
   if (push) { player.kx = push; player.vy = Math.min(player.vy, -5); }
   if (player.hp > 0) return;
   const lost = Math.ceil(player.gold * .25);
-  player.gold -= lost; player.hp = MAX_HP;
+  player.gold -= lost; player.hp = maxHp();
   raid = null; stopInput(); respawn(); player.oreSight = player.ward = 0; seenAt = ''; saveNow(); // dying ends a raid with no reward
   toast(lost ? 'You died and lost ' + lost + ' gold' : 'You died');
 }
@@ -4027,9 +4312,9 @@ function updateBoss(dt) {
   const px = player.x + PW / 2, py = player.y + PH / 2, a = arena();
   if (!boss) {
     if (!bossDead && insideArena(px, py)) wake();
-    else if (!wardenDead && insideHollow(px, py)) wakeWarden();
+    else if (!wardenDead && insideHollow(px, py)) { if (bossOpen(4)) wakeWarden(); else stillSealed('The Hollow Warden'); }
     // a keeper stirs only when you come close, so a pocket can be explored with care
-    else for (const p of pockets()) if (p.boss && !felled.includes(p.key) && Math.abs(px - p.cx - .5) < (BIG ? 9 : 5.5) && py > p.cy - 1 && py < p.cy + HH + .5) { wakeKeeper(p); break; }
+    else for (const p of pockets()) if (p.boss && !felled.includes(p.key) && Math.abs(px - p.cx - .5) < (BIG ? 9 : 5.5) && py > p.cy - 1 && py < p.cy + HH + .5) { if (bossOpen(p.layer)) wakeKeeper(p); else stillSealed(KEEPERS[p.key].name); break; }
     return;
   }
   if (boss.kind === 'unburied') updateUnburied(dt);
@@ -4081,7 +4366,7 @@ function spill(x, y, piles, gold, hearts) {
 function killBoss() {
   const x = boss.x + boss.w / 2, y = boss.y + boss.h / 2;
   if (boss.kind === 'warden') {
-    leaveBoss(); wardenDead = true; spill(x, y, 8, 30, 3); dropBossLoot('warden', x, y); stir();
+    leaveBoss(); wardenDead = true; spill(x, y, 8, 30, 3); dropBossLoot('warden', x, y); stir(); leaveNote(x, y);
     sfx.roar(); toast('The Warden rests. You hold the Star Seed (see Inventory)'); saveNow(); changed(); return;
   }
   if (boss.kind === 'keeper') {
@@ -4091,7 +4376,7 @@ function killBoss() {
     const ores = fresh ? releaseOre(tier) : '';
     // a first taste of the ores this keeper has woken
     const prize = GATED ? ORE_TIERS[tier] : k.prize, each = GATED ? 4 : 8;
-    spill(x, y, 6, 12 + n * 4, 3); dropBossLoot(key, x, y); stir(ores);
+    spill(x, y, 6, 12 + n * 4, 3); dropBossLoot(key, x, y); stir(ores); leaveNote(x, y);
     for (const ore of prize) player.inv[ore] = (player.inv[ore] || 0) + each;
     sfx.roar(); toast(k.name + ' falls. You take ' + prize.map(id => each + ' ' + TILES[id].name.toLowerCase()).join(' and ')); updateHotbar(); saveNow(); changed(); return;
   }
@@ -4101,7 +4386,7 @@ function killBoss() {
   }
   boss = null; hazards = []; bossDead = true; gainSword('thorn');
   const ores = GATED ? releaseOre(0) : '';
-  dropBossLoot('root', x, y); stir(ores);
+  dropBossLoot('root', x, y); stir(ores); leaveNote(x, y);
   for (let i = 0; i < 6; i++) drops.push({ x: x + (i - 2.5) * .5, y, vy: -9, gold: 10, age: 0 });
   for (let i = 0; i < 3; i++) drops.push({ x: x + i - 1, y, vy: -7, heart: true, age: 0 });
   sfx.roar(); toast('The Rootbound falls. You claim Thornheart.'); updateHotbar(); saveNow(); changed();
@@ -4333,7 +4618,7 @@ function tryGate() {
   if (!c || gateWait > 0) return;
   gateWait = 2;
   if (!citadelKey) {
-    toast(quest < KEY_QUEST ? 'The gate is sealed with an old lock. Press on with your quests (Menu): one will earn the key. Now: ' + QUESTS[quest][0]
+    toast(GATED ? 'The gate is sealed with an old lock. Your story quests will earn the key' : quest < KEY_QUEST ? 'The gate is sealed with an old lock. Press on with your quests (Menu): one will earn the key. Now: ' + QUESTS[quest][0]
       : 'The gate is sealed with an old lock. The key comes with this quest: ' + QUESTS[KEY_QUEST][0]);
     return;
   }
@@ -4409,26 +4694,27 @@ function updateCombat(dt) {
   // Mana returns after a short pause; some enchantments mend you.
   if ((player.castWait -= dt) <= 0) player.mana = Math.min(MAX_MANA, player.mana + 12 * dt);
   const mend = has('glass') ? 1.5 : has('mend') ? .6 : 0;
-  if (mend && player.hp < MAX_HP) player.hp = Math.min(MAX_HP, player.hp + mend * dt);
+  if (mend && player.hp < maxHp()) player.hp = Math.min(maxHp(), player.hp + mend * dt);
   for (const d of drops) {
     d.age += dt;
     const dist = Math.hypot(px - d.x, py - d.y);
-    if (dist < (wears('jungle') && !(d.heart && player.hp >= MAX_HP) ? 8 : 2.5) && d.age > .25) { d.x += (px - d.x) * 8 * dt; d.y += (py - d.y) * 8 * dt; d.vy = 0; }
+    if (dist < (wears('jungle') && !(d.heart && player.hp >= maxHp()) ? 8 : 2.5) && d.age > .25) { d.x += (px - d.x) * 8 * dt; d.y += (py - d.y) * 8 * dt; d.vy = 0; }
     else {
       d.vy = Math.min(d.vy + GRAVITY * dt, 14);
       const ny = d.y + d.vy * dt;
       if (solidAt(Math.floor(d.x), Math.floor(ny + .2))) d.vy = 0; else d.y = ny;
     }
     // A heart waits on the ground while health is full.
-    if (dist < .8 && d.age > .25 && !(d.heart && player.hp >= MAX_HP)) {
-      if (d.heart) { player.hp = Math.min(MAX_HP, player.hp + healing(12)); sfx.heart(); }
+    if (dist < .8 && d.age > .25 && !(d.heart && player.hp >= maxHp())) {
+      if (d.heart) { player.hp = Math.min(maxHp(), player.hp + healing(12)); sfx.heart(); }
       else if (d.item) { player.inv[d.item] = (player.inv[d.item] || 0) + d.n; sfx.coin(); callout(TILES[d.item].name + (d.n > 1 ? ' ×' + d.n : ''), d.x, d.y - .4); updateHotbar(); }
       else if (d.gear) grantGear(d.gear, d.ench);
+      else if (d.scroll) openQuests();
       else { player.gold += d.gold; sfx.coin(); }
       d.taken = true; changed();
     }
   }
-  drops = drops.filter(d => !d.taken && d.age < (d.gear ? 240 : 90));
+  drops = drops.filter(d => !d.taken && d.age < (d.gear || d.scroll ? 600 : 90));
 }
 
 // ---------- Light and atmosphere ----------
@@ -4944,7 +5230,13 @@ function draw() {
     if (!seen(d.x, d.y)) continue;
     const x = d.x * TS - camX, y = d.y * TS - camY, r = TS * .16;
     ctx.fillStyle = d.heart ? '#e8556a' : '#f0c43c';
-    if (d.item || d.gear) {
+    if (d.scroll) {
+      const lift = Math.sin(performance.now() / 300 + d.x * 3) * TS * .06, w = TS * .7;
+      ctx.fillStyle = 'rgba(255,230,160,.35)'; ctx.beginPath(); ctx.arc(x, y + lift, w * .9, 0, 7); ctx.fill();
+      ctx.fillStyle = '#e8dfcc'; ctx.fillRect(x - w / 2, y + lift - w * .4, w, w * .8);
+      ctx.fillStyle = '#c9b98a'; ctx.fillRect(x - w / 2 - 2, y + lift - w * .5, w + 4, w * .18); ctx.fillRect(x - w / 2 - 2, y + lift + w * .32, w + 4, w * .18);
+      ctx.fillStyle = '#6a5a3a'; for (const k of [-.18, 0, .18]) ctx.fillRect(x - w * .3, y + lift + w * k, w * .6, 2);
+    } else if (d.item || d.gear) {
       const bob = Math.sin(performance.now() / 300 + d.x * 3) * TS * .06, size = TS * (d.gear ? .78 : .62);
       if (d.gear) { ctx.fillStyle = d.ench ? 'rgba(190,120,255,.4)' : 'rgba(255,220,120,.3)'; ctx.beginPath(); ctx.arc(x, y + bob, size * .7, 0, 7); ctx.fill(); }
       ctx.imageSmoothingEnabled = false; ctx.drawImage(dropPicture(d), x - size / 2, y - size / 2 + bob, size, size);
@@ -5496,6 +5788,9 @@ function renderInv() {
       return el('div', {}, b, el('small', { textContent: price }));
     };
     $('shopGoods').replaceChildren(...offers().map(([id, n, price], i) => shelf(icon(id), bought.includes(i) ? 'sold' : price + 'g', 'buy:' + i, bought.includes(i))));
+    const asks = handIns();
+    $('shopQuests').replaceChildren(...(asks.length ? [el('h4', { textContent: 'Quest hand-ins' }), ...asks.map(([q, side]) => el('button', { className: 'hand', disabled: !canHand(q), onclick: () => handIn(q, side) },
+      (canHand(q) ? 'Hand over ' : 'Needs ') + wantsText(q) + (side ? ' · side quest' : ' · story')))] : []));
     $('shopSold').replaceChildren(...(sold.length ? sold.map(([key, n, extra], i) => shelf(typeof key === 'string' ? gearInfo(key, n, extra).icon() : icon(key), backPrice(sold[i]) + 'g', 'back:' + i, false)) : [el('small', { textContent: 'Nothing yet' })]));
   }
   // a row or so of empty places is always there to drag into
@@ -5581,16 +5876,16 @@ $('closeInv').onclick = () => { drag?.ghost?.remove(); drag = null; shopMode = f
 
 function eat() {
   if (!(player.inv[FRUIT] > 0)) return;
-  if (player.hp >= MAX_HP) { toast('Your health is full'); return; }
-  player.inv[FRUIT]--; player.hp = Math.min(MAX_HP, player.hp + healing(FRUIT_HEAL));
+  if (player.hp >= maxHp()) { toast('Your health is full'); return; }
+  player.inv[FRUIT]--; player.hp = Math.min(maxHp(), player.hp + healing(FRUIT_HEAL));
   sfx.heart(); changed(); updateHotbar();
 }
 
 function drink() {
   if (!(player.inv[POTION] > 0)) return;
-  if (player.hp >= MAX_HP) { toast('Your health is full'); return; }
+  if (player.hp >= maxHp()) { toast('Your health is full'); return; }
   if (player.potionWait > 0) { toast('Wait ' + Math.ceil(player.potionWait) + 's before another potion'); return; }
-  const healed = Math.min(healing(POTION_HEAL), MAX_HP - player.hp);
+  const healed = Math.min(healing(POTION_HEAL), maxHp() - player.hp);
   player.inv[POTION]--; player.hp += healed; player.potionWait = POTION_WAIT;
   number(player.x + PW / 2, player.y, '+' + Math.round(healed), '#7ee08a');
   burst(player.x + PW / 2, player.y + PH / 2, '#ff8a96', 10, 3);
@@ -5664,6 +5959,7 @@ function openChest(x, y) {
     if (!(now in held)) held[now] = held[k];
     delete held[k];
   }
+  chestNote(x, y); questSearch(x, y);
   saveNow(); stopInput();
   $('chestName').textContent = TILES[get(x, y)].name;
   $('chest').style.display = 'flex'; renderChest(); sfx.place();
@@ -5842,7 +6138,7 @@ function updateDepth() {
   const x = Math.floor(player.x + PW / 2), d = Math.max(0, Math.round(player.y + PH - surface[x]));
   const text = d < 3 ? (raid ? 'Raid!' : (isNight() ? 'Night ' : 'Day ') + day) : 'Layer ' + (layerAt(player.y + PH / 2) + 1) + ' · depth ' + d;
   if (text !== hudText) $('depth').textContent = hudText = text;
-  $('hp').style.width = Math.max(0, player.hp) / MAX_HP * 100 + '%';
+  $('hp').style.width = Math.max(0, player.hp) / maxHp() * 100 + '%';
   const vitals = Math.ceil(player.hp) + ' HP · ' + player.gold + ' gold';
   if ($('vitalText').textContent !== vitals) $('vitalText').textContent = vitals;
   $('boss').style.display = boss ? 'block' : 'none';
@@ -5853,7 +6149,8 @@ function updateDepth() {
 function openMenu() {
   saveNow(); stopInput();
   const deep = bossDead && !wardenDead ? 'The Hollow Warden: at the very bottom, to the ' + (hollow().cx < W / 2 ? 'west' : 'east') : '';
-  $('questText').textContent = quest < QUESTS.length ? 'Quest: ' + QUESTS[quest][0] : 'Every quest is done';
+  const now = currentQuest();
+  $('questText').textContent = GATED ? (now ? 'Quest: ' + objective(now) : '') : quest < QUESTS.length ? 'Quest: ' + QUESTS[quest][0] : 'Every quest is done';
   $('openLore').textContent = 'Lore notes (' + notes.length + ' of ' + NOTES.length + ')';
   $('seedText').textContent = [worldName + ' · seed ' + seed, omen(), deep, ...rumors()].filter(Boolean).join('\n');
   renderWorlds();
@@ -6021,6 +6318,7 @@ function mapMarkers() {
   if (seen(h.cx, h.floor - 3)) marks.push([h.cx, h.floor - 8, 'Warden’s hall', '#9adfff']);
   if (homeStands()) marks.push([home.x, home.y, 'Home', '#ff8a8a', true]);
   if (mark) marks.push([mark.x, mark.y, 'Waypoint', '#7dffc8', true]);
+  for (const q of [currentQuest(), ...openSides()]) { const p = q && pocketOf(q.at); if (p) marks.push([p.cx, p.cy, 'Quest', '#ffd040', true]); }
   if (trader) marks.push([trader.x, trader.y, 'Trader', '#c8a0ff', true]);
   marks.push([player.x + PW / 2, player.y + PH / 2, 'You', '#fff', true]);
   return marks;
