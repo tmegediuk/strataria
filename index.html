@@ -1267,6 +1267,13 @@ function validSale(e) {
 const onTrader = (x, y) => trader && x > trader.x - 1.3 && x < trader.x + trader.w + 1.3 && y > trader.y - 1.6 && y < trader.y + trader.h + 1.2
   && Math.hypot(trader.x - player.x, trader.y - player.y) < 9;
 
+// A tap on the trader opens the shop. Just beside them, a block you are holding is placed instead.
+function shopTap(x, y) {
+  if (!onTrader(x, y)) return false;
+  const body = x > trader.x && x < trader.x + trader.w && y > trader.y && y < trader.y + trader.h, cx = Math.floor(x), cy = Math.floor(y);
+  return body || !(mode() === 'place' && inReach(cx, cy) && canPlace(cx, cy));
+}
+
 // Wake in your bed if it still stands and has room, otherwise at the start.
 function respawn() {
   spawn();
@@ -1892,7 +1899,7 @@ canvas.addEventListener('pointerdown', e => {
     aimStick.id = e.pointerId; aimStick.next = 0; if (autoUse) use(); aimStick.from = { x: e.clientX, y: e.clientY }; aimStick.base = { ox: cursor.ox, oy: cursor.oy }; aimStick.rx = aimStick.ry = 0; moveAim(e);
   } else if (stick.id === null && !pinch && Math.hypot(e.clientX - c.x, e.clientY - c.y) < 88) {
     stick.id = e.pointerId; moveStick(e);
-  } else if (!pinch && !fingers.size && onTrader((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
+  } else if (!pinch && !fingers.size && shopTap((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
     openShop();
     return;
   } else {
@@ -1901,7 +1908,7 @@ canvas.addEventListener('pointerdown', e => {
       pinch = { distance: spread(), zoom };
       pointer.id = null;
     } else if (fingers.size === 1 && !pinch) {
-      Object.assign(pointer, { id: e.pointerId, x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY], start: performance.now() });
+      Object.assign(pointer, { id: e.pointerId, x: e.clientX, y: e.clientY, at: [(e.clientX + camX) / TS, (e.clientY + camY) / TS], from: [e.clientX, e.clientY], start: performance.now() });
     }
   }
   canvas.setPointerCapture(e.pointerId);
@@ -1955,8 +1962,8 @@ canvas.addEventListener('pointermove', e => {
   if (e.pointerId === pointer.id) { pointer.x = e.clientX; pointer.y = e.clientY; }
 });
 // The square under a finger, or else the nearest one that will do, since fingers are blunt.
-function tapped(wx, wy, ok) {
-  let best = null, bestD = .9;
+function tapped(wx, wy, ok, far) {
+  let best = null, bestD = far;
   for (let y = Math.floor(wy) - 1; y <= Math.floor(wy) + 1; y++)
     for (let x = Math.floor(wx) - 1; x <= Math.floor(wx) + 1; x++) {
       if (!inside(x, y) || !explored[idx(x, y)] || !ok(x, y)) continue;
@@ -1965,22 +1972,31 @@ function tapped(wx, wy, ok) {
     }
   return best;
 }
+// The exact square you tap always comes first; only a tap that just misses is nudged to a neighbour.
+function tapAt(wx, wy) {
+  const placing = mode() === 'place';
+  const thing = (x, y) => !boss && inReach(x, y) && (usable(get(x, y)) || get(x, y) === CGATE);
+  const spot = (x, y) => placing && inReach(x, y) && canPlace(x, y);
+  const put = at => { setCursor(at[0] + .5 - player.x - PW / 2, at[1] + .5 - player.y - PH / 2); place(...at); };
+  const x = Math.floor(wx), y = Math.floor(wy);
+  if (inside(x, y) && explored[idx(x, y)]) {
+    if (thing(x, y)) { interact(x, y); return true; }
+    if (spot(x, y)) { put([x, y]); return true; }
+  }
+  if (placing) { const at = tapped(wx, wy, spot, .75); if (at) { put(at); return true; } }
+  else { const at = tapped(wx, wy, thing, .9); if (at) { interact(...at); return true; } }
+  return false;
+}
 function release(e) {
   if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; flickReady = true; }
   if (e.pointerId === aimStick.id) { aimStick.id = null; aimStick.dx = aimStick.dy = 0; }
   if (e.pointerId === pointer.id) {
     pointer.id = null;
     // A quick tap opens or uses what you touched, or puts the block in your hand there.
-    const wx = (pointer.x + camX) / TS, wy = (pointer.y + camY) / TS;
+    // The spot is the one under your finger as it landed, even if the view has scrolled since.
+    const [wx, wy] = pointer.at;
     const tap = e.type === 'pointerup' && performance.now() - pointer.start < 500 && Math.hypot(pointer.x - pointer.from[0], pointer.y - pointer.from[1]) < 24;
-    if (tap) {
-      const thing = tapped(wx, wy, (x, y) => (usable(get(x, y)) || get(x, y) === CGATE) && inReach(x, y));
-      if (thing && !boss) { fingers.delete(e.pointerId); interact(...thing); return; }
-      if (mode() === 'place') {
-        const at = tapped(wx, wy, (x, y) => inReach(x, y) && canPlace(x, y));
-        if (at) { setCursor(at[0] + .5 - player.x - PW / 2, at[1] + .5 - player.y - PH / 2); place(...at); }
-      }
-    }
+    if (tap && tapAt(wx, wy)) { fingers.delete(e.pointerId); return; }
   }
   if (fingers.delete(e.pointerId) && pinch && !fingers.size) {
     pinch = null;
