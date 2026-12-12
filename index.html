@@ -663,11 +663,9 @@ function generate(newSeed) {
   // Trees
   for (let x = 3; x < W - 3; x += 3 + Math.floor(rand() * 6)) {
     if (Math.abs(x - W / 2) < 3 || world[idx(x, surface[x])] !== GRASS) continue;
-    const top = surface[x] - 4 - Math.floor(rand() * 3);
+    const shape = treeShape(x), top = surface[x] - 4 - Math.floor(rand() * 3) - (shape === 2 ? 2 : 0);
     for (let y = top; y < surface[x]; y++) world[idx(x, y)] = TRUNK;
-    for (let dy = -2; dy <= 1; dy++)
-      for (let dx = -2; dx <= 2; dx++)
-        if (Math.abs(dx) + Math.abs(dy) < 4 && get(x + dx, top + dy) === AIR) world[idx(x + dx, top + dy)] = LEAVES;
+    crownOf(shape, x, top, (cx, cy) => { if (get(cx, cy) === AIR) world[idx(cx, cy)] = LEAVES; });
   }
   bossDead = false;
   chests = {};
@@ -1566,12 +1564,19 @@ function tileImage(id, layer, version = 0) {
   else if (id === ENCHANTER) { fill('#4a3a66', 1, 4, 6, 2); fill('#2e2442', 2, 6, 4, 2); fill('#e8dfcc', 2, 3, 4, 1); fill('#b48cff', 3, 1, 1, 1); fill('#b48cff', 5, 0, 1, 1); }
   else if (id === ARROW) { for (let n = 0; n < 5; n++) fill('#8a6439', 1 + n, 6 - n, 1, 1); fill('#cfd8d6', 5, 1, 2, 2); fill('#e8dfcc', 0, 6, 1, 1); fill('#e8dfcc', 1, 7, 1, 1); }
   else if (id === ANVIL) { fill('#8d9096', 0, 3, 8, 2); fill('#62656b', 2, 5, 4, 1); fill('#62656b', 1, 6, 6, 2); } else if (id === TRUNK) { fill('#5b4028', 2, 0, 4, 8); fill('#46301d', 3, 0, 1, 8); speckle('#6e5033', 3); }
-  else if (id === LEAVES) {
-    g.scale(.5, .5); fill('#34491f', 0, 0, 16, 16);
-    for (let i = 0; i < 26; i++) { // overlapping little leaves, ragged at the edges
-      const x = Math.floor(r() * 14), y = Math.floor(r() * 14), shade = ['#2f451f', '#3f5a2c', '#56753a', '#6f9443'][Math.floor(r() * (y < 7 ? 4 : 3))];
-      fill(shade, x, y + 1, 3, 1); fill(shade, x + 1, y, 2, 3);
+  else if (id === LEAVES) { // clumps of foliage, lit from the top left, that wrap so neighbours join up
+    g.scale(.5, .5); fill('#1f3016', 0, 0, 16, 16);
+    const wrap = (X, Y, color) => { for (const ox of [-16, 0, 16]) for (const oy of [-16, 0, 16]) fill(color, X + ox, Y + oy, 1, 1); };
+    for (let k = 0; k < 7; k++) {
+      const cx = Math.floor(r() * 16), cy = Math.floor(r() * 16), R = 3 + Math.floor(r() * 2);
+      for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+        const d = Math.hypot(x, y); if (d > R) continue;
+        const lit = x + y;
+        wrap(cx + x, cy + y, lit > R * .6 ? '#2b4220' : lit < -R * .5 ? '#6f9443' : d > R - 1 ? '#34502a' : '#47672f');
+      }
     }
+    for (let k = 0; k < 16; k++) { const x = Math.floor(r() * 16), y = Math.floor(r() * 16); wrap(x, y, '#97bf5a'); wrap(x + 1, y, '#7ea64a'); }
+    for (let k = 0; k < 4; k++) { const x = Math.floor(r() * 16), y = Math.floor(r() * 16); wrap(x, y, '#15210f'); wrap(x + 1, y + 1, '#15210f'); }
   }
   tileCache.set(key, c);
   return c;
@@ -1633,6 +1638,27 @@ function roundCorner(g, px, py, [a, b], behind) {
 }
 
 // Foliage runs together, and only its outside edge is ragged.
+// Trunks are drawn at 16 dots with bark, a flared root at the foot and the odd branch stub.
+function drawTrunk(g, x, y, px, py) {
+  const r = rng(idx(x, y) * 31 + 7), fill = (color, a, b, w = 1, h = 1) => { g.fillStyle = color; g.fillRect(px + a, py + b, w, h); };
+  const rand = n => Math.floor(r() * n), foot = get(x, y + 1) !== TRUNK, h = (x * 73856093 ^ y * 19349663) >>> 3;
+  const left = 3, width = 10;
+  fill('#5b4028', left, 0, width, 16);
+  fill('#7a5a38', left, 0, 3, 16); fill('#8a6a44', left, 0, 1, 16);
+  fill('#3a2616', left + width - 2, 0, 2, 16);
+  for (let i = 0; i < 3; i++) { const gx = left + 2 + rand(width - 4), gy = rand(10); fill('#46301d', gx, gy, 1, 3 + rand(4)); }
+  for (let i = 0; i < 4; i++) fill('#6e5033', left + 1 + rand(width - 2), rand(15), 1, 1);
+  if (h % 4 === 0) { const ky = 3 + rand(8); fill('#3a2616', left + 2, ky, 3, 3); fill('#241810', left + 3, ky + 1, 1, 1); } // a knot
+  if (h % 6 === 1 && !foot) { // a branch stub to one side, with a leaf at its tip
+    const dir = h % 2 ? 1 : -1, bx = dir > 0 ? left + width : left - 3, by = 4 + rand(5);
+    fill('#5b4028', bx, by, 3, 3); fill('#7a5a38', bx, by, 3, 1); fill('#3a2616', bx, by + 2, 3, 1);
+    fill('#5b4028', dir > 0 ? bx + 2 : bx, by - 2, 1, 2);
+  }
+  if (foot) { // roots spread out at the base
+    for (let k = 0; k < 3; k++) { const w = k + 1; fill('#5b4028', left - w, 12 + k, width + w * 2, 1); fill('#7a5a38', left - w, 12 + k, 1, 1); fill('#3a2616', left + width + w - 1, 12 + k, 1, 1); }
+    fill('#241810', left - 3, 15, 2, 1); fill('#241810', left + width + 1, 15, 2, 1);
+  }
+}
 function ragged(x, y, version) {
   const g = corner.getContext('2d'), r = rng(idx(x, y) * 53 + 1);
   g.clearRect(0, 0, 16, 16); g.drawImage(tileImage(LEAVES, 0, version), 0, 0);
@@ -1693,6 +1719,7 @@ function chunkImage(cx, cy) {
       if (full(x - 1, y)) g.fillRect(px, py, 3, 16);
     }
     if (t === LEAVES) g.drawImage(ragged(x, y, version), px, py);
+    else if (t === TRUNK) drawTrunk(g, x, y, px, py);
     else if (t) g.drawImage(tileImage(t, layerAt(y)), px, py);
     else if (!wet) drawPlant(g, x, y, px, py);
   }
@@ -2003,7 +2030,14 @@ const usable = t => t === BED || t === ENCHANTER || t === RUNE || !!TILES[t]?.ch
 const inReach = (x, y) => Math.hypot(x + .5 - (player.x + PW / 2), y + .5 - (player.y + PH / 2)) <= reachNow();
 
 // A tree's crown: the shape grown around the top of its trunk.
-const crown = (x, y, fn) => { for (let dy = -2; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) < 4 && inside(x + dx, y + dy)) fn(x + dx, y + dy); };
+// Three crowns: the old diamond, a wide round one and a tall oval one. Which a tree gets depends on where it stands.
+const treeShape = x => ((x * 2654435761) >>> 7) % 3;
+const inCrown = (shape, dx, dy) => shape === 0 ? Math.abs(dx) + Math.abs(dy) < 4 && dy >= -2 && dy <= 1
+  : shape === 1 ? dy >= -3 && dy <= 1 && (dx / 3.3) ** 2 + ((dy + 1) / 2.4) ** 2 <= 1
+  : dy >= -4 && dy <= 1 && (dx / 2.4) ** 2 + ((dy + 1.5) / 3.2) ** 2 <= 1;
+const crownOf = (shape, x, y, fn) => { for (let dy = -4; dy <= 1; dy++) for (let dx = -3; dx <= 3; dx++) if (inCrown(shape, dx, dy) && inside(x + dx, y + dy)) fn(x + dx, y + dy); };
+// Any tree might have grown any crown, so leaves are held if any of them would cover them.
+const crown = (x, y, fn) => { for (let dy = -4; dy <= 1; dy++) for (let dx = -3; dx <= 3; dx++) if ((inCrown(0, dx, dy) || inCrown(1, dx, dy) || inCrown(2, dx, dy)) && inside(x + dx, y + dy)) fn(x + dx, y + dy); };
 // Leaves stay only where a standing tree still holds them.
 function shedLeaves(skip) {
   const held = new Set();
