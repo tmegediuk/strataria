@@ -155,6 +155,7 @@
   #panel h4 small { font-weight: 400; color: #8f846c; margin-left: 6px; }
   #panel .sub { display: none; }
   #panel .sub h4 { margin-top: 6px; }
+  #textBackup { display: none; }
   #panel .hint { margin: 4px 0; font-size: 12px; color: #a89c82; }
   #worlds .world small { display: block; color: #8f846c; font-size: 11px; }
   .slider { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
@@ -255,10 +256,16 @@
   </div>
   <div id="menuBackup" class="sub">
     <h4>Backup</h4>
-    <p class="hint">Export copies every world and your character as text. Keep it somewhere safe, such as Notes.</p>
-    <button id="export">Export save</button>
-    <textarea id="saveText" placeholder="Export puts your save here. To restore, paste a save here, then tap Import." autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
-    <button id="import">Import save</button>
+    <p class="hint">A backup file holds every world and your character. Keep it in Files, or AirDrop it to another device.</p>
+    <button id="saveFile">Save backup file</button>
+    <button id="loadFile">Load backup file</button>
+    <input type="file" id="filePick" accept=".txt,.json,text/plain,application/json" hidden>
+    <button id="asText">Copy and paste as text instead</button>
+    <div id="textBackup">
+      <button id="export">Copy save as text</button>
+      <textarea id="saveText" placeholder="To restore, paste a save here, then tap Import." autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <button id="import">Import text</button>
+    </div>
     <button class="back">Back</button>
   </div>
 </div></div>
@@ -6253,17 +6260,22 @@ function updateDepth() {
     $('bossName').textContent = boss.name + (boss.state === 'exposed' || boss.state === 'fallen' ? ' · strike now!' : !calm && boss.move ? ' · ' + boss.move : ''); }
 }
 
+function resetBackup() {
+  pickedSave = '';
+  $('saveText').value = ''; $('import').textContent = 'Import text'; $('loadFile').textContent = 'Load backup file';
+  $('textBackup').style.display = 'none'; $('asText').style.display = 'block';
+}
 function showMenu(view) {
   for (const id of ['menuMain', 'menuSound', 'menuBackup']) $(id).style.display = id === view ? 'block' : 'none';
   $('panel').scrollTop = 0;
 }
 $('openSound').onclick = () => { unlockAudio(); renderSliders(); showMenu('menuSound'); };
-$('openBackup').onclick = () => showMenu('menuBackup');
+$('openBackup').onclick = () => { resetBackup(); showMenu('menuBackup'); };
 for (const b of document.querySelectorAll('#panel .back')) b.onclick = () => showMenu('menuMain');
 function openMenu() {
   saveNow(); stopInput();
   renderWorlds();
-  $('saveText').value = ''; $('import').textContent = 'Import save';
+  resetBackup();
   showMenu('menuMain');
   $('menu').style.display = 'flex';
 }
@@ -6370,9 +6382,43 @@ function importData(text) {
 $('import').onclick = () => {
   const b = $('import');
   if (!$('saveText').value.trim()) { toast('Paste a save into the box first'); return; }
-  if (b.textContent === 'Import save') { b.textContent = 'Tap again to replace saved worlds'; return; }
-  b.textContent = 'Import save';
+  if (b.textContent === 'Import text') { b.textContent = 'Tap again to replace saved worlds'; return; }
+  b.textContent = 'Import text';
   toast(importData($('saveText').value) ? 'Save imported' : 'That is not a valid save');
+};
+$('asText').onclick = () => { $('textBackup').style.display = 'block'; $('asText').style.display = 'none'; };
+
+// A backup as a file. Phones get the share sheet (Save to Files, AirDrop); elsewhere it downloads.
+let pickedSave = '';
+const backupName = () => { const d = new Date(), two = n => String(n).padStart(2, '0');
+  return 'strataria-' + d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + '-' + two(d.getHours()) + two(d.getMinutes()) + '.txt'; };
+$('saveFile').onclick = () => {
+  const file = new File([exportData()], backupName(), { type: 'text/plain' });
+  const download = () => {
+    const url = URL.createObjectURL(file), link = el('a', { href: url, download: file.name });
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast('Saved ' + file.name);
+  };
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] }))
+    navigator.share({ files: [file] }).catch(e => { if (e.name !== 'AbortError') download(); });
+  else download();
+};
+// Picking a file only reads it; a second tap on the button replaces what you have.
+$('loadFile').onclick = () => {
+  if (!pickedSave) { $('filePick').value = ''; $('filePick').click(); return; }
+  const text = pickedSave;
+  resetBackup();
+  toast(importData(text) ? 'Save imported' : 'That is not a valid save');
+};
+$('filePick').onchange = async () => {
+  const file = $('filePick').files[0];
+  if (!file) return;
+  let text = '';
+  try { if (file.size < 2e7) text = await file.text(); if (JSON.parse(text).game !== 'strataria') text = ''; } catch (e) { text = ''; }
+  if (!text) { toast('That file is not a Strataria backup'); return; }
+  pickedSave = text;
+  $('loadFile').textContent = 'Tap again to replace saved worlds';
 };
 
 // ---------- Map ----------
@@ -6428,7 +6474,6 @@ function mapMarkers() {
   if (seen(h.cx, h.floor - 3)) marks.push([h.cx, h.floor - 8, 'Warden’s hall', '#9adfff']);
   if (homeStands()) marks.push([home.x, home.y, 'Home', '#ff8a8a', true]);
   if (mark) marks.push([mark.x, mark.y, 'Waypoint', '#7dffc8', true]);
-  for (const q of [currentQuest(), ...openSides()]) { const p = q && pocketOf(q.at); if (p) marks.push([p.cx, p.cy, 'Quest', '#ffd040', true]); }
   if (trader) marks.push([trader.x, trader.y, 'Trader', '#c8a0ff', true]);
   marks.push([player.x + PW / 2, player.y + PH / 2, 'You', '#fff', true]);
   return marks;
