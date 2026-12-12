@@ -616,7 +616,7 @@ function noise2(s) {
 }
 
 function generate(newSeed) {
-  seed = newSeed; W = NEW_W; H = NEW_H; setScale(10);
+  seed = newSeed; W = NEW_W; H = NEW_H; setScale(11);
   const rand = rng(seed), hill = noise2(seed), cave = noise2(seed + 1), big = noise2(seed + 2);
   world = new Uint8Array(W * H);
   explored = new Uint8Array(W * H);
@@ -739,6 +739,7 @@ function buildArena() {
   for (let y = a.top - 1; y <= a.floor + 1; y++)
     for (let x = a.left - 1; x <= a.right; x++)
       set(x, y, x < a.left || x >= a.right || y < a.top || y >= a.floor ? STONE : AIR);
+  if (RUINS) roughen(a, STONE, set);
   for (const start of BIG ? [a.cx - 18, a.cx - 4, a.cx + 11] : [a.cx - 9, a.cx + 6]) for (let x = start; x < start + (BIG ? 7 : 4); x++) set(x, a.floor - (BIG ? 5 : 4), STONE);
   if (BIG) for (const start of [a.cx - 11, a.cx + 4]) for (let x = start; x < start + 6; x++) set(x, a.floor - 10, STONE);
 
@@ -760,6 +761,17 @@ function buildArena() {
   for (let y = surface[stone] - 3; y < surface[stone]; y++) set(stone, y, RUNE);
   if (!solidAt(stone, surface[stone])) set(stone, surface[stone], STONE);
 }
+// Breaks up a chamber's square outline: a vaulted, uneven roof and filled-in upper corners.
+function roughen(a, wall, set) {
+  const lumps = noise2(seed + 193);
+  for (let x = a.left; x < a.right; x++) {
+    const rise = Math.round(Math.max(0, lumps(x / 7, a.top) - .25) * 11), end = Math.min(x - a.left, a.right - 1 - x);
+    for (let y = a.top - rise; y < a.top; y++) set(x, y, AIR);
+    set(x, a.top - rise - 1, wall);
+    const drop = Math.round(Math.max(0, 9 - end) * .8 + Math.max(0, .55 - lumps(x / 4, a.floor)) * 6);
+    for (let y = a.top - rise; y < a.top - rise + drop; y++) set(x, y, wall);
+  }
+}
 const omen = () => bossDead ? '' : 'Something stirs underground, far to the ' + (arena().side > 0 ? 'east' : 'west');
 
 // ---------- Pockets ----------
@@ -773,8 +785,8 @@ const POCKETS = [
 ];
 // Worlds from before v8 keep their small pockets and arenas; new ones are far larger.
 // v8 worlds are 400 by 400 with big pockets; v9 are 600 by 600 with many huge biomes and the Citadel.
-let BIG = true, HUGE = true, AMOEBA = true, RX = 56, RY = 22, HALL = 24, HH = 7;
-function setScale(v) { AMOEBA = v >= 10; HUGE = v >= 9; BIG = v >= 8; RX = HUGE ? 56 : BIG ? 42 : 22; RY = HUGE ? 22 : BIG ? 17 : 9; HALL = BIG ? 24 : 13; HH = BIG ? 7 : 4; }
+let BIG = true, HUGE = true, AMOEBA = true, RUINS = true, RX = 56, RY = 22, HALL = 24, HH = 7;
+function setScale(v) { RUINS = v >= 11; AMOEBA = v >= 10; HUGE = v >= 9; BIG = v >= 8; RX = HUGE ? 56 : BIG ? 42 : 22; RY = HUGE ? 22 : BIG ? 17 : 9; HALL = BIG ? 24 : 13; HH = BIG ? 7 : 4; }
 let pocketPlaces = [], pocketSeed = null, pocketH = 0, pocketW = 0, pocketBlob = false;
 function pockets() {
   if (pocketSeed !== seed || pocketH !== H || pocketW !== W || pocketBlob !== AMOEBA) {
@@ -827,9 +839,8 @@ function planBiomes() {
   return list;
 }
 function pocketAt(x, y) {
-  const c = HUGE ? citadel() : null;
-  if (c && x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1) return CITADEL_POCKET;
-  return pockets().find(p => p.key === 'dungeon'
+  if (inCitadel(x, y)) return CITADEL_POCKET;
+  return pockets().find(p => p.key === 'dungeon' && !RUINS
     ? Math.abs(x - p.cx) <= RX && Math.abs(y - p.cy) <= RY
     : AMOEBA ? inShape(p, x, y) : ((x - p.cx) / RX) ** 2 + ((y - p.cy) / RY) ** 2 <= 1);
 }
@@ -845,7 +856,7 @@ function shapeOf(p) {
   const taken = [[a.left - 4, a.right + 4, 0, a.floor + 6], [h.left - 4, h.right + 4, h.top - 4, H]];
   if (c) taken.push([c.x0 - 3, c.x1 + 3, c.y0 - 3, c.y1 + 3]);
   for (const q of pockets()) if (q !== p) {
-    const k = q.key === 'dungeon' ? 1 : .55;
+    const k = q.key === 'dungeon' && !RUINS ? 1 : .55;
     taken.push([q.cx - RX * k - 2, q.cx + RX * k + 2, q.cy - RY * k - 2, q.cy + RY * k + 2]);
   }
   return p.shape = { arms, taken, ex, ey, ragged: noise2(seed + 151 + p.cx) };
@@ -866,16 +877,18 @@ function inShape(p, x, y) {
   return !shapeOf(p).taken.some(([x0, x1, y0, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
 }
 // Passages from inside a pocket out to the nearest caves, so it is part of them and needs no digging to enter.
-function openMouths(p, raw, set) {
-  const castle = p.key === 'dungeon', found = [];
-  const solidPocket = (x, y) => pockets().some(q => q.key === 'dungeon' ? Math.abs(x - q.cx) <= RX && Math.abs(y - q.cy) <= RY : inShape(q, x, y));
+function openMouths(p, raw, set, rooms) {
+  const castle = p.key === 'dungeon' && !RUINS, found = [];
+  const solidPocket = (x, y) => pockets().some(q => q.key === 'dungeon' && !RUINS ? Math.abs(x - q.cx) <= RX && Math.abs(y - q.cy) <= RY : inShape(q, x, y));
   const roomy = (x, y) => { let n = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (inside(x + i, y + j) && raw[idx(x + i, y + j)] === AIR) n++; return n >= 11; };
   const open = (x, y) => inside(x, y) && x > 1 && x < W - 2 && y < H - 4 && y > surface[x] + 8 && !insideArena(x, y) && !insideHollow(x, y);
   for (let k = 0; k < 32; k++) {
     const angle = k / 32 * Math.PI * 2, c = Math.cos(angle), s = Math.sin(angle);
     if (castle && Math.abs(c) < .9) continue; // the keep opens through its side doors
     const ex = castle ? 1 : shapeOf(p).ex, ey = castle ? 1 : shapeOf(p).ey;
-    const from = castle ? [p.cx + Math.sign(c) * (RX - 3), p.cy] : [p.cx + c * RX * ex * .4, p.cy + s * RY * ey * .4];
+    // a ruin's passages break out from its outermost rooms
+    const far = rooms && rooms.reduce((a, b) => (b.x - p.cx) * c + (b.y - p.cy) * s > (a.x - p.cx) * c + (a.y - p.cy) * s ? b : a);
+    const from = far ? [far.x, far.y - 1] : castle ? [p.cx + Math.sign(c) * (RX - 3), p.cy] : [p.cx + c * RX * ex * .4, p.cy + s * RY * ey * .4];
     const ux = castle ? Math.sign(c) : c * RX * ex, uy = castle ? s * 40 : s * RY * ey, len = Math.hypot(ux, uy);
     let out = 0;
     for (let d = 3; d < 130 && out < 60; d++) {
@@ -914,12 +927,72 @@ function openMouths(p, raw, set) {
   }
 }
 
+// A ruin: nooks, rooms and great halls set unevenly and joined by crooked corridors and ledged shafts.
+// It depends only on the random stream and bounds given, so the same ruin can be worked out again later.
+function ruinPlan({ r, x0, y0, x1, y1, pitchX, pitchY, fits, start, extra }) {
+  const cols = Math.floor((x1 - x0) / pitchX), rows = Math.floor((y1 - y0) / pitchY), grid = new Map();
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const x = Math.round(x0 + (i + .5) * pitchX + (r() - .5) * pitchX * .6), y = Math.round(y0 + (j + .8) * pitchY + (r() - .5) * pitchY * .4);
+    const roll = r(), a = r(), b = r();
+    const [w, h] = roll < .11 ? [15 + Math.floor(a * 9), 8 + Math.floor(b * 5)] : roll < .6 ? [5 + Math.floor(a * 7), 4 + Math.floor(b * 3)] : [3, 3];
+    if (fits(x, y)) grid.set(i + ',' + j, { i, j, x, y, w, h, links: 0 });
+  }
+  const air = new Set(), ledges = new Set();
+  const plan = { air, ledges, rooms: [], shell: new Set(), start: null };
+  if (!grid.size) return plan;
+  const near = n => Math.hypot(n.x - start[0], n.y - start[1]);
+  plan.start = [...grid.values()].reduce((a, b) => near(b) < near(a) ? b : a);
+  const around = n => [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => grid.get((n.i + a) + ',' + (n.j + b))).filter(Boolean);
+  const reached = new Set([plan.start]), stack = [plan.start], ways = [], joined = new Set();
+  const join = (a, b) => { ways.push([a, b]); a.links++; b.links++; joined.add(a.i + ',' + a.j + ':' + b.i + ',' + b.j); joined.add(b.i + ',' + b.j + ':' + a.i + ',' + a.j); };
+  while (stack.length) {
+    const n = stack[stack.length - 1], opts = around(n).filter(m => !reached.has(m));
+    if (!opts.length) { stack.pop(); continue; }
+    const m = opts[Math.floor(r() * opts.length)];
+    join(n, m); reached.add(m); stack.push(m);
+  }
+  for (const n of reached) for (const m of around(n)) if (reached.has(m) && !joined.has(n.i + ',' + n.j + ':' + m.i + ',' + m.j) && r() < .07) join(n, m);
+  plan.rooms = [...reached];
+  const put = (x, y) => { if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && inside(x, y)) air.add(idx(x, y)); };
+  const ledge = (x, y) => { if (air.has(idx(x, y))) ledges.add(idx(x, y)); };
+  for (const n of plan.rooms) {
+    const half = n.w >> 1;
+    for (let dx = -half; dx <= half; dx++) {
+      // the roof sags and arches unevenly toward the walls
+      const sag = Math.round((Math.abs(dx) / (half + 1)) ** 3 * n.h * .6 + r() * .9);
+      for (let y = Math.min(n.y - 2, n.y - n.h + 1 + sag); y <= n.y; y++) put(n.x + dx, y);
+    }
+  }
+  for (const [a, b] of ways) {
+    const [from, to] = r() < .5 ? [a, b] : [b, a], hi = Math.min(a.y, b.y), lo = Math.max(a.y, b.y);
+    for (let x = Math.min(from.x, to.x) - 1; x <= Math.max(from.x, to.x) + 1; x++) for (let y = from.y - 2; y <= from.y; y++) put(x, y);
+    for (let dx = -1; dx <= 1; dx++) for (let y = hi - 2; y <= lo; y++) put(to.x + dx, y);
+    if (lo - hi < 2) continue;
+    for (let y = lo - 2; y > hi + 2; y -= 3) for (let dx = -1; dx <= 1; dx++) ledge(to.x + dx, y);
+    for (let dx = -1; dx <= 1; dx++) ledge(to.x + dx, hi + 1);
+  }
+  // footholds in the great halls
+  for (const n of plan.rooms) if (n.w >= 15) for (let k = 0; k < 3; k++) {
+    const x = n.x - (n.w >> 1) + 2 + Math.floor(r() * (n.w - 7)), y = n.y - 2 - 3 * Math.floor(r() * 2);
+    for (let i = 0; i < 4; i++) ledge(x + i, y);
+  }
+  extra?.(put, ledge, plan.start);
+  for (const i of air) {
+    const x = i % W, y = (i - x) / W;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (inside(x + dx, y + dy) && !air.has(idx(x + dx, y + dy))) plan.shell.add(idx(x + dx, y + dy));
+  }
+  return plan;
+}
+
 // An open hall in the middle of each keeper's pocket, where it sleeps. Things you built are left alone.
 function carveHall(p) {
   const keep = t => t === TABLE || t === ANVIL || t === ENCHANTER || t === BED || t === BED_END || (t >= WOOD_WALL && t <= BED) || t === PLANK || TILES[t]?.chest;
   const set = (x, y, t) => { if (inside(x, y) && !keep(world[idx(x, y)])) { world[idx(x, y)] = t; } };
+  const rough = RUINS ? noise2(seed + 191) : null;
   for (let x = p.cx - HALL; x <= p.cx + HALL; x++) {
-    for (let y = p.cy - HH; y < p.cy + HH; y++) set(x, y, AIR);
+    // the roof comes down toward the ends and is never straight
+    const top = p.cy - HH + (rough ? Math.round((Math.abs(x - p.cx) / HALL) ** 4 * HH + (rough(x / 5, p.cy) - .5) * 7) : 0);
+    for (let y = top; y < p.cy + HH; y++) set(x, y, AIR);
     set(x, p.cy + HH, p.ground);
   }
   for (const x of BIG ? [p.cx - 20, p.cx - 6, p.cx + 10] : [p.cx - 11, p.cx + 7]) for (let k = 0; k < (BIG ? 6 : 4); k++) set(x + k, p.cy + (BIG ? 2 : 1), PLATFORM);
@@ -941,10 +1014,18 @@ function buildPockets() {
   const raw = AMOEBA ? world.slice() : null; // the caves as they ran before any pocket
   pockets().forEach((p, n) => {
     const r = rng(seed + 31 + n), bumps = noise2(seed + 50 + n);
-    const castle = p.key === 'dungeon', blob = AMOEBA && !castle;
-    const [wide, tall] = blob ? spanOf(p) : [RX, RY];
-    const within = (x, y) => !blob || inShape(p, x, y);
-    if (blob) for (let x = p.cx - wide; x <= p.cx + wide; x++) {
+    const castle = p.key === 'dungeon' && !RUINS, ruin = p.key === 'dungeon' && RUINS, blob = AMOEBA && !castle && !ruin;
+    const [wide, tall] = blob || ruin ? spanOf(p) : [RX, RY];
+    const plan = ruin && ruinPlan({ r: rng(seed + 211 + n), x0: Math.max(3, p.cx - wide), y0: p.cy - tall, x1: Math.min(W - 4, p.cx + wide), y1: Math.min(H - 6, p.cy + tall),
+      pitchX: 11, pitchY: 8, fits: (x, y) => inShape(p, x, y) && inShape(p, x, y - 3), start: [p.cx, p.cy],
+      extra: put => { if (p.boss) for (let x = p.cx - HALL; x <= p.cx + HALL; x++) for (let y = p.cy - HH + 1; y < p.cy + HH; y++) put(x, y); } });
+    const within = (x, y) => ruin ? plan.air.has(idx(x, y)) : !blob || inShape(p, x, y);
+    if (ruin) {
+      // brick lines the ways through; where they cross a cave the wall has fallen in
+      for (const i of plan.shell) if (raw[i] !== AIR) set(i % W, Math.floor(i / W), BRICK);
+      for (const i of plan.air) set(i % W, Math.floor(i / W), plan.ledges.has(i) ? PLATFORM : AIR);
+    }
+    else if (blob) for (let x = p.cx - wide; x <= p.cx + wide; x++) {
       let bottom = null;
       for (let y = p.cy + tall; y >= p.cy - tall && bottom === null; y--) if (inShape(p, x, y)) bottom = y;
       if (bottom === null) continue;
@@ -976,7 +1057,7 @@ function buildPockets() {
         }
       }
     // Ledges to climb on
-    if (!castle) for (let i = 0; i < (BIG ? 14 : 5); i++) {
+    if (!castle && !ruin) for (let i = 0; i < (BIG ? 14 : 5); i++) {
       const x = p.cx - RX + 8 + Math.floor(r() * (RX * 2 - 18)), y = p.cy - 2 + Math.floor(r() * 3);
       for (let k = 0; k < 4; k++) if (within(x + k, y)) set(x + k, y, p.ground);
     }
@@ -988,7 +1069,7 @@ function buildPockets() {
       if (clear) for (let k = 0; k < 4; k++) set(x + k, y, PLATFORM);
     }
     if (p.boss) carveHall(p);
-    if (AMOEBA) openMouths(p, raw, set);
+    if (AMOEBA) openMouths(p, raw, set, ruin && plan.rooms);
     // Plants and fittings
     for (let y = p.cy - tall + 1; y < p.cy + tall; y++)
       for (let x = p.cx - wide + 2; x < p.cx + wide - 1; x++) {
@@ -1063,51 +1144,41 @@ function citadel() {
   citadelFor = [seed, W, H];
   return citadelMemo = { x0, y0, x1: x0 + width - 1, y1: y0 + CIT.wall + rows * pitchY - 1, cols: CIT.cols, rows, pitchX, pitchY, entry, gateX };
 }
-const inCitadel = (x, y) => { const c = HUGE ? citadel() : null; return !!c && x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1; };
+let citadelRuin = null, citadelRuinFor = null;
+// The Citadel's ruin, with a ragged outline that narrows and swells on the way down.
+function citadelPlan() {
+  const c = citadel();
+  if (citadelRuinFor !== c) {
+    const wander = noise2(seed + 403);
+    citadelRuin = ruinPlan({ r: rng(seed + 402), x0: c.x0 + 2, y0: c.y0 + 2, x1: c.x1 - 2, y1: c.y1 - 2, pitchX: 11, pitchY: 9,
+      fits: (x, y) => Math.abs(x - c.gateX) < 16 || (x > c.x0 + wander(y / 26, 1.5) * 44 - 6 && x < c.x1 - wander(y / 26, 9.5) * 44 + 6),
+      start: [c.gateX + 1, c.y0 + 12],
+      extra: (put, ledge, first) => { // the way down from the gate
+        for (let y = c.y0 + 2; y <= first.y; y++) for (let x = c.gateX; x < c.gateX + 3; x++) put(x, y);
+        for (let x = Math.min(first.x, c.gateX) - 1; x <= Math.max(first.x, c.gateX + 2) + 1; x++) for (let y = first.y - 2; y <= first.y; y++) put(x, y);
+        for (let y = first.y - 2; y > c.y0 + 2; y -= 3) for (let x = c.gateX; x < c.gateX + 3; x++) ledge(x, y);
+      } });
+    citadelRuinFor = c;
+  }
+  return citadelRuin;
+}
+const inCitadel = (x, y) => {
+  const c = HUGE ? citadel() : null;
+  if (!c || x < c.x0 || x > c.x1 || y < c.y0 || y > c.y1) return false;
+  if (!RUINS) return true; // older worlds built it as one solid block
+  const plan = citadelPlan(), i = idx(x, y);
+  return plan.air.has(i) || plan.shell.has(i);
+};
 function buildCitadel() {
   const c = citadel();
   if (!c) return;
-  const r = rng(seed + 402), { cols, rows, pitchX, pitchY } = c, wall = CIT.wall;
+  const r = rng(seed + 404), wall = CIT.wall, plan = citadelPlan();
   const set = (x, y, t) => { if (inside(x, y)) world[idx(x, y)] = t; };
-  for (const k of Object.keys(chests)) { const [x, y] = k.split(',').map(Number); if (x >= c.x0 - 1 && x <= c.x1 + 1 && y >= c.y0 - 1 && y <= c.y1 + 1) delete chests[k]; }
-  for (let y = c.y0; y <= c.y1; y++) for (let x = c.x0; x <= c.x1; x++) set(x, y, CBRICK);
-  // A perfect maze of rooms, found by walking and backing up, then a few extra doors so it is not all one road.
-  const N = cols * rows, at = (i, j) => j * cols + i, east = new Uint8Array(N), south = new Uint8Array(N), seen = new Uint8Array(N);
-  const stack = [[c.entry, 0]]; seen[at(c.entry, 0)] = 1;
-  while (stack.length) {
-    const [i, j] = stack[stack.length - 1], opts = [];
-    if (i > 0 && !seen[at(i - 1, j)]) opts.push([i - 1, j, 'W']);
-    if (i < cols - 1 && !seen[at(i + 1, j)]) opts.push([i + 1, j, 'E']);
-    if (j > 0 && !seen[at(i, j - 1)]) opts.push([i, j - 1, 'N']);
-    if (j < rows - 1 && !seen[at(i, j + 1)]) opts.push([i, j + 1, 'S']);
-    if (!opts.length) { stack.pop(); continue; }
-    const [ni, nj, d] = opts[Math.floor(r() * opts.length)];
-    if (d === 'E') east[at(i, j)] = 1; else if (d === 'W') east[at(ni, nj)] = 1; else if (d === 'S') south[at(i, j)] = 1; else south[at(ni, nj)] = 1;
-    seen[at(ni, nj)] = 1; stack.push([ni, nj]);
-  }
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    if (i < cols - 1 && !east[at(i, j)] && r() < .07) east[at(i, j)] = 1;
-    if (j < rows - 1 && !south[at(i, j)] && r() < .05) south[at(i, j)] = 1;
-  }
-  const cell = (i, j) => [c.x0 + wall + i * pitchX, c.y0 + wall + j * pitchY];
-  const links = (i, j) => (i < cols - 1 && east[at(i, j)] ? 1 : 0) + (i > 0 && east[at(i - 1, j)] ? 1 : 0) + (j < rows - 1 && south[at(i, j)] ? 1 : 0) + (j > 0 && south[at(i, j - 1)] ? 1 : 0);
-  const door = []; // cells that have a way up or down, which keep their middle clear
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    const [x, y] = cell(i, j);
-    for (let dy = 0; dy < CIT.cellH; dy++) for (let dx = 0; dx < CIT.cellW; dx++) set(x + dx, y + dy, AIR);
-    if (i < cols - 1 && east[at(i, j)]) for (let dy = 3; dy < CIT.cellH; dy++) for (let dx = CIT.cellW; dx < CIT.cellW + wall; dx++) set(x + dx, y + dy, AIR);
-    if (j < rows - 1 && south[at(i, j)]) {
-      for (let dy = CIT.cellH; dy < CIT.cellH + wall; dy++) for (let dx = 2; dx <= 4; dx++) set(x + dx, y + dy, AIR);
-      const [, ny] = cell(i, j + 1);
-      for (const row of [0, 2, 4]) for (let dx = 2; dx <= 4; dx++) set(x + dx, ny + row, PLATFORM); // a stair of ledges to climb back up
-      door[at(i, j)] = door[at(i, j + 1)] = true;
-    }
-  }
-  // The gate, with ledges beneath it so you can climb back out.
-  const [ex, ey] = cell(c.entry, 0);
-  for (let dy = 0; dy < wall; dy++) for (let dx = 2; dx <= 4; dx++) set(ex + dx, c.y0 + dy, CGATE);
-  for (const row of [0, 2, 4]) for (let dx = 2; dx <= 4; dx++) set(ex + dx, ey + row, PLATFORM);
-  door[at(c.entry, 0)] = true;
+  for (const k of Object.keys(chests)) { const [x, y] = k.split(',').map(Number); if (inCitadel(x, y)) delete chests[k]; }
+  // Unbreakable brick closes it off from everything around, so the gate is the way in.
+  for (const i of plan.shell) world[i] = CBRICK;
+  for (const i of plan.air) world[i] = plan.ledges.has(i) ? PLATFORM : AIR;
+  for (let dy = 0; dy < wall; dy++) for (let x = c.gateX; x < c.gateX + 3; x++) set(x, c.y0 + dy, CGATE);
   // The shaft down from the surface, and a ruined gatehouse standing over it.
   for (let x = c.gateX - 1; x <= c.gateX + 3; x++) for (let y = 0; y < c.y0; y++) set(x, y, AIR);
   let low = H; for (let x = c.gateX - 6; x <= c.gateX + 8; x++) low = Math.min(low, surface[x]);
@@ -1118,24 +1189,23 @@ function buildCitadel() {
   for (const x of [c.gateX - 4, c.gateX + 6]) for (let y = low - 8; y < low - 5; y++) set(x, y, BANNER);
   for (let x = c.gateX - 5; x <= c.gateX + 7; x++) { set(x, low - 9, BRICK); if (x % 2) set(x, low - 10, BRICK); } // an arch with battlements
   // Traps and trimmings, and a few chests at the ends of the roads.
-  const ends = [];
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    const [x, y] = cell(i, j), floor = y + CIT.cellH - 1;
-    if (links(i, j) === 1 && !(i === c.entry && j === 0)) ends.push([i, j]);
-    // Rooms with a way up or down keep their middle clear; their traps go to the edges.
-    const edge = door[at(i, j)] || (i === c.entry && j === 0), side = r() < .5 ? 0 : 5, roll = edge && i === c.entry && j === 0 ? 1 : r();
-    if (roll < .17) for (let dx = edge ? side : 2; dx <= (edge ? side + 1 : 4); dx++) set(x + dx, floor, SPIKES);
-    else if (roll < .3) { // a dart trap in a side wall, aimed across the room
-      const left = r() < .5, wx = left ? x - 1 : x + CIT.cellW;
-      if (world[idx(wx, y + 4)] === CBRICK && (left ? i > 0 : i < cols - 1)) set(wx, y + 4, DARTER);
-    } else if (roll < .4) set(edge ? x + (r() < .5 ? 0 : 6) : x + 1 + Math.floor(r() * 5), floor + 1, VENT);
-    else if (roll < .55) set(x + 1, y, BANNER);
-    if (!edge && r() < .2) for (let dx = 1; dx <= 5; dx += 2) set(x + dx, y + 2, PLATFORM);
+  const open = (x, y) => get(x, y) === AIR;
+  for (const n of plan.rooms) {
+    if (n === plan.start || n.w < 7) continue;
+    const side = r() < .5 ? -1 : 1, roll = r(), x = n.x + side * 2;
+    if (roll < .2) for (let k = 0; k < 2; k++) { if (open(x + side * k, n.y) && get(x + side * k, n.y + 1) === CBRICK) set(x + side * k, n.y, SPIKES); }
+    else if (roll < .42) { // a dart trap in a side wall, aimed along the room
+      let wx = n.x; while (Math.abs(wx - n.x) < 16 && open(wx, n.y - 1)) wx += side;
+      if (get(wx, n.y - 1) === CBRICK && Math.abs(wx - n.x) > 2) set(wx, n.y - 1, DARTER);
+    } else if (roll < .55) { if (open(x, n.y) && get(x, n.y + 1) === CBRICK) set(x, n.y + 1, VENT); }
+    else if (roll < .75 && open(x, n.y - n.h + 2)) set(x, n.y - n.h + 2, BANNER);
   }
+  const ends = plan.rooms.filter(n => n.links === 1 && n !== plan.start);
   for (let k = ends.length - 1; k > 0; k--) { const m = Math.floor(r() * (k + 1)); [ends[k], ends[m]] = [ends[m], ends[k]]; }
-  for (const [i, j] of ends.slice(0, Math.round(cols * rows / 38))) {
-    const [x, y] = cell(i, j), cx = x + 1 + Math.floor(r() * 5), cy = y + CIT.cellH - 1;
-    for (let dx = 0; dx < CIT.cellW; dx++) if (world[idx(x + dx, cy)] === SPIKES || world[idx(x + dx, cy + 1)] === VENT) set(x + dx, cy, AIR);
+  for (const n of ends.slice(0, 15)) {
+    const dx = [2, -2, 1, -1, 0].find(d => open(n.x + d, n.y));
+    if (dx === undefined) continue;
+    const cx = n.x + dx, cy = n.y;
     set(cx, cy + 1, CBRICK); set(cx, cy, CCHEST);
     chests[cx + ',' + cy] = citadelLoot(r, layerAt(cy));
   }
@@ -1168,6 +1238,7 @@ function buildHollow() {
       const side = x < a.left || x >= a.right, door = side && y >= a.floor - 3 && y < a.floor;
       set(x, y, !door && (side || y < a.top || y >= a.floor) ? BRICK : AIR);
     }
+  if (RUINS) roughen(a, BRICK, set);
   for (const start of BIG ? [a.left + 4, a.cx - 3, a.right - 11] : [a.left + 4, a.right - 9]) for (let x = start; x < start + (BIG ? 7 : 5); x++) set(x, a.floor - 4, PLATFORM);
   if (BIG) for (const start of [a.left + 10, a.right - 17]) for (let x = start; x < start + 7; x++) set(x, a.floor - 10, PLATFORM);
   for (const x of [a.left + 1, a.right - 2]) for (let y = a.floor - 3; y < a.floor; y++) set(x, y, RUNE);
@@ -1436,7 +1507,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ v: 10, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, raidDay, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ v: 11, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, raidDay, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -2445,12 +2516,15 @@ function act(dt) {
 }
 
 // ---------- Flowing liquids ----------
-// A liquid cell falls into air below it, and slides sideways towards a drop or when something presses down on it.
+// A liquid cell falls into air below it. Otherwise the whole connected body finds its level: water from its
+// highest point moves to the lowest opening anywhere along it, so it pours out of any gap and fills a basin evenly.
 // Where water and lava touch, the lava turns to obsidian.
 const flowing = new Set();
 function stirLiquid(x, y) {
   for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]])
     if (inside(x + dx, y + dy) && isLiquid(world[idx(x + dx, y + dy)])) flowing.add(idx(x + dx, y + dy));
+  // water lying a little way off along the floor may now have somewhere to run
+  for (let k = 2; k <= 8; k++) for (const sx of [x - k, x + k]) if (inside(sx, y) && isLiquid(world[idx(sx, y)])) flowing.add(idx(sx, y));
 }
 let flowClock = 0, flowStep = 0;
 function tickFlow(dt) {
@@ -2465,6 +2539,7 @@ function tickFlow(dt) {
     const fx = from % W, fy = (from - fx) / W;
     plot(fx, fy); plot(to % W, Math.floor(to / W)); stirLiquid(fx, fy); changed();
   };
+  const settled = [];
   for (const i of cells) {
     const t = world[i];
     if (!isLiquid(t)) continue;
@@ -2480,31 +2555,45 @@ function tickFlow(dt) {
     if (hardened) continue;
     if (t === LAVA && flowStep % 3) { flowing.add(i); continue; } // lava is sluggish
     if (get(x, y + 1) === AIR) { move(i, idx(x, y + 1)); continue; }
-    // Only the top of a stack spreads. It moves over to a lower drop, or when its stack is at least two taller than the one beside it.
-    if (isLiquid(get(x, y - 1))) continue;
-    let mine = 1; while (mine < 12 && get(x, y + mine) === t) mine++;
-    let moved = false, exposed = false;
+    settled.push(i);
+  }
+  const done = new Set();
+  for (const i of settled) if (!done.has(i) && isLiquid(world[i])) level(i, done, move);
+}
+// Moves water within one connected body from high to low.
+function level(start, done, move) {
+  const t = world[start], body = [start], seen = new Set(body), tops = [], gaps = new Set();
+  for (let n = 0; n < body.length && body.length < 3000; n++) {
+    const i = body[n], x = i % W, y = (i - x) / W;
+    done.add(i);
+    if (get(x, y - 1) !== t) tops.push(i);
+    for (const [dx, dy] of SIDES) {
+      const v = get(x + dx, y + dy), j = idx(x + dx, y + dy);
+      if (v === t) { if (!seen.has(j)) { seen.add(j); body.push(j); } }
+      else if (v === AIR) gaps.add(j); // above counts too: water rises to its own level
+    }
+  }
+  const row = i => Math.floor(i / W);
+  tops.sort((a, b) => row(a) - row(b)); // the highest water goes first
+  const low = [...gaps].sort((a, b) => row(b) - row(a) || Math.random() - .5);
+  let moved = 0;
+  while (moved < 4 && moved < low.length && moved < tops.length && row(low[moved]) > row(tops[moved])) { move(tops[moved], low[moved]); moved++; }
+  if (moved) return;
+  // Lying flat: creep along the floor toward a drop.
+  let exposed = false;
+  for (const i of tops.slice(0, 40)) {
+    const x = i % W, y = row(i);
     for (const dx of Math.random() < .5 ? [-1, 1] : [1, -1]) {
-      const sx = x + dx;
-      if (get(sx, y) !== AIR) continue;
-      let run = 0; while (run < 10 && get(sx + dx * run, y) === AIR) run++;
+      if (get(x + dx, y) !== AIR) continue;
+      let run = 0; while (run < 10 && get(x + dx * (1 + run), y) === AIR) run++;
       if (run >= 10) exposed = true; // open flat ground; a pit or small room holds water, so that doesn't count
-      // is there a drop somewhere along the flat floor that way?
-      let drop = false;
-      for (let k = 0; k < 24 && [AIR, t].includes(get(sx + dx * k, y)); k++) if (get(sx + dx * k, y + 1) === AIR) { drop = true; break; }
-      let ly = y; while (ly - y < 40 && get(sx, ly + 1) === AIR) ly++;
-      let there = 0; while (there < 12 && get(sx, ly + 1 + there) === t) there++;
-      if (drop || mine - there >= 2) { move(i, idx(sx, y)); moved = true; break; }
+      for (let k = 1; k < 24 && [AIR, t].includes(get(x + dx * k, y)); k++) if (get(x + dx * k, y + 1) === AIR) { move(i, idx(x + dx, y)); return; }
     }
-    // A small puddle with an open side and nowhere lower to go drains away instead of hovering.
-    if (!moved && exposed) {
-      const body = new Set([i]), queue = [i];
-      while (queue.length && body.size <= 8) {
-        const c = queue.pop(), cx = c % W, cy = (c - cx) / W;
-        for (const [dx, dy] of SIDES) { const n = get(cx + dx, cy + dy) === t ? idx(cx + dx, cy + dy) : -1; if (n >= 0 && !body.has(n)) { body.add(n); queue.push(n); } }
-      }
-      if (body.size <= 8) { world[i] = AIR; plot(x, y); stirLiquid(x, y); burst(x + .5, y + .8, t === LAVA ? '#ff9a3a' : '#a8d8ff', 4, 2); changed(); }
-    }
+  }
+  // A small puddle with an open side and nowhere lower to go drains away instead of hovering.
+  if (exposed && body.length <= 8) for (const i of body) {
+    const x = i % W, y = row(i);
+    world[i] = AIR; plot(x, y); stirLiquid(x, y); burst(x + .5, y + .8, t === LAVA ? '#ff9a3a' : '#a8d8ff', 4, 2); changed();
   }
 }
 
@@ -5371,7 +5460,7 @@ function wakeAll() {
   flowing.clear();
   for (let i = 0; i < world.length; i++) if (isLiquid(world[i])) {
     const x = i % W, y = (i - x) / W;
-    if (get(x, y + 1) === AIR || get(x - 1, y) === AIR || get(x + 1, y) === AIR) flowing.add(i);
+    if (SIDES.some(([a, b]) => get(x + a, y + b) === AIR)) flowing.add(i);
   }
 }
 // Beds from before they were two wide get their other half where there is room.
