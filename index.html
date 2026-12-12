@@ -1398,8 +1398,57 @@ function offers() {
   const r = rng(seed + day * 131), pool = GOODS.slice(1).filter(([id]) => oreOpen(id));
   return [GOODS[0], ...[0, 1, 2].map(() => pool.splice(Math.floor(r() * pool.length), 1)[0]), [POTION, 2, 50]];
 }
-// Anything without a set value changes hands for nothing.
-const worth = (key, n) => (SELL[key] || 0) * (typeof key === 'string' ? 0 : n);
+// Loose blocks go four to the gold piece; chests found in the pockets are worth something for their looks.
+for (const id of [DIRT, SAND, SNOW, MUD, MOSS, BRICK]) SELL[id] = .25;
+for (const id of [VINE_CHEST, SUN_CHEST, MIRE_CHEST, FROST_CHEST, IRON_CHEST]) SELL[id] = 25;
+SELL[CCHEST] = 40; SELL[OBSIDIAN] = 6;
+function materials(grid) { return grid.reduce((sum, c) => sum + (c ? (SELL[c[0]] || 0) * c[1] : 0), 0); }
+// Everything else that can be made sells for a little over what goes into it. Called once the recipes exist.
+function priceItems() {
+  const made = {};
+  for (const r of RECIPES) if (r.gives && !(r.gives in SELL)) {
+    const each = materials(r.grid) * 1.2 / (r.count || 1);
+    made[r.gives] = Math.min(made[r.gives] ?? Infinity, each >= 1 ? Math.round(each) : Math.max(.25, Math.floor(each * 4) / 4));
+  }
+  Object.assign(SELL, made);
+  SELL[WATER_BUCKET] = SELL[LAVA_BUCKET] = SELL[BUCKET];
+  for (const id of PIECES) SELL[id] ??= id === STONE_WALL ? .5 : .25;
+}
+priceItems();
+const worth = (key, n) => typeof key === 'string' ? 0 : Math.floor((SELL[key] || 0) * n);
+// Gear sells for twice its materials. Finds that can't be made are priced by how rare and strong they are.
+const CHARM_PRICE = { coin: 220, tooth: 200, tusk: 180 }; // only monsters and the Citadel have these
+const FLIGHT_PRICE = { patch: 80, silver: 200, ember: 500 };
+const forged = match => { const r = RECIPES.find(match); return r ? Math.ceil(materials(r.grid) * 2) : 0; };
+const bladePrice = id => UNIQUES[id].damage * (/^c(spear|mace|blade|pyre|crown)$/.test(id) ? 12 : 8);
+function basePrice(key, n, extra) {
+  const [kind, id, t] = key.split(':');
+  if (kind === 'sword' || kind === 'bow' || kind === 'wand' || kind === 'pick') return forged(r => r[kind] === n);
+  if (kind === 'u') return bladePrice(id);
+  if (kind === 'a') return forged(r => r.piece === id + ':' + t);
+  if (kind === 'armor') return PART_KEYS.reduce((sum, part) => sum + forged(r => r.piece === part + ':' + n), 0);
+  if (kind === 'f') return Math.max(FLIGHT_PRICE[id], forged(r => r.flight === id));
+  if (kind === 'c') return CHARM_PRICE[id] || 150;
+  return Math.round((extra.reduce((sum, k) => sum + bladePrice(k), 0) + FUSE_COST * SELL[VOID]) * 1.25); // a fused blade
+}
+// An enchantment adds its own price and a quarter again of the piece it sits on.
+function gearPrice(key, n, extra, ench) {
+  const base = basePrice(key, n, extra), spell = ench && enchantInfo(enchantSlot(enchantKey(key, n)), ench);
+  return base + (spell ? spell[1] + Math.round(base / 4) : 0);
+}
+// The name an enchantment is filed under, for a piece as the trader handles it.
+const enchantKey = (key, n) => ['sword', 'bow', 'wand'].includes(key) ? key + ':' + n : /^(u|a|c|f):/.test(key) ? key : null;
+const spellOn = info => player.gearEnch[enchantKey(info.key, info.n)] || '';
+const priceFor = info => gearPrice(info.key, info.n, info.extra, spellOn(info));
+function alreadyHave(key, n) {
+  const [kind, id, t] = key.split(':');
+  if (kind === 'u') return player.uniques.includes(id);
+  if (kind === 'fused') return !!player.fused.length;
+  if (kind === 'a') return player.pieces.includes(id + ':' + t);
+  if (kind === 'c') return player.charms.includes(id);
+  if (kind === 'f') return player.flights.includes(id);
+  return kind !== 'armor' && player[kind] >= n;
+}
 // Finds out in the world are named as a key and, if enchanted, a spell: 'u:cspear', 'a:body:9', 'c:coin', 'f:silver', 'sword:4'.
 const gearParts = k => { const m = /^(sword|bow|wand):(\d+)$/.exec(k); return m ? [m[1], Number(m[2])] : [k, 1]; };
 function validGear(k) {
@@ -1473,7 +1522,9 @@ function giveGear(key, n, extra) {
 }
 function validSale(e) {
   if (!Array.isArray(e) || !Number.isSafeInteger(e[1]) || e[1] <= 0) return false;
-  const [key, n, extra] = e;
+  const [key, n, extra, paid, ench] = e;
+  if (paid !== undefined && !(Number.isSafeInteger(paid) && paid >= 0)) return false;
+  if (ench && !(typeof key === 'string' && enchantKey(key, n) && enchantInfo(enchantSlot(enchantKey(key, n)), ench))) return false;
   if (typeof key !== 'string') return ITEMS.includes(key);
   const [kind, id] = key.split(':');
   const levels = { sword: SWORDS, bow: BOWS, wand: WANDS, pick: PICKS, armor: ARMOR };
@@ -5362,7 +5413,9 @@ function doSell(ref, one) {
   if (!info) return;
   if (info.gear) {
     if (confirmSell !== ref) { confirmSell = ref; renderInfo(); return; } // equipment needs a second tap
-    dropGear(info.key); sold.unshift(info.extra ? [info.key, info.n, info.extra] : [info.key, info.n]);
+    const price = priceFor(info), ench = spellOn(info);
+    delete player.gearEnch[enchantKey(info.key, info.n)]; // the spell leaves with the piece
+    dropGear(info.key); player.gold += price; sold.unshift([info.key, info.n, info.extra || null, price, ench]);
   } else {
     const take = one ? 1 : info.n;
     player.gold += worth(key, take); player.inv[key] -= take; sold.unshift([key, take]);
@@ -5376,11 +5429,13 @@ function doBuy(i) {
   player.gold -= price; player.inv[id] = (player.inv[id] || 0) + n; bought.push(i);
   sfx.coin(); changed(); inspect = null; renderInv();
 }
+// gear comes back for exactly what was paid for it
+const backPrice = ([key, n, , paid]) => typeof key === 'string' ? paid || 0 : worth(key, n);
 function doBack(i) {
-  const [key, n, extra] = sold[i], price = worth(key, n);
-  if (player.gold < price) return;
+  const [key, n, extra, , ench] = sold[i], price = backPrice(sold[i]);
+  if (player.gold < price || (typeof key === 'string' && alreadyHave(key, n))) return;
   player.gold -= price;
-  if (typeof key === 'string') giveGear(key, n, extra); else player.inv[key] = (player.inv[key] || 0) + n;
+  if (typeof key === 'string') { giveGear(key, n, extra); if (ench) player.gearEnch[enchantKey(key, n)] = ench; } else player.inv[key] = (player.inv[key] || 0) + n;
   sold.splice(i, 1); sfx.coin(); changed(); inspect = null; renderInv();
 }
 function renderInfo() {
@@ -5398,9 +5453,9 @@ function renderInfo() {
     const i = Number(ref.slice(5)), entry = sold[i];
     if (!entry) inspect = null;
     else {
-      const [key, n, extra] = entry, price = worth(key, n), gear = typeof key === 'string';
+      const [key, n, extra] = entry, price = backPrice(entry), gear = typeof key === 'string', have = gear && alreadyHave(key, n);
       name = gear ? gearInfo(key, n, extra).name : TILES[key].name + (n > 1 ? ' ×' + n : ''); kind = 'Sold to the trader';
-      lines = ['Buy back for ' + price + ' gold']; acts = [['Buy back for ' + price, () => doBack(i), player.gold < price]];
+      lines = [have ? 'You already have one as good' : 'Buy back for ' + price + ' gold']; acts = [['Buy back for ' + price, () => doBack(i), have || player.gold < price]];
     }
   } else if (ref !== null) {
     const key = refKey(ref);
@@ -5412,12 +5467,13 @@ function renderInfo() {
       else if (wearable(key)) acts.push(['Wear', () => { wear(key); inspect = null; renderInv(); }]);
       else if (ref < BAR) acts.push(['Hold', () => { selectSlot(ref); renderInv(); }, ref === player.hand]);
       const sell = sellOf(key);
-      if (typeof key === 'number') lines = [...lines, SELL[key] ? 'Worth ' + SELL[key] + ' gold each' : 'Worth nothing to the trader'];
+      if (typeof key === 'number') lines = [...lines, !SELL[key] ? 'Worth nothing to the trader' : SELL[key] < 1 ? 'Worth 1 gold for every ' + Math.ceil(1 / SELL[key]) : 'Worth ' + SELL[key] + ' gold each'];
+      else if (sell) lines = [...lines, 'Worth ' + priceFor(sell) + ' gold'];
       if (shopMode) {
         if (sell && !sell.gear) {
           acts.push(['Sell all (+' + worth(key, sell.n) + ')', () => doSell(ref, false)]);
-          if (sell.n > 1) acts.push(['Sell 1 (+' + worth(key, 1) + ')', () => doSell(ref, true)]);
-        } else if (sell) acts.push([confirmSell === ref ? 'Tap again to sell' : 'Sell (+0)', () => doSell(ref, false)]);
+          if (sell.n > 1 && worth(key, 1)) acts.push(['Sell 1 (+' + worth(key, 1) + ')', () => doSell(ref, true)]);
+        } else if (sell) acts.push([(confirmSell === ref ? 'Tap again to sell' : 'Sell') + ' (+' + priceFor(sell) + ')', () => doSell(ref, false)]);
       }
     }
   }
@@ -5440,7 +5496,7 @@ function renderInv() {
       return el('div', {}, b, el('small', { textContent: price }));
     };
     $('shopGoods').replaceChildren(...offers().map(([id, n, price], i) => shelf(icon(id), bought.includes(i) ? 'sold' : price + 'g', 'buy:' + i, bought.includes(i))));
-    $('shopSold').replaceChildren(...(sold.length ? sold.map(([key, n, extra], i) => shelf(typeof key === 'string' ? gearInfo(key, n, extra).icon() : icon(key), worth(key, n) + 'g', 'back:' + i, false)) : [el('small', { textContent: 'Nothing yet' })]));
+    $('shopSold').replaceChildren(...(sold.length ? sold.map(([key, n, extra], i) => shelf(typeof key === 'string' ? gearInfo(key, n, extra).icon() : icon(key), backPrice(sold[i]) + 'g', 'back:' + i, false)) : [el('small', { textContent: 'Nothing yet' })]));
   }
   // a row or so of empty places is always there to drag into
   const size = BAR + Math.ceil((Math.max(0, player.slots.length - BAR) + 3) / 5) * 5;
