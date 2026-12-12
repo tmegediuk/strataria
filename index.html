@@ -654,15 +654,10 @@ const CHAPTERS = [
   ['The old lock', ['Below here the diggers built a fortress to hold what they found. Its gatekeeper left a way back in.', 'We shut a door down here and gave the key away in pieces. Gather them.']],
   ['Toward the Hollow', ['Only the Warden is left between you and the Star Seed. Do not go to it hungry or poorly armed.', 'The last keeper is down. What remains at the bottom has had a long time to think about visitors.']]
 ];
-const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth'];
 const mobName = k => (KINDS[k].name || k[0].toUpperCase() + k.slice(1)).toLowerCase();
 const pocketOf = at => at && pockets().find(p => p.cx === at.cx && p.cy === at.cy);
-function placeHint(at) {
-  const p = pocketOf(at);
-  if (!p) return 'the Sunken Citadel';
-  const side = Math.abs(p.cx - W / 2) < 40 ? 'beneath the start' : p.cx < W / 2 ? 'west of the start' : 'east of the start';
-  return p.name + ' (' + ORDINALS[p.layer] + ' layer, ' + side + ')';
-}
+// Quests name the place and nothing more: finding it is up to you.
+const placeHint = at => pocketOf(at)?.name || 'the Sunken Citadel';
 function mainLine() {
   const stamp = seed + ':' + W + ':' + H;
   if (lineFor === stamp) return lineMemo;
@@ -726,7 +721,7 @@ function stillSealed(name) {
   toast(name + ' does not stir. Your quests are not yet done');
 }
 function bossName(n) {
-  if (n === 4) return 'the Hollow Warden, at the very bottom to the ' + (hollow().cx < W / 2 ? 'west' : 'east');
+  if (n === 4) return 'the Hollow Warden';
   const p = pockets().find(q => q.boss && q.layer === n);
   return p ? KEEPERS[p.key].name.replace(/^The /, 'the ') + ' in ' + placeHint(p) : 'the next keeper';
 }
@@ -858,7 +853,7 @@ function questCard(title, lines, note) {
 }
 function mainCards() {
   if (!GATED) return [questCard('Story', [quest < QUESTS.length ? QUESTS[quest][0] : 'Every quest is done',
-    !bossDead ? omen() : !wardenDead ? 'The Hollow Warden waits at the very bottom, to the ' + (hollow().cx < W / 2 ? 'west' : 'east') : ''])];
+    !bossDead ? omen() : !wardenDead ? 'The Hollow Warden waits at the very bottom' : ''])];
   if (!bossDead) return [questCard('Nothing yet', [omen() + '. Find it and put it down.'])];
   if (finalDead) return [questCard('All is quiet', ['The story of this world is finished.'])];
   if (wardenDead) return [questCard('The Star Seed', ['Carry it up under open sky and use it from your Inventory.'])];
@@ -879,8 +874,7 @@ function openQuests() {
     el('h4', { textContent: 'Side quests' + (done ? ' · ' + done + ' done' : '') }),
     ...(open.length ? open.map(s => questCard(objective(s), [progress(s, s.have), 'Reward: ' + rewardText(s.reward)]))
       : [el('p', { className: 'hint', textContent: 'None at the moment. Notes turn up in treasure chests, and with every ' + NOTE_KILLS + ' creatures you defeat.' })]),
-    el('p', { className: 'hint', textContent: 'Creatures defeated in this world: ' + story.kills }),
-    ...(rumors().length ? [el('h4', { textContent: 'Rumors' }), ...rumors().map(r => el('div', { className: 'hint', textContent: r }))] : []));
+    el('p', { className: 'hint', textContent: 'Creatures defeated in this world: ' + story.kills }));
   $('quests').style.display = 'flex';
 }
 $('closeQuests').onclick = () => { $('quests').style.display = 'none'; };
@@ -1136,7 +1130,7 @@ function roughen(a, wall, set) {
     for (let y = a.top - rise; y < a.top - rise + drop; y++) set(x, y, wall);
   }
 }
-const omen = () => bossDead ? '' : 'Something stirs underground, far to the ' + (arena().side > 0 ? 'east' : 'west');
+const omen = () => bossDead ? '' : 'Something stirs underground';
 
 // ---------- Pockets ----------
 // Where each pocket sits depends only on the seed.
@@ -1482,12 +1476,6 @@ function chestLoot(r, layer, extra) {
   return loot;
 }
 // Vague directions for pockets not yet found.
-function rumors() {
-  const c = HUGE ? citadel() : null;
-  return [...pockets().filter(p => p.lore && !explored[idx(p.cx, p.cy)])
-    .map(p => p.name + ': ' + (p.cx < W / 2 - 30 ? 'west' : p.cx > W / 2 + 30 ? 'east' : 'below the start') + ', layer ' + (layerAt(p.cy) + 1)),
-    ...(c && !explored[idx(c.gateX, c.y0)] ? ['The Sunken Citadel: a ruined gate on the surface, far to the ' + (c.x0 + c.x1 > W ? 'east' : 'west')] : [])];
-}
 
 // ---------- The Sunken Citadel ----------
 // A vast maze of unbreakable brick, cut through whatever lies in its way, with one gate at the very top.
