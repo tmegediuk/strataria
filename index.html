@@ -253,7 +253,7 @@ const CHEST = 20, VINE_CHEST = 21, SUN_CHEST = 22, MIRE_CHEST = 23, FROST_CHEST 
 const MOSS = 26, SAND = 27, SNOW = 28, MUD = 29, BRICK = 30, VINE = 31, CACTUS = 32, REED = 33, ICICLE = 34, SCONCE = 35, BUSH = 36, FRUIT = 37;
 const WOOD_WALL = 38, STONE_WALL = 39, PLATFORM = 40, DOOR = 41, DOOR_TOP = 42, STAIR_R = 43, STAIR_L = 44, ROOF_R = 45, ROOF_L = 46, BED = 47, ARROW = 48, ENCHANTER = 49, POTION = 50, WATER = 51, LAVA = 52, OBSIDIAN = 53;
 const CBRICK = 54, CGATE = 55, SPIKES = 56, DARTER = 57, VENT = 58, CCHEST = 59, BANNER = 60;
-const GEL = 61, FANG = 62, HIDE = 63, ESSENCE = 64, SAC = 65, SHELL = 66, GLAND = 67, SHARD = 68, PLATE = 69, CREST = 70, STEEL = 71, BED_END = 72, RECALL = 73;
+const GEL = 61, FANG = 62, HIDE = 63, ESSENCE = 64, SAC = 65, SHELL = 66, GLAND = 67, SHARD = 68, PLATE = 69, CREST = 70, STEEL = 71, BED_END = 72, RECALL = 73, ROPE = 74, WAYSTONE = 75, COMPASS = 76, BOMB = 77, BUCKET = 78, WATER_BUCKET = 79, LAVA_BUCKET = 80, ORE_POTION = 81, WARD_POTION = 82;
 // Pools lie still: they never flow, and a block placed into one takes its place.
 const isLiquid = t => t === WATER || t === LAVA;
 // A potion heals far more than fruit, but you can't gulp them one after another.
@@ -322,7 +322,9 @@ const TILES = [
     ['Toad gland', '#8aa840'], ['Frost shard', '#bfeaff'], ['Knight plate', '#a8a4c0'], ['Royal crest', '#e8c860'], ['Castle steel', '#9aa6c0']]
     .map(([name, color]) => ({ name, solid: false, time: 0, gives: 0, color })),
   { name: 'Bed', solid: false, time: .8, gives: BED }, // the foot of a bed; BED is its head
-  { name: 'Homing stone', solid: false, time: 0, gives: 0 } // carried, never placed
+  { name: 'Homing stone', solid: false, time: 0, gives: 0 }, // carried, never placed
+  { name: 'Rope', solid: false, time: .15, gives: ROPE },
+  ...['Waypoint stone', 'Treasure compass', 'Bomb', 'Bucket', 'Water bucket', 'Lava bucket', 'Ore-sight potion', 'Lava ward potion'].map(name => ({ name, solid: false, time: 0, gives: 0 }))
 ];
 // Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
 const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
@@ -335,8 +337,8 @@ const MATS = [GEL, FANG, HIDE, ESSENCE, SAC, SHELL, GLAND, SHARD, PLATE, CREST, 
 const FRUIT_HEAL = 25;
 const ORE_COLORS = { [COPPER]: '#d4804a', [TIN]: '#cfd8d6', [IRON]: '#c9a58c' };
 for (let id = SILVER; id <= VOID; id++) ORE_COLORS[id] = TILES[id].color;
-const ITEMS = [FRUIT, POTION, RECALL, ARROW, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS];
-const PLACEABLE = [DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN];
+const ITEMS = [FRUIT, POTION, RECALL, WAYSTONE, COMPASS, ROPE, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET, ORE_POTION, WARD_POTION, ARROW, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS];
+const PLACEABLE = [ROPE, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN];
 // Best pickaxe is used automatically. Order matters: saves store the position in this list.
 const PICKS = [
   { name: 'Wooden pickaxe', tier: 0, speed: 1, reach: 4.5, color: '#8a6439' },
@@ -384,6 +386,13 @@ const RECIPES = [
   { gives: BED, at: TABLE, grid: [0, 0, 0, wood2, wood2, wood2, 0, 0, 0] },
   { gives: POTION, at: TABLE, grid: [0, [FRUIT, 2], 0, 0, [PLANK, 1], 0, 0, 0, 0] },
   { gives: RECALL, at: TABLE, grid: [0, [STONE, 8], 0, 0, [COPPER, 3], 0, 0, 0, 0] },
+  { gives: ROPE, count: 12, at: TABLE, grid: [0, [PLANK, 2], 0, 0, 0, 0, 0, 0, 0] },
+  { gives: WAYSTONE, at: TABLE, grid: [0, [STONE, 8], 0, 0, [TIN, 3], 0, 0, 0, 0] },
+  { gives: COMPASS, at: TABLE, grid: [0, [IRON, 4], 0, 0, [PLANK, 2], 0, 0, 0, 0] },
+  { gives: BOMB, count: 5, at: TABLE, grid: [0, [STONE, 5], 0, 0, [COPPER, 2], 0, 0, 0, 0] },
+  { gives: BUCKET, at: TABLE, grid: [[IRON, 1], 0, [IRON, 1], 0, [IRON, 1], 0, 0, 0, 0] },
+  { gives: ORE_POTION, count: 2, at: TABLE, grid: [0, [FRUIT, 1], 0, 0, [COPPER, 2], 0, 0, 0, 0] },
+  { gives: WARD_POTION, count: 2, at: TABLE, grid: [0, [FRUIT, 1], 0, 0, [TIN, 2], 0, 0, 0, 0] },
   { gives: ARROW, count: 12, at: TABLE, grid: [[STONE, 1], 0, 0, [PLANK, 1], 0, 0, 0, 0, 0] },
   { gives: ARROW, count: 24, at: TABLE, grid: [[FANG, 1], 0, 0, [PLANK, 1], 0, 0, 0, 0, 0] },
   { gives: POTION, count: 2, at: TABLE, grid: [0, [GEL, 3], 0, 0, [FRUIT, 1], 0, 0, 0, 0] },
@@ -528,6 +537,7 @@ const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, i
 let mobs = [], drops = [], spawnTimer = 6;
 let bossDead = false, boss = null, hazards = [];
 let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
+let mark = null, bombs = []; // your waypoint, and lit bombs
 let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
 // Story progress belongs to the world, not the character.
 let felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, citadelKey = false, worldName = 'World 1', slot = 1, storyTimer = 1;
@@ -1252,7 +1262,7 @@ const RAID_CHANCE = .3, BATTER = { [STONE_WALL]: 16 };
 const isNight = () => clock >= DAY;
 // 0 in daylight, 1 deep in the night, with twenty seconds of dusk and dawn.
 const darkness = () => Math.max(0, Math.min(1, Math.min(clock - DAY, CYCLE - clock) / 20 + .2)) * (isNight() ? 1 : 0);
-function resetTime() { clock = 30; day = 1; home = null; raid = null; raidDay = 0; sold = []; bought = []; trader = null; }
+function resetTime() { clock = 30; day = 1; home = null; mark = null; bombs = []; raid = null; raidDay = 0; sold = []; bought = []; trader = null; }
 
 function tickTime(dt) {
   const was = isNight();
@@ -1509,7 +1519,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ v: 11, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, raidDay, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ v: 11, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -1593,6 +1603,7 @@ function apply(w, p) {
   if (Number.isSafeInteger(w.day) && w.day > 0) day = w.day;
   if (Number.isSafeInteger(w.raidDay) && w.raidDay >= 0) raidDay = w.raidDay;
   if (Number.isInteger(w.home?.x) && Number.isInteger(w.home?.y) && inside(w.home.x, w.home.y)) home = { x: w.home.x, y: w.home.y };
+  if (Number.isFinite(w.mark?.x) && Number.isFinite(w.mark?.y) && inside(Math.floor(w.mark.x), Math.floor(w.mark.y))) mark = { x: w.mark.x, y: w.mark.y };
   if (Array.isArray(w.sold)) sold = w.sold.filter(validSale).slice(0, 6);
   if (Array.isArray(w.bought)) bought = w.bought.filter(i => [0, 1, 2, 3].includes(i));
   setScale(w.v);
@@ -1746,6 +1757,12 @@ function tileImage(id, layer, version = 0) {
   else if (id === BUSH) { fill('#355f28', 1, 4, 6, 4); fill('#4a7f36', 2, 3, 4, 2); for (const [x, y] of [[2, 5], [5, 4], [4, 6]]) fill('#e8556a', x, y, 1, 1); }
   else if (id === POTION) { fill('#8a6439', 3, 0, 2, 2); fill('#cfd8d6', 3, 2, 2, 1); fill('#cfd8d6', 2, 3, 4, 1); fill('#cfd8d6', 1, 4, 6, 4); fill('#e04a5a', 2, 4, 4, 3); fill('#ff9aa6', 2, 4, 1, 2); }
   else if (id === RECALL) { fill('#3a4668', 2, 1, 4, 7); fill('#3a4668', 1, 2, 6, 5); fill('#5c6c9c', 2, 2, 4, 5); fill('#9adfff', 3, 3, 2, 1); fill('#e8fbff', 4, 3, 1, 1); fill('#9adfff', 2, 4, 1, 2); fill('#9adfff', 5, 4, 1, 2); fill('#9adfff', 3, 5, 2, 2); }
+  else if (id === ROPE) { fill('#8a6a3c', 3, 0, 2, 8); fill('#b8955c', 3, 0, 1, 8); for (const y of [1, 4, 7]) fill('#5a4224', 3, y, 2, 1); }
+  else if (id === WAYSTONE) { fill('#3a5a52', 2, 1, 4, 7); fill('#3a5a52', 1, 3, 6, 4); fill('#5c8c7c', 2, 2, 4, 5); fill('#7dffc8', 3, 2, 1, 4); fill('#7dffc8', 4, 2, 2, 2); }
+  else if (id === COMPASS) { fill('#8a6a2a', 2, 0, 4, 8); fill('#8a6a2a', 0, 2, 8, 4); fill('#8a6a2a', 1, 1, 6, 6); fill('#f4efe2', 2, 2, 4, 4); fill('#d4423f', 4, 2, 1, 2); fill('#d4423f', 5, 2, 1, 1); fill('#3a3a44', 3, 4, 1, 2); }
+  else if (id === BOMB) { fill('#26262e', 2, 3, 4, 5); fill('#26262e', 1, 4, 6, 3); fill('#5a5a68', 2, 4, 1, 2); fill('#8a6439', 4, 1, 1, 2); fill('#ffb040', 5, 0, 2, 2); }
+  else if (id === BUCKET || id === WATER_BUCKET || id === LAVA_BUCKET) { fill('#8a94a8', 1, 2, 6, 2); fill('#8a94a8', 2, 4, 4, 4); fill('#c4ccdc', 2, 4, 1, 3); fill('#3a3f4c', 2, 2, 4, 1); if (id !== BUCKET) fill(id === WATER_BUCKET ? '#3a8ae0' : '#ff7a1a', 2, 2, 4, 2); fill('#c4ccdc', 1, 0, 1, 2); fill('#c4ccdc', 6, 0, 1, 2); fill('#c4ccdc', 2, 0, 4, 1); }
+  else if (id === ORE_POTION || id === WARD_POTION) { fill('#8a6439', 3, 0, 2, 2); fill('#cfd8d6', 3, 2, 2, 1); fill('#cfd8d6', 2, 3, 4, 1); fill('#cfd8d6', 1, 4, 6, 4); fill(id === ORE_POTION ? '#e8c84a' : '#ff7a2a', 2, 4, 4, 3); fill('#fff4c0', 2, 4, 1, 2); }
   else if (id === FRUIT) { fill('#e8556a', 2, 3, 4, 4); fill('#f58a98', 2, 3, 1, 2); fill('#5da03c', 4, 1, 2, 2); }
   else if (id === WOOD_WALL) { fill('#7a5632', 3, 0, 2, 8); fill('#9a7044', 3, 0, 1, 8); fill('#5a3f24', 3, 3, 2, 1); }
   else if (id === STONE_WALL) { fill('#7d776d', 3, 0, 2, 8); fill('#99938a', 3, 0, 1, 8); fill('#55504a', 3, 2, 2, 1); fill('#55504a', 3, 6, 2, 1); }
@@ -2183,14 +2200,19 @@ function tapped(wx, wy, ok, far) {
 function tapAt(wx, wy) {
   const placing = mode() === 'place';
   const thing = (x, y) => !boss && inReach(x, y) && (usable(get(x, y)) || get(x, y) === CGATE);
-  const spot = (x, y) => placing && inReach(x, y) && canPlace(x, y);
-  const put = at => { setCursor(at[0] + .5 - player.x - PW / 2, at[1] + .5 - player.y - PH / 2); place(...at); };
+  const pail = [BUCKET, WATER_BUCKET, LAVA_BUCKET].includes(handKey());
+  const spot = (x, y) => pail ? bucketFits(x, y) : placing && inReach(x, y) && canPlace(x, y);
+  const put = at => { setCursor(at[0] + .5 - player.x - PW / 2, at[1] + .5 - player.y - PH / 2); if (pail) useBucket(at); else place(...at); };
   const x = Math.floor(wx), y = Math.floor(wy);
   if (inside(x, y) && explored[idx(x, y)]) {
     if (thing(x, y)) { interact(x, y); return true; }
     if (spot(x, y)) { put([x, y]); return true; }
+    if (placing && player.selected === ROPE && get(x, y) === ROPE) { // a tap on a rope lengthens it
+      let end = y; while (get(x, end) === ROPE) end++;
+      if (canPlace(x, end)) { place(x, end); return true; }
+    }
   }
-  if (placing) { const at = tapped(wx, wy, spot, .75); if (at) { put(at); return true; } }
+  if (placing || pail) { const at = tapped(wx, wy, spot, .75); if (at) { put(at); return true; } }
   else { const at = tapped(wx, wy, thing, .9); if (at) { interact(...at); return true; } }
   return false;
 }
@@ -2298,18 +2320,137 @@ const RECALL_TIME = 1.5;
 function recall() {
   if (player.recall) return;
   if (boss || raid) { toast('Not now. Something is after you'); return; }
-  player.recall = { t: 0, x: player.x, y: player.y };
+  player.recall = { t: 0, x: player.x, y: player.y, key: RECALL };
   sfx.heart(); toast(homeStands() ? 'Heading to your bed. Hold still' : 'Heading to the start. Hold still');
 }
 function tickRecall(dt) {
   const spell = player.recall;
   if (!spell) return;
-  if (boss || raid || handKey() !== RECALL || Math.hypot(player.x - spell.x, player.y - spell.y) > .25) { player.recall = null; toast('The stone goes quiet'); return; }
+  if (boss || raid || handKey() !== spell.key || Math.hypot(player.x - spell.x, player.y - spell.y) > .25) { player.recall = null; toast('The stone goes quiet'); return; }
   spell.t += dt;
   burst(player.x + Math.random() * PW, player.y + PH - Math.random() * PH * spell.t / RECALL_TIME, '#9adfff', 2, 1.2);
   if (spell.t < RECALL_TIME) return;
-  respawn(); seenAt = ''; changed(); sfx.heart();
+  if (spell.to) { player.x = spell.to.x; player.y = spell.to.y; settle(); unstick(); } else respawn();
+  seenAt = ''; changed(); sfx.heart();
   burst(player.x + PW / 2, player.y + PH / 2, '#9adfff', 24, 4);
+}
+// The waypoint stone marks where you stand. Used again near your bed or the start, it takes you back there.
+function waypoint() {
+  if (player.recall) return;
+  if (boss || raid) { toast('Not now. Something is after you'); return; }
+  const near = (x, y) => Math.hypot(player.x - x, player.y - y) < 8;
+  if (mark && (homeStands() ? near(home.x, home.y) : near(W / 2, surface[W / 2]))) {
+    player.recall = { t: 0, x: player.x, y: player.y, key: WAYSTONE, to: mark };
+    sfx.heart(); toast('Heading to your waypoint. Hold still');
+    return;
+  }
+  const moved = !!mark;
+  mark = { x: player.x, y: player.y };
+  changed(); sfx.heart(); burst(player.x + PW / 2, player.y + PH / 2, '#7dffc8', 18, 3);
+  toast(moved ? 'Waypoint moved here' : 'Waypoint set. Use the stone near your bed or the start to come back');
+}
+// The treasure compass looks for chests nobody has emptied of their first haul.
+let quarry = null, quarryAt = 0;
+function nearestChest() {
+  if (performance.now() - quarryAt < 500) return quarry;
+  quarryAt = performance.now(); quarry = null;
+  let best = Infinity;
+  for (const [key, held] of Object.entries(chests)) {
+    if (!held.gold && !held.sword) continue;
+    const [x, y] = key.split(',').map(Number), d = Math.hypot(x + .5 - player.x, y + .5 - player.y);
+    if (d < best && TILES[get(x, y)]?.chest && !(!citadelKey && inCitadel(x, y))) { best = d; quarry = { x, y, d }; }
+  }
+  return quarry;
+}
+function seekChest() {
+  const c = nearestChest();
+  if (!c) { toast('The needle spins. No treasure left to find'); return; }
+  const dx = c.x - player.x, dy = c.y - player.y;
+  toast('Treasure ' + Math.round(c.d) + ' blocks away, ' + [Math.abs(dy) > 8 ? (dy > 0 ? 'below' : 'above') : '', Math.abs(dx) > 8 ? (dx > 0 ? 'to the east' : 'to the west') : ''].filter(Boolean).join(' and ') || 'Treasure is very close');
+}
+function drawCompass() {
+  if (handKey() !== COMPASS || inMenu()) return;
+  const c = nearestChest();
+  if (!c || c.d < 3) return;
+  const x = (player.x + PW / 2) * TS - camX, y = (player.y + PH / 2) * TS - camY, a = Math.atan2(c.y + .5 - player.y - PH / 2, c.x + .5 - player.x - PW / 2);
+  ctx.save(); ctx.translate(x + Math.cos(a) * TS * 2.3, y + Math.sin(a) * TS * 2.3); ctx.rotate(a);
+  ctx.fillStyle = '#ffd050'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(TS * .55, 0); ctx.lineTo(-TS * .2, -TS * .38); ctx.lineTo(0, 0); ctx.lineTo(-TS * .2, TS * .38); ctx.closePath(); ctx.stroke(); ctx.fill();
+  ctx.restore();
+  ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.fillStyle = '#ffe9a0';
+  const tx = x + Math.cos(a) * TS * 3.3, ty = y + Math.sin(a) * TS * 3.3 + 4;
+  ctx.strokeText(Math.round(c.d), tx, ty); ctx.fillText(Math.round(c.d), tx, ty);
+}
+// Bombs clear rock your pickaxe could dig, and never touch chests, furniture or anything you have built.
+let bombWait = 0;
+function throwBomb() {
+  if (!(player.inv[BOMB] > 0) || bombWait > 0) return;
+  if (boss) { toast(boss.kind === 'root' ? 'The roots hold fast' : 'Not while it hunts you'); return; }
+  const a = performance.now() < aimed.until ? aimed.angle : player.face < 0 ? Math.PI : 0;
+  bombs.push({ x: player.x + PW / 2, y: player.y + PH * .35, vx: Math.cos(a) * 11, vy: Math.sin(a) * 11 - 4, t: 1.4 });
+  player.inv[BOMB]--; bombWait = .5; player.face = Math.cos(a) < 0 ? -1 : 1;
+  sfx.swing(); changed(); updateHotbar();
+}
+const blastProof = t => t === AIR || isLiquid(t) || TILES[t].time === Infinity || usable(t) || t === PLANK || (t >= WOOD_WALL && t <= BED)
+  || [CBRICK, CGATE, DARTER, VENT].includes(t) || (TILES[t].tier || 0) > PICKS[player.pick].tier;
+function explode(b) {
+  const R = 2.7;
+  for (let y = Math.floor(b.y - R); y <= b.y + R; y++) for (let x = Math.floor(b.x - R); x <= b.x + R; x++)
+    if (inside(x, y) && Math.hypot(x + .5 - b.x, y + .5 - b.y) <= R && !blastProof(get(x, y))) breakTile(x, y, true);
+  const dx = player.x + PW / 2 - b.x;
+  if (Math.hypot(dx, player.y + PH / 2 - b.y) < R) hurt(22, Math.sign(dx) * 8);
+  for (const m of [...mobs]) if (Math.hypot(m.x + m.w / 2 - b.x, m.y + m.h / 2 - b.y) < R + .5) { m.hp -= 30; m.flash = .12; number(m.x + m.w / 2, m.y, 30, '#ffb060'); if (m.hp <= 0) kill(m); }
+  burst(b.x, b.y, '#ffb040', 36, 7); burst(b.x, b.y, '#8a847a', 24, 5); jolt(5); sfx.broke(); sfx.land();
+}
+function updateTools(dt) {
+  bombWait -= dt;
+  if (player.oreSight > 0) player.oreSight -= dt;
+  if (player.ward > 0) player.ward -= dt;
+  for (const b of bombs) {
+    b.t -= dt; b.vy += 24 * dt;
+    const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
+    if (solidAt(Math.floor(nx), Math.floor(b.y))) b.vx *= -.35; else b.x = nx;
+    if (solidAt(Math.floor(b.x), Math.floor(ny))) { b.vy *= -.3; b.vx *= .7; } else b.y = ny;
+    if (b.t <= 0) explode(b);
+  }
+  bombs = bombs.filter(b => b.t > 0);
+}
+// A bucket lifts one block of water or lava and sets it down elsewhere.
+const bucketFits = (x, y) => inside(x, y) && inReach(x, y) && explored[idx(x, y)] &&
+  (handKey() === BUCKET ? isLiquid(get(x, y)) : get(x, y) === AIR && !(handKey() === LAVA_BUCKET && inBody(x, y)));
+function bucketTarget() {
+  const cx = player.x + PW / 2, cy = player.y + PH / 2;
+  const at = [Math.floor(cx + cursor.ox), Math.floor(cy + cursor.oy)];
+  if (bucketFits(...at)) return at;
+  const path = castAim(4.5).open.find(c => bucketFits(...c));
+  if (path || handKey() !== BUCKET) return path || null;
+  const near = []; // otherwise whatever is at your feet or beside you
+  for (let y = Math.floor(player.y); y <= Math.floor(player.y + PH) + 1; y++) for (let x = Math.floor(cx) - 1; x <= Math.floor(cx) + 1; x++) if (bucketFits(x, y)) near.push([x, y]);
+  return near[0] || null;
+}
+function useBucket(at = bucketTarget()) {
+  const key = handKey();
+  if (!at) { toast(key === BUCKET ? 'No water or lava within reach' : 'No room to pour here'); return; }
+  const [x, y] = at;
+  let next = BUCKET;
+  if (key === BUCKET) { next = get(x, y) === LAVA ? LAVA_BUCKET : WATER_BUCKET; world[idx(x, y)] = AIR; }
+  else world[idx(x, y)] = key === LAVA_BUCKET ? LAVA : WATER;
+  invalidate(x, y); if (next === BUCKET) flowing.add(idx(x, y));
+  player.inv[key]--; player.inv[next] = (player.inv[next] || 0) + 1;
+  // what you made stays in your hand
+  const was = player.slots.indexOf(next);
+  if (player.inv[key] <= 0) { if (was >= 0) player.slots[was] = null; player.slots[player.hand] = next; }
+  sfx.splash(); changed(); updateHotbar(); updateWeapon();
+}
+// Ore-sight and lava ward last a minute.
+function quaff(key) {
+  if (!(player.inv[key] > 0)) return;
+  const which = key === ORE_POTION ? 'oreSight' : 'ward';
+  if (player[which] > 5) { toast('Still working'); return; }
+  player.inv[key]--; player[which] = 60;
+  toast(key === ORE_POTION ? 'Ore shines through the dark' : 'Lava cannot burn you');
+  burst(player.x + PW / 2, player.y + PH / 2, key === ORE_POTION ? '#e8c84a' : '#ff7a2a', 12, 3);
+  sfx.heart(); changed(); updateHotbar();
 }
 // Sleeping runs the clock forward to morning and heals you. Moving, jumping or tapping gets you up.
 function sleep(x, y) {
@@ -2353,7 +2494,7 @@ function shedLeaves(skip) {
   for (let i = 0; i < world.length; i++) if (world[i] === LEAVES && !held.has(i)) { world[i] = AIR; gone.push([i % W, Math.floor(i / W)]); }
   return gone;
 }
-function breakTile(x, y) {
+function breakTile(x, y, quiet) {
   seenAt = ''; // a new way through may open up more to see
   const t = get(x, y), color = mapColor(x, y);
   // Cutting a trunk fells everything above the cut.
@@ -2374,7 +2515,8 @@ function breakTile(x, y) {
   }
   if (TILES[t].chest) delete chests[x + ',' + y];
   if (t === BED && home?.x === x && home?.y === y) home = null;
-  sfx.broke(); changed();
+  if (!quiet) sfx.broke();
+  changed();
 }
 
 const freeFor = (x, y) => inside(x, y) && (get(x, y) === AIR || isLiquid(get(x, y)))
@@ -2382,6 +2524,8 @@ const freeFor = (x, y) => inside(x, y) && (get(x, y) === AIR || isLiquid(get(x, 
 // A bed is two blocks side by side on solid ground. Returns the column of its head, or null.
 const bedSpot = (x, y) => [x, x - 1].find(a => [a, a + 1].every(c => freeFor(c, y) && solidAt(c, y + 1))) ?? null;
 function canPlace(x, y) {
+  if (player.selected === ROPE) // hangs from anything beside or above it, and may run past you
+    return inside(x, y) && player.inv[ROPE] > 0 && get(x, y) === AIR && SIDES.some(([a, b]) => solidAt(x + a, y + b) || get(x + a, y + b) === ROPE);
   if (!freeFor(x, y) || !(player.inv[player.selected] > 0)) return false;
   if (player.selected === BED) return bedSpot(x, y) !== null;
   if (player.selected === TABLE || player.selected === ANVIL || player.selected === ENCHANTER || TILES[player.selected].chest) return solidAt(x, y + 1);
@@ -2415,7 +2559,7 @@ function castAim(range) {
     last = key;
     if (!inside(x, y)) return { open, hit: null };
     const t = get(x, y);
-    if (t === AIR || isLiquid(t)) open.push([x, y]); else return { open, hit: [x, y] };
+    if (t === AIR || isLiquid(t) || t === ROPE) open.push([x, y]); else return { open, hit: [x, y] };
   }
   return { open, hit: null };
 }
@@ -2432,8 +2576,9 @@ function digTarget(reach) {
   const can = (x, y) => {
     if (!inside(x, y)) return false;
     const stuck = inBody(x, y) && jammed(x, y);
-    if (!stuck && (inBody(x, y) || !explored[idx(x, y)])) return false;
+    if (!stuck && ((inBody(x, y) && get(x, y) !== ROPE) || !explored[idx(x, y)])) return false;
     const t = get(x, y);
+    if (t === ROPE && !(x === Math.floor(cx + cursor.ox) && y === Math.floor(cy + cursor.oy))) return false; // rope is only cut on purpose
     return t !== AIR && !isLiquid(t) && TILES[t].time !== Infinity && Math.hypot(x + .5 - cx, y + .5 - cy) <= reach;
   };
   const left = Math.floor(player.x), right = Math.floor(player.x + PW - 1e-6), top = Math.floor(player.y), bottom = Math.floor(player.y + PH - 1e-6);
@@ -2481,12 +2626,21 @@ function target() {
   if (how === 'dig') {
     return digTarget(Math.min(6, PICKS[player.pick].reach));
   }
+  if (how === 'place' && player.selected === ROPE) {
+    const at = [Math.floor(player.x + PW / 2 + cursor.ox), Math.floor(player.y + PH / 2 + cursor.oy)];
+    if (inReach(...at) && canPlace(...at) && explored[idx(...at)]) return at;
+  }
   if (how === 'place') return castAim(4.5).open.find(([x, y]) => canPlace(x, y) && explored[idx(x, y)]) || null;
   return null;
 }
 
 function place(x, y) {
   if (!canPlace(x, y)) return;
+  if (player.selected === ROPE) { // it unrolls downward until it meets something
+    for (let n = 0; n < 12 && player.inv[ROPE] > 0 && inside(x, y + n) && get(x, y + n) === AIR; n++) { world[idx(x, y + n)] = ROPE; player.inv[ROPE]--; invalidate(x, y + n); }
+    updateHotbar(); sfx.place(); changed();
+    return;
+  }
   if (player.selected === BED) {
     const head = bedSpot(x, y);
     world[idx(head, y)] = BED; world[idx(head + 1, y)] = BED_END; player.inv[BED]--;
@@ -2511,6 +2665,11 @@ function use() {
   else if (key === FRUIT) eat();
   else if (key === POTION) drink();
   else if (key === RECALL) recall();
+  else if (key === WAYSTONE) waypoint();
+  else if (key === COMPASS) seekChest();
+  else if (key === BOMB) throwBomb();
+  else if (key === BUCKET || key === WATER_BUCKET || key === LAVA_BUCKET) useBucket();
+  else if (key === ORE_POTION || key === WARD_POTION) quaff(key);
   else if (key === 'star') summon();
   else if (wearable(key)) wear(key);
 }
@@ -2655,6 +2814,11 @@ function sheltered(x, y) {
   }
   return built;
 }
+function onRope() {
+  const x = Math.floor(player.x + PW / 2);
+  for (let y = Math.floor(player.y + .1); y <= Math.floor(player.y + PH + .05); y++) if (get(x, y) === ROPE) return true;
+  return false;
+}
 function update(dt) {
   if (player.asleep) { tickSleep(dt); return; }
   const key = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
@@ -2718,7 +2882,12 @@ function update(dt) {
     if (held && player.vy > -5) player.vy = Math.max(-5, player.vy - 80 * dt);
     player.vy = Math.max(-10, Math.min(wet === LAVA ? 2 : down ? 6 : 3, player.vy));
     player.fallTop = player.y; player.jumps = 0; player.flying = false;
-    if (wet === LAVA) hurt(14, 0);
+    if (wet === LAVA && !(player.ward > 0)) hurt(14, 0);
+  }
+  // On a rope you hang, climb with jump or the stick pushed up, and go down with the stick down.
+  if (!dashing && !wet && onRope()) {
+    const up = held || stick.dy < -.5;
+    if (up || down || !wasGrounded) { player.vy = up ? -6.5 : down ? 7 : 0; player.fallTop = player.y; player.jumps = 0; player.jumping = player.flying = false; }
   }
   const ny2 = player.y + player.vy * dt;
   const feet = player.vy > 0 && !down ? player.y + PH : undefined;
@@ -2744,6 +2913,7 @@ function update(dt) {
   if (player.grounded) { player.fuel = FLIGHT[player.flight]?.time || 0; player.airDash = true; }
   if (move || !player.grounded) changed();
   tickRecall(dt);
+  updateTools(dt);
 }
 
 // ---------- Mobs and combat ----------
@@ -3053,7 +3223,7 @@ function hurt(amount, push, ignoreCooldown) {
   if (player.hp > 0) return;
   const lost = Math.ceil(player.gold * .25);
   player.gold -= lost; player.hp = MAX_HP;
-  raid = null; stopInput(); respawn(); seenAt = ''; saveNow(); // dying ends a raid with no reward
+  raid = null; stopInput(); respawn(); player.oreSight = player.ward = 0; seenAt = ''; saveNow(); // dying ends a raid with no reward
   toast(lost ? 'You died and lost ' + lost + ' gold' : 'You died');
 }
 
@@ -4670,10 +4840,10 @@ function draw() {
   drawFog();
   drawMotes();
   // Prospector: ores nearby shine, even through rock you have not seen.
-  if (has('seek')) {
-    const cx = Math.floor(player.x), cy = Math.floor(player.y);
+  if (has('seek') || player.oreSight > 0) {
+    const cx = Math.floor(player.x), cy = Math.floor(player.y), far = player.oreSight > 0 ? 18 : 9;
     ctx.globalAlpha = .45 + .35 * Math.sin(performance.now() / 250);
-    for (let y = cy - 9; y <= cy + 9; y++) for (let x = cx - 9; x <= cx + 9; x++) {
+    for (let y = cy - far; y <= cy + far; y++) for (let x = cx - far; x <= cx + far; x++) {
       const color = ORE_COLORS[get(x, y)];
       if (color) { ctx.fillStyle = color; ctx.fillRect((x + .35) * TS - camX, (y + .35) * TS - camY, TS * .3, TS * .3); }
     }
@@ -4746,6 +4916,23 @@ function draw() {
     ctx.stroke();
   }
 
+  if (mark && explored[idx(Math.floor(mark.x), Math.floor(mark.y))]) { // the waypoint: a small glowing flag
+    const x = (mark.x + PW / 2) * TS - camX, y = (mark.y + PH) * TS - camY;
+    ctx.globalAlpha = .3 + .15 * Math.sin(performance.now() / 300); ctx.fillStyle = '#7dffc8'; ctx.beginPath(); ctx.arc(x, y - TS * .9, TS * .55, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = '#d8d0c0'; ctx.fillRect(x - 1, y - TS * 1.3, 2, TS * 1.3);
+    ctx.fillStyle = '#4ad8a0'; ctx.fillRect(x + 1, y - TS * 1.3, TS * .55, TS * .38);
+  }
+  for (const b of bombs) {
+    const x = b.x * TS - camX, y = b.y * TS - camY;
+    ctx.fillStyle = '#26262e'; ctx.beginPath(); ctx.arc(x, y, TS * .28, 0, 7); ctx.fill();
+    ctx.fillStyle = Math.floor(b.t * 8) % 2 ? '#ffd070' : '#ff5a20'; ctx.fillRect(x, y - TS * .46, TS * .18, TS * .18);
+  }
+  drawCompass();
+  // time left on potions, above your head
+  [[player.oreSight, '#e8c84a'], [player.ward, '#ff7a2a']].filter(([t]) => t > 0).forEach(([t, color], i) => {
+    const x = player.x * TS - camX - 2, y = player.y * TS - camY - 14 - i * 5, w = PW * TS + 4;
+    ctx.fillStyle = '#1c1812'; ctx.fillRect(x, y, w, 3); ctx.fillStyle = color; ctx.fillRect(x, y, w * t / 60, 3);
+  });
   drawFx();
   [camX, camY] = steady;
   const c = stickCentre();
@@ -4961,6 +5148,14 @@ const ITEM_NOTES = {
   [STEEL]: 'Dark castle steel. Citadel armor is forged from it.',
   [FRUIT]: 'Sweet and filling. Hold it and press the action button to eat it.',
   [RECALL]: 'Hold it, press the action button and stand still. It takes you to the bed you last slept in, or to where you first arrived. Never used up.',
+  [ROPE]: 'Place it beside or under something solid and it unrolls downward. Hold jump or push the walking stick up to climb, down to slide.',
+  [WAYSTONE]: 'Use it out in the world to mark the spot. Use it again near your bed, or the start, and stand still to go back.',
+  [COMPASS]: 'Hold it and an arrow points to the nearest chest nobody has opened.',
+  [BOMB]: 'Aim and throw. Clears rock your pickaxe could dig. Chests, furniture and your buildings survive it; you may not.',
+  [BUCKET]: 'Tap water or lava to scoop up a block of it.',
+  [WATER_BUCKET]: 'Tap an open spot to pour. Water turns lava to obsidian.', [LAVA_BUCKET]: 'Tap an open spot to pour. Mind your feet.',
+  [ORE_POTION]: 'For a minute, ore nearby shines even through rock you have not seen.',
+  [WARD_POTION]: 'For a minute, lava cannot burn you.',
   [POTION]: 'A bitter brew that closes wounds fast. You cannot drink another for a while.',
   [ARROW]: 'Fletched shafts for a bow. Every shot uses one.',
   [DIRT]: 'Soft earth. Fill gaps, build up, or wall things in.',
@@ -4990,9 +5185,9 @@ function enchantKeyOf(key) {
 function describe(key) {
   const out = { name: slotName(key), kind: '', lines: [], note: '' };
   if (typeof key === 'number') {
-    out.kind = key === RECALL ? 'Tool' : key === FRUIT ? 'Food' : key === POTION ? 'Potion' : key === ARROW ? 'Ammo' : ORE_COLORS[key] ? 'Ore'
+    out.kind = [RECALL, WAYSTONE, COMPASS, BUCKET, WATER_BUCKET, LAVA_BUCKET, BOMB, ROPE].includes(key) ? 'Tool' : key === ORE_POTION || key === WARD_POTION ? 'Potion' : key === FRUIT ? 'Food' : key === POTION ? 'Potion' : key === ARROW ? 'Ammo' : ORE_COLORS[key] ? 'Ore'
       : TILES[key].chest || [TABLE, ANVIL, ENCHANTER, BED].includes(key) ? 'Furniture' : 'Block';
-    if (key !== RECALL) out.lines.push('You have ' + (player.inv[key] || 0));
+    if (![RECALL, WAYSTONE, COMPASS].includes(key)) out.lines.push('You have ' + (player.inv[key] || 0));
     if (key === FRUIT) out.lines.push('Heals ' + Math.round(healing(FRUIT_HEAL)) + ' health');
     if (key === POTION) out.lines.push('Heals ' + Math.round(healing(POTION_HEAL)) + ' health', POTION_WAIT + ' seconds between potions');
     if (TILES[key].tier) out.lines.push('Needs ' + NEEDS[TILES[key].tier] + ' to mine');
@@ -5243,6 +5438,12 @@ function useLabel() {
   if (typeof key !== 'number') return 'Attack';
   if (key === FRUIT) return 'Eat';
   if (key === RECALL) return 'Go home';
+  if (key === WAYSTONE) return 'Waypoint';
+  if (key === COMPASS) return 'Search';
+  if (key === BOMB) return 'Throw';
+  if (key === BUCKET) return 'Scoop';
+  if (key === WATER_BUCKET || key === LAVA_BUCKET) return 'Pour';
+  if (key === ORE_POTION || key === WARD_POTION) return 'Drink';
   if (key === POTION) return player.potionWait > 0 ? 'Wait ' + Math.ceil(player.potionWait) + 's' : 'Drink';
   return PLACEABLE.includes(key) ? 'Place' : 'Use';
 }
@@ -5364,7 +5565,7 @@ function cost(recipe) {
 // Returns why a recipe cannot be made, or an empty string if it can.
 function blocker(r) {
   if (r.piece && player.pieces.includes(r.piece)) return 'You have this';
-  if (r.gives === RECALL && player.inv[RECALL]) return 'You have this';
+  if ([RECALL, WAYSTONE, COMPASS].includes(r.gives) && player.inv[r.gives]) return 'You have this';
   for (const gear of ['pick', 'sword'])
     if (r[gear] && player[gear] >= r[gear]) return player[gear] === r[gear] ? 'You have this' : 'You have a better one';
   for (const gear of ['bow', 'wand'])
@@ -5498,7 +5699,7 @@ function widenBeds() {
     else if (ok(x - 1)) { world[i - 1] = BED; world[i] = BED_END; if (home?.x === x && home?.y === y) home = { x: x - 1, y }; }
   }
 }
-function enterWorld() { player.asleep = null; widenBeds(); wakeAll(); unstick(); settle(); scanTraps(); shedLeaves(); chunks.clear(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
+function enterWorld() { player.asleep = null; player.oreSight = player.ward = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); scanTraps(); shedLeaves(); chunks.clear(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
 $('openMenu').onclick = openMenu;
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 // Up to three worlds. The character is saved on its own and travels between them.
@@ -5595,7 +5796,7 @@ const mapImage = document.createElement('canvas');
 mapImage.width = W; mapImage.height = H;
 const mapPen = mapImage.getContext('2d');
 const MAP_TILES = { [GRASS]: '#6f9440', [DIRT]: '#7d5a3a', [TRUNK]: '#6e5033', [LEAVES]: '#456332', [PLANK]: '#b0814c', [BEDROCK]: '#2a272c',
-  [TABLE]: '#ffd27a', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [CBRICK]: '#4a5274', [CGATE]: '#e8c860', [SPIKES]: '#b8c0d0', [DARTER]: '#a04030', [VENT]: '#d06a2a', [BED]: '#d05050', [BED_END]: '#d05050', [ENCHANTER]: '#b48cff', [WATER]: '#3a78c8', [LAVA]: '#ff6a1a', [OBSIDIAN]: '#4a3a78' };
+  [TABLE]: '#ffd27a', [ROPE]: '#b8955c', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [CBRICK]: '#4a5274', [CGATE]: '#e8c860', [SPIKES]: '#b8c0d0', [DARTER]: '#a04030', [VENT]: '#d06a2a', [BED]: '#d05050', [BED_END]: '#d05050', [ENCHANTER]: '#b48cff', [WATER]: '#3a78c8', [LAVA]: '#ff6a1a', [OBSIDIAN]: '#4a3a78' };
 function mapColor(x, y) {
   const t = world[idx(x, y)];
   if (t) {
@@ -5624,6 +5825,7 @@ function drawMinimap() {
   mini.drawImage(mapImage, left, top, size, size, 0, 0, size, size);
   const dot = (x, y, color) => { mini.fillStyle = '#000'; mini.fillRect(x - left - 2, y - top - 2, 4, 4); mini.fillStyle = color; mini.fillRect(x - left - 1, y - top - 1, 2, 2); };
   if (homeStands()) dot(home.x, home.y, '#ff6a6a');
+  if (mark) dot(Math.floor(mark.x), Math.floor(mark.y), '#7dffc8');
   if (trader) dot(Math.floor(trader.x + trader.w / 2), Math.floor(trader.y + trader.h / 2), '#c8a0ff');
   dot(Math.floor(px), Math.floor(py), '#fff');
 }
@@ -5640,6 +5842,7 @@ function mapMarkers() {
   if (seen(a.cx, a.floor - 3)) marks.push([a.cx, a.floor - 5, bossDead ? 'Old lair' : 'Lair', '#b8d04a']);
   if (seen(h.cx, h.floor - 3)) marks.push([h.cx, h.floor - 8, 'Warden’s hall', '#9adfff']);
   if (homeStands()) marks.push([home.x, home.y, 'Home', '#ff8a8a', true]);
+  if (mark) marks.push([mark.x, mark.y, 'Waypoint', '#7dffc8', true]);
   if (trader) marks.push([trader.x, trader.y, 'Trader', '#c8a0ff', true]);
   marks.push([player.x + PW / 2, player.y + PH / 2, 'You', '#fff', true]);
   return marks;
