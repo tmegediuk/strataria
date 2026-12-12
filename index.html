@@ -616,7 +616,7 @@ function noise2(s) {
 }
 
 function generate(newSeed) {
-  seed = newSeed; W = NEW_W; H = NEW_H; setScale(9);
+  seed = newSeed; W = NEW_W; H = NEW_H; setScale(10);
   const rand = rng(seed), hill = noise2(seed), cave = noise2(seed + 1), big = noise2(seed + 2);
   world = new Uint8Array(W * H);
   explored = new Uint8Array(W * H);
@@ -773,13 +773,13 @@ const POCKETS = [
 ];
 // Worlds from before v8 keep their small pockets and arenas; new ones are far larger.
 // v8 worlds are 400 by 400 with big pockets; v9 are 600 by 600 with many huge biomes and the Citadel.
-let BIG = true, HUGE = true, RX = 56, RY = 22, HALL = 24, HH = 7;
-function setScale(v) { HUGE = v >= 9; BIG = v >= 8; RX = HUGE ? 56 : BIG ? 42 : 22; RY = HUGE ? 22 : BIG ? 17 : 9; HALL = BIG ? 24 : 13; HH = BIG ? 7 : 4; }
-let pocketPlaces = [], pocketSeed = null, pocketH = 0, pocketW = 0;
+let BIG = true, HUGE = true, AMOEBA = true, RX = 56, RY = 22, HALL = 24, HH = 7;
+function setScale(v) { AMOEBA = v >= 10; HUGE = v >= 9; BIG = v >= 8; RX = HUGE ? 56 : BIG ? 42 : 22; RY = HUGE ? 22 : BIG ? 17 : 9; HALL = BIG ? 24 : 13; HH = BIG ? 7 : 4; }
+let pocketPlaces = [], pocketSeed = null, pocketH = 0, pocketW = 0, pocketBlob = false;
 function pockets() {
-  if (pocketSeed !== seed || pocketH !== H || pocketW !== W) {
+  if (pocketSeed !== seed || pocketH !== H || pocketW !== W || pocketBlob !== AMOEBA) {
     pocketPlaces = HUGE ? planBiomes() : planOld();
-    pocketSeed = seed; pocketH = H; pocketW = W;
+    pocketSeed = seed; pocketH = H; pocketW = W; pocketBlob = AMOEBA;
   }
   return pocketPlaces;
 }
@@ -800,7 +800,7 @@ function planBiomes() {
     for (let tries = 0; tries < 500; tries++) {
       const cx = RX + 6 + Math.floor(r() * (W - 2 * RX - 12)), cy = lo + Math.floor(r() * (hi - lo + 1)), b = boxOf(cx, cy);
       if (avoid.some(o => clash(b, o, 0)) || list.some(o => clash(b, boxOf(o.cx, o.cy), 4))) continue;
-      if ((boss || keepClear) && c && clash(b, c, 10)) continue;
+      if (c && ((boss || keepClear) ? clash(b, c, 10) : AMOEBA && clash(b, c, -14))) continue; // the Citadel would bury it
       list.push({ ...theme, cx, cy, layer, boss, lore: false });
       return;
     }
@@ -831,7 +831,87 @@ function pocketAt(x, y) {
   if (c && x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1) return CITADEL_POCKET;
   return pockets().find(p => p.key === 'dungeon'
     ? Math.abs(x - p.cx) <= RX && Math.abs(y - p.cy) <= RY
-    : ((x - p.cx) / RX) ** 2 + ((y - p.cy) / RY) ** 2 <= 1);
+    : AMOEBA ? inShape(p, x, y) : ((x - p.cx) / RX) ** 2 + ((y - p.cy) / RY) ** 2 <= 1);
+}
+// New worlds give each pocket its own lopsided shape: a few arms of differing length reach out from a middle body.
+function shapeOf(p) {
+  if (p.shape) return p.shape;
+  const r = rng(seed + 131 + p.cx * 7 + p.cy * 1009), count = 3 + Math.floor(r() * 3), turn = r() * Math.PI * 2;
+  const arms = Array.from({ length: count }, (_, i) => ({ a: turn + (i + (r() - .5) * .7) / count * Math.PI * 2, long: .3 + r() * .6, wide: .22 + r() * .22 }));
+  // some sprawl wide, others run tall; a keeper's pocket stays broad enough for its hall
+  const ex = p.boss ? .95 : .6 + r() * .45, ey = p.boss ? 1.3 : .9 + r() * .9;
+  const a = arena(), h = hollow(), c = citadel();
+  // ground that belongs to something else
+  const taken = [[a.left - 4, a.right + 4, 0, a.floor + 6], [h.left - 4, h.right + 4, h.top - 4, H]];
+  if (c) taken.push([c.x0 - 3, c.x1 + 3, c.y0 - 3, c.y1 + 3]);
+  for (const q of pockets()) if (q !== p) {
+    const k = q.key === 'dungeon' ? 1 : .55;
+    taken.push([q.cx - RX * k - 2, q.cx + RX * k + 2, q.cy - RY * k - 2, q.cy + RY * k + 2]);
+  }
+  return p.shape = { arms, taken, ex, ey, ragged: noise2(seed + 151 + p.cx) };
+}
+// How far inside its edge a spot is, as a share of the pocket's half-size. Negative is outside.
+function depthIn(p, x, y) {
+  const s = shapeOf(p), u = (x - p.cx) / (RX * s.ex), v = (y - p.cy) / (RY * s.ey), angle = Math.atan2(v, u);
+  let arm = 0;
+  for (const m of s.arms) { const off = Math.atan2(Math.sin(angle - m.a), Math.cos(angle - m.a)); arm = Math.max(arm, m.long * Math.exp(-((off / m.wide) ** 2))); }
+  return .68 + arm + (s.ragged(x / 7, y / 7) - .5) * .22 - Math.hypot(u, v);
+}
+// Half the width and height of the box a shaped pocket fits in: no arm goes past 1.75 half-sizes.
+const spanOf = p => [Math.ceil(RX * shapeOf(p).ex * 1.75), Math.ceil(RY * shapeOf(p).ey * 1.75)];
+function inShape(p, x, y) {
+  const [wide, tall] = spanOf(p);
+  if (Math.abs(x - p.cx) > wide || Math.abs(y - p.cy) > tall) return false;
+  if (x < 2 || x >= W - 2 || y >= H - 3 || y < surface[x] + 10 || depthIn(p, x, y) < 0) return false;
+  return !shapeOf(p).taken.some(([x0, x1, y0, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+}
+// Passages from inside a pocket out to the nearest caves, so it is part of them and needs no digging to enter.
+function openMouths(p, raw, set) {
+  const castle = p.key === 'dungeon', found = [];
+  const solidPocket = (x, y) => pockets().some(q => q.key === 'dungeon' ? Math.abs(x - q.cx) <= RX && Math.abs(y - q.cy) <= RY : inShape(q, x, y));
+  const roomy = (x, y) => { let n = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (inside(x + i, y + j) && raw[idx(x + i, y + j)] === AIR) n++; return n >= 11; };
+  const open = (x, y) => inside(x, y) && x > 1 && x < W - 2 && y < H - 4 && y > surface[x] + 8 && !insideArena(x, y) && !insideHollow(x, y);
+  for (let k = 0; k < 32; k++) {
+    const angle = k / 32 * Math.PI * 2, c = Math.cos(angle), s = Math.sin(angle);
+    if (castle && Math.abs(c) < .9) continue; // the keep opens through its side doors
+    const ex = castle ? 1 : shapeOf(p).ex, ey = castle ? 1 : shapeOf(p).ey;
+    const from = castle ? [p.cx + Math.sign(c) * (RX - 3), p.cy] : [p.cx + c * RX * ex * .4, p.cy + s * RY * ey * .4];
+    const ux = castle ? Math.sign(c) : c * RX * ex, uy = castle ? s * 40 : s * RY * ey, len = Math.hypot(ux, uy);
+    let out = 0;
+    for (let d = 3; d < 130 && out < 60; d++) {
+      const x = Math.round(from[0] + ux / len * d), y = Math.round(from[1] + uy / len * d);
+      if (!open(x, y)) break;
+      if (solidPocket(x, y)) continue;
+      out++;
+      if (out > 2 && raw[idx(x, y)] === AIR && roomy(x, y)) { found.push({ angle, from, to: [x, y], cost: d + Math.abs(uy / len) * 25 }); break; }
+    }
+  }
+  const chosen = [];
+  for (const m of found.sort((a, b) => a.cost - b.cost)) {
+    if (chosen.some(n => Math.abs(Math.atan2(Math.sin(m.angle - n.angle), Math.cos(m.angle - n.angle))) < 1.3)) continue;
+    chosen.push(m);
+    if (chosen.length === 3) break;
+  }
+  const wind = noise2(seed + 171);
+  for (const { from, to } of chosen) {
+    const ax = to[0] - from[0], ay = to[1] - from[1], long = Math.hypot(ax, ay), steps = Math.ceil(long), path = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, sway = (wind(i / 9, p.cx + to[0]) - .5) * 7 * Math.sin(Math.PI * t);
+      const x = Math.round(from[0] + ax * t - ay / long * sway), y = Math.round(from[1] + ay * t + ax / long * sway);
+      path.push([x, y]);
+      for (let j = -3; j <= 3; j++) for (let k = -3; k <= 3; k++) {
+        if (k * k + j * j > 7.5 || !open(x + k, y + j)) continue;
+        set(x + k, y + j, AIR); raw[idx(x + k, y + j)] = AIR; // later pockets leave the passage clear
+      }
+    }
+    // ledges up the steep ones
+    if (Math.abs(ay) < Math.abs(ax) * .6) continue;
+    let last = from[1];
+    for (const [x, y] of path) if (Math.abs(y - last) >= 3) {
+      last = y;
+      for (let k = -2; k <= 2; k++) if (get(x + k, y) === AIR) set(x + k, y, PLATFORM);
+    }
+  }
 }
 
 // An open hall in the middle of each keeper's pocket, where it sleeps. Things you built are left alone.
@@ -858,10 +938,25 @@ function carveHall(p) {
 function buildPockets() {
   const keep = t => t === TABLE || t === ANVIL || t === ENCHANTER || TILES[t]?.chest;
   const set = (x, y, t) => { if (inside(x, y) && !keep(world[idx(x, y)])) world[idx(x, y)] = t; };
+  const raw = AMOEBA ? world.slice() : null; // the caves as they ran before any pocket
   pockets().forEach((p, n) => {
     const r = rng(seed + 31 + n), bumps = noise2(seed + 50 + n);
-    const castle = p.key === 'dungeon';
-    for (let y = p.cy - RY - 2; y <= p.cy + RY + 2; y++)
+    const castle = p.key === 'dungeon', blob = AMOEBA && !castle;
+    const [wide, tall] = blob ? spanOf(p) : [RX, RY];
+    const within = (x, y) => !blob || inShape(p, x, y);
+    if (blob) for (let x = p.cx - wide; x <= p.cx + wide; x++) {
+      let bottom = null;
+      for (let y = p.cy + tall; y >= p.cy - tall && bottom === null; y--) if (inShape(p, x, y)) bottom = y;
+      if (bottom === null) continue;
+      // the floor follows the shape down into its arms, and caves running through are left open
+      const floor = Math.max(p.cy + 6, bottom - 6) + Math.round((bumps(x / 6, 0) - .5) * 5);
+      for (let y = p.cy - tall; y <= bottom; y++) {
+        if (!inShape(p, x, y)) continue;
+        const rock = depthIn(p, x, y) < .12 || y >= floor || (y < p.cy - 10 && bumps(x / 3, y / 3) > .62);
+        set(x, y, rock && raw[idx(x, y)] !== AIR ? p.ground : AIR);
+      }
+    }
+    else for (let y = p.cy - RY - 2; y <= p.cy + RY + 2; y++)
       for (let x = p.cx - RX - 2; x <= p.cx + RX + 2; x++) {
         const dx = x - p.cx, dy = y - p.cy;
         if (castle) {
@@ -870,7 +965,7 @@ function buildPockets() {
           const row = dy + RY, span = BIG ? 8 : 6, floor = row % span === 0, edge = Math.abs(dx) >= RX - 1 || Math.abs(dy) === RY;
           const gap = floor && ((dx + RX + (row / span) * 11) % 19) < (BIG ? 6 : 4);
           const cross = (dx + RX) % (BIG ? 22 : 15) === 0 && row % span < span / 2;
-          set(x, y, edge || (floor && !gap) || cross ? BRICK : AIR);
+          set(x, y, (edge && !(AMOEBA && raw[idx(x, y)] === AIR)) || (floor && !gap) || cross ? BRICK : AIR);
           if (Math.abs(dy) <= 2 + (BIG ? 2 : 0) && Math.abs(dx) >= RX - 1) set(x, y, AIR); // side entrances
         } else {
           const d = (dx / RX) ** 2 + (dy / RY) ** 2;
@@ -883,13 +978,21 @@ function buildPockets() {
     // Ledges to climb on
     if (!castle) for (let i = 0; i < (BIG ? 14 : 5); i++) {
       const x = p.cx - RX + 8 + Math.floor(r() * (RX * 2 - 18)), y = p.cy - 2 + Math.floor(r() * 3);
-      for (let k = 0; k < 4; k++) set(x + k, y, p.ground);
+      for (let k = 0; k < 4; k++) if (within(x + k, y)) set(x + k, y, p.ground);
+    }
+    // more footholds through the arms
+    if (blob) for (let i = 0; i < 90; i++) {
+      const x = p.cx - wide + Math.floor(r() * wide * 2), y = p.cy - tall + Math.floor(r() * tall * 2);
+      let clear = true;
+      for (let k = 0; k < 4 && clear; k++) for (let j = -2; j <= 2; j++) if (!inShape(p, x + k, y + j) || get(x + k, y + j) !== AIR) { clear = false; break; }
+      if (clear) for (let k = 0; k < 4; k++) set(x + k, y, PLATFORM);
     }
     if (p.boss) carveHall(p);
+    if (AMOEBA) openMouths(p, raw, set);
     // Plants and fittings
-    for (let y = p.cy - RY + 1; y < p.cy + RY; y++)
-      for (let x = p.cx - RX + 2; x < p.cx + RX - 1; x++) {
-        if (get(x, y) !== AIR) continue;
+    for (let y = p.cy - tall + 1; y < p.cy + tall; y++)
+      for (let x = p.cx - wide + 2; x < p.cx + wide - 1; x++) {
+        if (!within(x, y) || get(x, y) !== AIR) continue;
         const floor = solidAt(x, y + 1), roof = solidAt(x, y - 1), roll = r();
         const hanging = p.deco === VINE || p.deco === ICICLE;
         if (floor && roll < .06) set(x, y, BUSH);
@@ -900,13 +1003,13 @@ function buildPockets() {
       }
     // Chests, spread out. A kind's lore pocket keeps its sword in the first; the rest hold ordinary finds.
     const spots = [];
-    for (let y = p.cy - RY + 1; y < p.cy + RY; y++)
-      for (let x = p.cx - RX + 3; x < p.cx + RX - 2; x++)
-        if (!solidAt(x, y) && solidAt(x, y + 1) && !solidAt(x, y - 1)) spots.push([x, y]);
+    for (let y = p.cy - tall + 1; y < p.cy + tall; y++)
+      for (let x = p.cx - wide + 3; x < p.cx + wide - 2; x++)
+        if (within(x, y) && !solidAt(x, y) && solidAt(x, y + 1) && !solidAt(x, y - 1)) spots.push([x, y]);
     const ores = HUGE ? ORE_BY_LAYER[p.layer] : [[SILVER, GOLD], [SILVER, GOLD], [COBALT, JADE], [COBALT, JADE], [EMBER, VOID]][n];
     const count = !HUGE ? (BIG ? 2 : 3) : p.lore ? 2 : r() < .5 ? 2 : 1;
     for (let c = 0; c < count && spots.length; c++) {
-      const band = spots.filter(([x]) => Math.floor((x - p.cx + RX) / (RX * 2 / count + .1)) === c);
+      const band = spots.filter(([x]) => Math.floor((x - p.cx + wide) / (wide * 2 / count + .1)) === c);
       const [x, y] = (band.length ? band : spots)[Math.floor(r() * (band.length || spots.length))];
       world[idx(x, y)] = p.chest;
       chests[x + ',' + y] = { gold: 15 + (HUGE ? p.layer : n) * 10 + Math.floor(r() * 20), [FRUIT]: 1 + Math.floor(r() * 3), [ores[c % 2]]: 2 + Math.floor(r() * 4) };
@@ -1284,10 +1387,23 @@ function respawn() {
 
 function spawn() {
   player.x = W / 2 - PW / 2;
+  // your body covers two columns: stand on the higher of them
+  const under = [Math.floor(player.x), Math.floor(player.x + PW - 1e-6)];
   let y = 0;
-  while (y < H - 3 && !TILES[get(W / 2, y)]?.solid) y++;
+  while (y < H - 3 && !under.some(x => TILES[get(x, y)]?.solid)) y++;
   player.y = y - PH - .01;
+  unstick();
   settle();
+}
+// Frees a player left inside rock by the nearest way out: a nudge aside, otherwise upward.
+function unstick() {
+  if (!hits(player.x, player.y)) return;
+  for (let up = 0; up < 60; up += .25) for (const side of [0, -.36, .36]) {
+    const x = player.x + side, y = player.y - up;
+    if (x < 0 || x > W - PW || hits(x, y)) continue;
+    player.x = x; player.y = y; player.fallTop = y;
+    return;
+  }
 }
 // Clears motion and nearby danger after the player is moved.
 function settle() {
@@ -1320,7 +1436,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ v: 9, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, raidDay, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ v: 10, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, raidDay, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -2193,41 +2309,58 @@ function castAim(range) {
   }
   return { open, hit: null };
 }
-// Digging takes what the + is on. With the + further off, it clears the way there: the tunnel you need
-// when aiming level, the shaft when aiming up or down, and otherwise the first block along the aim.
+// Is this block overlapping you? That happens if rock ends up around you, and it must be diggable.
+function jammed(x, y) {
+  const t = get(x, y);
+  if (!TILES[t]?.solid || t === PLATFORM || t === DOOR || t === DOOR_TOP) return false;
+  return (SHAPES[t] || FULL).some(([l, u, w, h]) => player.x < x + l + w - 1e-6 && player.x + PW > x + l + 1e-6 && player.y < y + u + h - 1e-6 && player.y + PH > y + u + 1e-6);
+}
+// The closest block wins. The + picks among the blocks against you, and reaches past them only when
+// nothing nearer is in the way. Level aim clears the tunnel you walk into, steep aim the shaft.
 function digTarget(reach) {
   const cx = player.x + PW / 2, cy = player.y + PH / 2, dx = Math.cos(aimed.angle), dy = Math.sin(aimed.angle);
   const can = (x, y) => {
-    if (!inside(x, y) || inBody(x, y) || !explored[idx(x, y)]) return false;
+    if (!inside(x, y)) return false;
+    const stuck = inBody(x, y) && jammed(x, y);
+    if (!stuck && (inBody(x, y) || !explored[idx(x, y)])) return false;
     const t = get(x, y);
     return t !== AIR && !isLiquid(t) && TILES[t].time !== Infinity && Math.hypot(x + .5 - cx, y + .5 - cy) <= reach;
   };
   const left = Math.floor(player.x), right = Math.floor(player.x + PW - 1e-6), top = Math.floor(player.y), bottom = Math.floor(player.y + PH - 1e-6);
-  // The block under the +, if it is against your body (corners included) or has an open face.
   const tx = Math.floor(cx + cursor.ox), ty = Math.floor(cy + cursor.oy);
-  const against = tx >= left - 1 && tx <= right + 1 && ty >= top - 1 && ty <= bottom + 1;
-  const exposed = () => SIDES.some(([a, b]) => { const t = get(tx + a, ty + b); return t === AIR || isLiquid(t); });
-  if (can(tx, ty) && (against || exposed())) return [tx, ty];
+  // Stuck inside something: dig yourself out first.
+  for (const [x, y] of [[tx, ty], [left, bottom], [right, bottom], [left, top], [right, top], [left, top + 1], [right, top + 1]])
+    if (inBody(x, y) && can(x, y)) return [x, y];
+  // The block under the +, if it is against your body (corners included).
+  if (can(tx, ty) && tx >= left - 1 && tx <= right + 1 && ty >= top - 1 && ty <= bottom + 1) return [tx, ty];
+  const gap = ([x, y]) => Math.hypot(Math.max(x - player.x - PW, player.x - x - 1, 0), Math.max(y - player.y - PH, player.y - y - 1, 0));
+  const off = ([x, y]) => { const a = Math.atan2(y + .5 - cy, x + .5 - cx) - aimed.angle; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); };
   const rows = bodyRows().reverse(); // feet first
-  if (Math.abs(dx) > .87) for (let step = 1; step <= reach; step++) {
+  const level = Math.abs(dx) > .87, plumb = Math.abs(dy) > .87;
+  const hit = castAim(reach).hit, along = hit && can(...hit) ? hit : null;
+  let front = null;
+  if (level) for (let step = 1; step <= reach && !front; step++) {
     const col = dx > 0 ? right + step : left - step, y = rows.find(r => can(col, r));
-    if (y !== undefined) return [col, y];
-  }
-  if (Math.abs(dy) > .87) for (let step = 1; step <= reach; step++) {
+    if (y !== undefined) front = [col, y];
+  } else if (plumb) for (let step = 1; step <= reach && !front; step++) {
     const row = dy > 0 ? bottom + step : top - step, x = [bodyColumn(), left, right].find(c => can(c, row));
-    if (x !== undefined) return [x, row];
+    if (x !== undefined) front = [x, row];
+  } else {
+    // a block right beside you, on the side you are aiming to, comes before anything further off
+    const col = dx > 0 ? right + 1 : left - 1, order = dy > 0 ? rows : bodyRows();
+    const y = order.find(r => can(col, r) && off([col, r]) < .9);
+    front = y !== undefined && !(along && gap(along) < gap([col, y])) ? [col, y] : along;
   }
-  const hit = castAim(reach).hit;
-  if (hit && can(...hit)) return hit;
-  if (Math.abs(dx) > .87 || Math.abs(dy) > .87) return null; // level or plumb with nothing there
+  const exposed = () => SIDES.some(([a, b]) => { const t = get(tx + a, ty + b); return t === AIR || isLiquid(t); });
+  if (can(tx, ty) && exposed() && !(front && gap([tx, ty]) > gap(front) + .25)) return [tx, ty];
+  if (front) return front;
+  if (along) return along;
+  if (level || plumb) return null; // nothing there
   let best = null, bestScore = Infinity;
   for (let y = Math.floor(cy - reach); y <= Math.ceil(cy + reach); y++)
     for (let x = Math.floor(cx - reach); x <= Math.ceil(cx + reach); x++) {
-      if (!can(x, y)) continue;
-      let off = Math.atan2(y + .5 - cy, x + .5 - cx) - aimed.angle;
-      off = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
-      if (off > .45) continue; // about 26 degrees either side
-      const score = Math.hypot(x + .5 - cx, y + .5 - cy) + off * 3;
+      if (!can(x, y) || off([x, y]) > .45) continue; // about 26 degrees either side
+      const score = Math.hypot(x + .5 - cx, y + .5 - cy) + off([x, y]) * 3;
       if (score < bestScore) { bestScore = score; best = [x, y]; }
     }
   return best;
@@ -5232,7 +5365,7 @@ function widenBeds() {
     else if (ok(x - 1)) { world[i - 1] = BED; world[i] = BED_END; if (home?.x === x && home?.y === y) home = { x: x - 1, y }; }
   }
 }
-function enterWorld() { player.asleep = null; widenBeds(); wakeAll(); settle(); scanTraps(); shedLeaves(); chunks.clear(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
+function enterWorld() { player.asleep = null; widenBeds(); wakeAll(); unstick(); settle(); scanTraps(); shedLeaves(); chunks.clear(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
 $('openMenu').onclick = openMenu;
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 // Up to three worlds. The character is saved on its own and travels between them.
