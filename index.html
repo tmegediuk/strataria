@@ -852,9 +852,8 @@ function questCard(title, lines, note) {
   return el('div', { className: 'quest' }, el('strong', { textContent: title }), ...(note ? [el('p', { textContent: note })] : []), ...lines.filter(Boolean).map(l => el('div', { textContent: l })));
 }
 function mainCards() {
-  if (!GATED) return [questCard('Story', [quest < QUESTS.length ? QUESTS[quest][0] : 'Every quest is done',
-    !bossDead ? omen() : !wardenDead ? 'The Hollow Warden waits at the very bottom' : ''])];
-  if (!bossDead) return [questCard('Nothing yet', [omen() + '. Find it and put it down.'])];
+  if (!GATED) return [questCard('Story', [quest < QUESTS.length ? QUESTS[quest][0] : 'Every quest is done'])];
+  if (!bossDead) return [questCard('No quests yet', ['Explore.'])];
   if (finalDead) return [questCard('All is quiet', ['The story of this world is finished.'])];
   if (wardenDead) return [questCard('The Star Seed', ['Carry it up under open sky and use it from your Inventory.'])];
   const line = mainLine(), n = actOf(story.step);
@@ -1130,7 +1129,6 @@ function roughen(a, wall, set) {
     for (let y = a.top - rise; y < a.top - rise + drop; y++) set(x, y, wall);
   }
 }
-const omen = () => bossDead ? '' : 'Something stirs underground';
 
 // ---------- Pockets ----------
 // Where each pocket sits depends only on the seed.
@@ -5587,17 +5585,12 @@ function owned() {
 function sortSlots() {
   const have = owned(), slots = player.slots;
   while (slots.length < BAR) slots.push(null);
-  // a hotbar place is kept for something you've run out of; elsewhere it is freed
-  const kept = (key, i) => key !== null && (have.includes(key) || (i < BAR && ITEMS.includes(key)));
-  for (let i = 0; i < slots.length; i++) if (!kept(slots[i], i)) slots[i] = null;
+  // running out of something empties its place
+  for (let i = 0; i < slots.length; i++) if (!have.includes(slots[i])) slots[i] = null;
   for (const key of have) {
     if (slots.includes(key)) continue;
-    let free = slots.indexOf(null);
-    if (free < 0) { // the hotbar's emptied places can be reused before the backpack grows
-      free = slots.findIndex((k, i) => i < BAR && !have.includes(k));
-      if (free < 0) free = slots.length;
-    }
-    slots[free] = key;
+    const free = slots.indexOf(null);
+    slots[free < 0 ? slots.length : free] = key;
   }
   while (slots.length > BAR && slots.at(-1) === null) slots.pop();
 }
@@ -5644,11 +5637,6 @@ function syncHand() {
 }
 function selectSlot(i) {
   player.hand = i; mining = null;
-  const key = handKey();
-  if (key !== null) {
-    const note = key !== 'pick' && typeof key === 'string' && !wearable(key) && key !== 'star' ? weaponOf(key).note : '';
-    toast(slotName(key) + (note ? ': ' + note : ''));
-  }
   changed(); updateHotbar();
 }
 function updateHotbar() {
@@ -6309,7 +6297,7 @@ function createWorld(n, name) {
     apply(worldData(), p); Object.assign(player, spot);
   }
   worldName = name.trim().slice(0, 20) || 'World ' + n;
-  enterSlot(n); toast(omen());
+  enterSlot(n); toast(worldName);
 }
 function renderWorlds() {
   $('worlds').replaceChildren(...[1, 2, 3].map(n => {
@@ -6677,7 +6665,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && dir
 resize();
 load();
 enterWorld();
-if (canSave && !bossDead) toast(omen());
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
