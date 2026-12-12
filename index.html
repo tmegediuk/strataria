@@ -20,7 +20,6 @@
   #loreList h4 { margin: 18px 0 4px; font-size: 13px; color: #e8b66a; }
   #loreList p, #chestNote { margin: 0; font-style: italic; color: #cfc4aa; }
   #chestNote { margin-top: 10px; }
-  #questText { margin: 10px 0; color: #e8b66a; white-space: pre-line; }
   #worlds .world { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
   #worlds .world span { flex: 1; }
   #panel #worlds button { width: auto; margin: 0; padding: 8px 10px; }
@@ -149,6 +148,19 @@
   #menu { inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.7); z-index: 2; }
   #panel { background: #221d15; border-radius: 14px; padding: 16px; width: min(320px, 86vw); max-height: 86vh; overflow: auto; }
   #panel button { display: block; width: 100%; margin-top: 8px; touch-action: manipulation; }
+  #logo { display: block; width: 100%; height: auto; margin: 0 0 6px; }
+  #resume { background: #8a5a2c; font-weight: 600; padding: 12px; }
+  .pair { display: flex; gap: 8px; }
+  #panel h4 { margin: 16px 0 2px; font-size: 13px; color: #e8b66a; }
+  #panel h4 small { font-weight: 400; color: #8f846c; margin-left: 6px; }
+  #panel .sub { display: none; }
+  #panel .sub h4 { margin-top: 6px; }
+  #panel .hint { margin: 4px 0; font-size: 12px; color: #a89c82; }
+  #worlds .world small { display: block; color: #8f846c; font-size: 11px; }
+  .slider { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  .slider label { width: 78px; flex: none; }
+  .slider input { flex: 1; min-width: 0; height: 28px; margin: 0; accent-color: #c8904a; }
+  .slider output { width: 30px; text-align: right; color: #a89c82; font-size: 12px; }
   #panel textarea { box-sizing: border-box; width: 100%; height: 70px; margin-top: 8px; font: 16px ui-monospace, monospace;
     -webkit-user-select: text; user-select: text; }
   #looks { inset: 0; display: none; flex-direction: column; z-index: 3; background: #17140f; box-sizing: border-box; overflow: auto;
@@ -228,18 +240,27 @@
   <div id="recipes"></div>
 </div>
 <div class="hud" id="menu"><div id="panel">
-  <strong>Strataria</strong>
-  <button id="resume">Resume</button>
-  <button id="openLooks">Character</button>
-  <p id="questText"></p>
-  <div id="seedText"></div>
-  <button id="openLore">Lore notes</button>
-  <button id="toggleMusic">Music: on</button>
-  <p><strong>Worlds</strong> · your character goes with you</p>
-  <div id="worlds"></div>
-  <button id="export">Export save</button>
-  <button id="import">Import save</button>
-  <textarea id="saveText" placeholder="Export puts your save here. Paste a save here, then tap Import." autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+  <canvas id="logo" role="img" aria-label="Strataria"></canvas>
+  <div id="menuMain">
+    <button id="resume">Resume</button>
+    <div class="pair"><button id="openLooks">Character</button><button id="openSound">Sound</button></div>
+    <div class="pair"><button id="openLore">Lore notes</button><button id="openBackup">Backup</button></div>
+    <h4>Worlds <small>your character goes with you</small></h4>
+    <div id="worlds"></div>
+  </div>
+  <div id="menuSound" class="sub">
+    <h4>Sound</h4>
+    <div id="sliders"></div>
+    <button class="back">Back</button>
+  </div>
+  <div id="menuBackup" class="sub">
+    <h4>Backup</h4>
+    <p class="hint">Export copies every world and your character as text. Keep it somewhere safe, such as Notes.</p>
+    <button id="export">Export save</button>
+    <textarea id="saveText" placeholder="Export puts your save here. To restore, paste a save here, then tap Import." autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+    <button id="import">Import save</button>
+    <button class="back">Back</button>
+  </div>
 </div></div>
 <div class="hud" id="looks">
   <div class="row"><strong>Your character</strong><button id="closeLooks">Done</button></div>
@@ -698,7 +719,7 @@ function stillSealed(name) {
   toast(name + ' does not stir. Your quests are not yet done');
 }
 function bossName(n) {
-  if (n === 4) return 'the Hollow Warden';
+  if (n === 4) return 'the Hollow Warden, at the very bottom to the ' + (hollow().cx < W / 2 ? 'west' : 'east');
   const p = pockets().find(q => q.boss && q.layer === n);
   return p ? KEEPERS[p.key].name.replace(/^The /, 'the ') + ' in ' + placeHint(p) : 'the next keeper';
 }
@@ -829,8 +850,9 @@ function questCard(title, lines, note) {
   return el('div', { className: 'quest' }, el('strong', { textContent: title }), ...(note ? [el('p', { textContent: note })] : []), ...lines.filter(Boolean).map(l => el('div', { textContent: l })));
 }
 function mainCards() {
-  if (!GATED) return [questCard('Story', [quest < QUESTS.length ? QUESTS[quest][0] : 'Every quest is done'])];
-  if (!bossDead) return [questCard('Nothing yet', ['Something stirs underground. Find it and put it down.'])];
+  if (!GATED) return [questCard('Story', [quest < QUESTS.length ? QUESTS[quest][0] : 'Every quest is done',
+    !bossDead ? omen() : !wardenDead ? 'The Hollow Warden waits at the very bottom, to the ' + (hollow().cx < W / 2 ? 'west' : 'east') : ''])];
+  if (!bossDead) return [questCard('Nothing yet', [omen() + '. Find it and put it down.'])];
   if (finalDead) return [questCard('All is quiet', ['The story of this world is finished.'])];
   if (wardenDead) return [questCard('The Star Seed', ['Carry it up under open sky and use it from your Inventory.'])];
   const line = mainLine(), n = actOf(story.step);
@@ -850,7 +872,8 @@ function openQuests() {
     el('h4', { textContent: 'Side quests' + (done ? ' · ' + done + ' done' : '') }),
     ...(open.length ? open.map(s => questCard(objective(s), [progress(s, s.have), 'Reward: ' + rewardText(s.reward)]))
       : [el('p', { className: 'hint', textContent: 'None at the moment. Notes turn up in treasure chests, and with every ' + NOTE_KILLS + ' creatures you defeat.' })]),
-    el('p', { className: 'hint', textContent: 'Creatures defeated in this world: ' + story.kills }));
+    el('p', { className: 'hint', textContent: 'Creatures defeated in this world: ' + story.kills }),
+    ...(rumors().length ? [el('h4', { textContent: 'Rumors' }), ...rumors().map(r => el('div', { className: 'hint', textContent: r }))] : []));
   $('quests').style.display = 'flex';
 }
 $('closeQuests').onclick = () => { $('quests').style.display = 'none'; };
@@ -2457,35 +2480,64 @@ let audio;
 function unlockAudio() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
-  audio ||= new AC();
+  if (!audio) { audio = new AC(); makeBuses(); }
   if (audio.state !== 'running') audio.resume();
 }
-function beep(freq, to, length, volume = .08, type = 'square') {
+// Every sound goes through the slider for its kind, then the overall one.
+const VOLUME_KEY = 'strataria.volume';
+const CHANNELS = [['master', 'Overall'], ['music', 'Music'], ['ambience', 'Ambience'], ['sfx', 'Effects'], ['combat', 'Combat']];
+const volume = { master: 100, music: 100, ambience: 70, sfx: 100, combat: 100 };
+try {
+  if (localStorage.getItem('strataria.music') === 'off') volume.music = 0; // the old on and off switch
+  const kept = JSON.parse(localStorage.getItem(VOLUME_KEY));
+  for (const [k] of CHANNELS) if (Number.isFinite(kept?.[k])) volume[k] = Math.max(0, Math.min(100, kept[k]));
+} catch (e) {}
+const buses = {};
+const loudness = k => (volume[k] / 100) ** 2; // closer to how the ear hears it
+function makeBuses() {
+  for (const [k] of CHANNELS) { buses[k] = audio.createGain(); buses[k].gain.value = loudness(k); buses[k].connect(k === 'master' ? audio.destination : buses.master); }
+}
+function setVolume(k, v) {
+  volume[k] = v;
+  if (buses[k]) buses[k].gain.value = loudness(k);
+  try { localStorage.setItem(VOLUME_KEY, JSON.stringify(volume)); } catch (e) {}
+}
+function renderSliders() {
+  $('sliders').replaceChildren(...CHANNELS.map(([k, name]) => {
+    const out = el('output', { textContent: volume[k] });
+    const input = el('input', { type: 'range', min: 0, max: 100, step: 5, value: volume[k], id: 'vol-' + k });
+    input.addEventListener('input', () => { setVolume(k, Number(input.value)); out.textContent = input.value; });
+    // a taste of what you just set
+    input.addEventListener('change', () => { unlockAudio(); if (k === 'sfx' || k === 'master') sfx.coin(); else if (k === 'combat') sfx.hit(); });
+    return el('div', { className: 'slider' }, el('label', { textContent: name, htmlFor: 'vol-' + k }), input, out);
+  }));
+}
+function beep(freq, to, length, peak = .08, type = 'square', bus = 'sfx') {
   if (!audio || audio.state !== 'running') return;
   const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
   o.type = type;
   o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + length);
-  g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(.001, t + length);
-  o.connect(g).connect(audio.destination);
+  g.gain.setValueAtTime(peak, t); g.gain.exponentialRampToValueAtTime(.001, t + length);
+  o.connect(g).connect(buses[bus]);
   o.start(t); o.stop(t + length);
 }
 const sfx = {
-  bolt: () => beep(720, 240, .12, .06, 'sine'),
+  bolt: () => beep(720, 240, .12, .06, 'sine', 'combat'),
   tick: () => beep(180, 90, .05, .05),
   broke: () => beep(140, 50, .14),
   place: () => beep(220, 330, .07, .06, 'triangle'),
   jump: () => beep(260, 520, .1, .05, 'triangle'),
   splash: () => beep(300, 90, .18, .05, 'sine'),
   land: () => beep(110, 60, .06, .06, 'sine'),
-  swing: () => beep(420, 160, .08, .03, 'triangle'),
-  hit: () => beep(200, 70, .09, .09),
-  hurt: () => beep(130, 55, .22, .12, 'sawtooth'),
+  swing: () => beep(420, 160, .08, .03, 'triangle', 'combat'),
+  hit: () => beep(200, 70, .09, .09, 'square', 'combat'),
+  hurt: () => beep(130, 55, .22, .12, 'sawtooth', 'combat'),
   heart: () => beep(520, 990, .16, .07, 'sine'),
   coin: () => beep(880, 1320, .07, .04),
-  roar: () => jolt(5) || beep(90, 40, .7, .16, 'sawtooth'),
-  slam: () => jolt(9) || beep(80, 30, .3, .2, 'sine'),
-  spike: () => beep(160, 320, .12, .07, 'sawtooth'),
-  spit: () => beep(300, 140, .1, .06)
+  roar: () => jolt(5) || beep(90, 40, .7, .16, 'sawtooth', 'combat'),
+  slam: () => jolt(9) || beep(80, 30, .3, .2, 'sine', 'combat'),
+  spike: () => beep(160, 320, .12, .07, 'sawtooth', 'combat'),
+  spit: () => beep(300, 140, .1, .06, 'square', 'combat')
 };
 
 // ---------- Input ----------
@@ -6201,16 +6253,18 @@ function updateDepth() {
     $('bossName').textContent = boss.name + (boss.state === 'exposed' || boss.state === 'fallen' ? ' · strike now!' : !calm && boss.move ? ' · ' + boss.move : ''); }
 }
 
+function showMenu(view) {
+  for (const id of ['menuMain', 'menuSound', 'menuBackup']) $(id).style.display = id === view ? 'block' : 'none';
+  $('panel').scrollTop = 0;
+}
+$('openSound').onclick = () => { unlockAudio(); renderSliders(); showMenu('menuSound'); };
+$('openBackup').onclick = () => showMenu('menuBackup');
+for (const b of document.querySelectorAll('#panel .back')) b.onclick = () => showMenu('menuMain');
 function openMenu() {
   saveNow(); stopInput();
-  const deep = bossDead && !wardenDead ? 'The Hollow Warden: at the very bottom, to the ' + (hollow().cx < W / 2 ? 'west' : 'east') : '';
-  const now = currentQuest();
-  $('questText').textContent = GATED ? (now ? 'Quest: ' + objective(now) : '') : quest < QUESTS.length ? 'Quest: ' + QUESTS[quest][0] : 'Every quest is done';
-  $('openLore').textContent = 'Lore notes (' + notes.length + ' of ' + NOTES.length + ')';
-  $('seedText').textContent = [worldName + ' · seed ' + seed, omen(), deep, ...rumors()].filter(Boolean).join('\n');
   renderWorlds();
-  $('seedText').style.whiteSpace = 'pre-line';
   $('saveText').value = ''; $('import').textContent = 'Import save';
+  showMenu('menuMain');
   $('menu').style.display = 'flex';
 }
 function wakeAll() {
@@ -6262,6 +6316,7 @@ function renderWorlds() {
     const row = el('div', { className: 'world' }), data = n === slot ? worldData() : readJson(worldKey(n));
     const used = n === slot || localStorage.getItem(worldKey(n)) !== null;
     const label = el('span', { textContent: !used ? 'Empty' : data ? (data.name || 'World ' + n) + ' · day ' + (data.day || 1) : 'Unreadable world' });
+    if (data) label.append(el('small', { textContent: 'seed ' + data.seed }));
     if (n === slot) { row.append(label, el('em', { textContent: 'playing' })); return row; }
     if (!used) {
       row.append(label, el('button', { textContent: 'New world', onclick: () => {
@@ -6436,9 +6491,6 @@ const MOODS = {
   marsh: mood(43, [0, 2, 3, 5, 7, 8, 10], 'sine', .12, .8), tundra: mood(57, [0, 2, 3, 7, 9], 'sine', .3, .65),
   dungeon: mood(45, [0, 2, 3, 5, 7, 8, 11], 'square', .14, .75), citadel: mood(41, [0, 2, 3, 5, 6, 8, 11], 'sawtooth', .1, .9), boss: mood(40, [0, 1, 3, 6, 7, 8], 'sawtooth', .3, .27)
 };
-const MUSIC_KEY = 'strataria.music';
-let musicOn = true;
-try { musicOn = localStorage.getItem(MUSIC_KEY) !== 'off'; } catch (e) {}
 let musicBus = null, nextBeat = 0, beats = 0, chordRoot = 0;
 function currentMood() {
   if (boss) return MOODS.boss;
@@ -6450,17 +6502,16 @@ function currentMood() {
 // A quiet echo gives the caves some room.
 function makeBus() {
   const input = audio.createGain(), out = audio.createGain(), delay = audio.createDelay(1), feedback = audio.createGain(), soft = audio.createBiquadFilter();
-  out.gain.value = musicOn ? 1 : 0;
   delay.delayTime.value = .47; feedback.gain.value = .35; soft.type = 'lowpass'; soft.frequency.value = 1800;
   input.connect(soft); soft.connect(out); soft.connect(delay); delay.connect(feedback); feedback.connect(delay); delay.connect(out);
-  out.connect(audio.destination);
+  out.connect(buses.music);
   return { input, out };
 }
-function note(midi, at, length, volume, wave, attack) {
+function note(midi, at, length, peak, wave, attack) {
   const o = audio.createOscillator(), g = audio.createGain();
   o.type = wave; o.frequency.value = 440 * 2 ** ((midi - 69) / 12);
   // sharp waves are far louder to the ear
-  const level = volume * (wave === 'square' || wave === 'sawtooth' ? .35 : 1);
+  const level = peak * (wave === 'square' || wave === 'sawtooth' ? .35 : 1);
   g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(level, at + attack);
   g.gain.exponentialRampToValueAtTime(.0005, at + length);
   o.connect(g).connect(musicBus.input);
@@ -6481,21 +6532,96 @@ function playBeat(m, at) {
 }
 // Notes are queued a little ahead so that a busy frame never makes them stumble.
 function musicStep() {
-  if (!musicOn || !audio || audio.state !== 'running' || document.hidden || !world) return;
+  if (!volume.music || !volume.master || !audio || audio.state !== 'running' || document.hidden || !world) return;
   musicBus ||= makeBus();
   const now = audio.currentTime, m = currentMood();
   if (nextBeat < now) nextBeat = now + .1;
   while (nextBeat < now + .6) { playBeat(m, nextBeat); nextBeat += m.beat; }
 }
 setInterval(musicStep, 200);
-const musicLabel = () => { $('toggleMusic').textContent = 'Music: ' + (musicOn ? 'on' : 'off'); };
-$('toggleMusic').onclick = () => {
-  musicOn = !musicOn; unlockAudio();
-  try { localStorage.setItem(MUSIC_KEY, musicOn ? 'on' : 'off'); } catch (e) {}
-  if (musicBus) musicBus.out.gain.value = musicOn ? 1 : 0;
-  musicLabel();
-};
-musicLabel();
+
+// ---------- Ambience ----------
+// A bed of filtered noise for wind above and rumble below, with small sounds that belong to where you are.
+let air = null;
+function makeAir() {
+  const noise = audio.createBuffer(1, audio.sampleRate * 3, audio.sampleRate), data = noise.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < data.length; i++) data[i] = last = (last + (Math.random() * 2 - 1) * .08) / 1.02; // soft, deep noise
+  const source = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain();
+  source.buffer = noise; source.loop = true; filter.type = 'lowpass'; gain.gain.value = 0;
+  source.connect(filter).connect(gain).connect(buses.ambience); source.start();
+  return { filter, gain };
+}
+function chirp(from, to, after, length, peak) {
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + after;
+  o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + length);
+  g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(peak, t + length * .25); g.gain.exponentialRampToValueAtTime(.0001, t + length);
+  o.connect(g).connect(buses.ambience); o.start(t); o.stop(t + length + .05);
+}
+function ambienceStep() {
+  if (!audio || audio.state !== 'running' || !world) return;
+  air ||= makeAir();
+  const now = audio.currentTime, x = Math.floor(player.x + PW / 2), y = Math.floor(player.y + PH / 2);
+  const above = y < surface[x] + 6, height = Math.max(0, surface[x] - y);
+  const quiet = document.hidden || !volume.ambience || !volume.master;
+  const gust = .5 + .5 * Math.sin(now / 3.7) * Math.sin(now / 1.9);
+  air.gain.gain.setTargetAtTime(quiet ? 0 : above ? .09 + gust * .09 + Math.min(height, 40) * .004 : .2, now, .6);
+  air.filter.frequency.setTargetAtTime(above ? 420 + gust * 500 + height * 8 : 130, now, .8);
+  if (quiet) return;
+  const roll = Math.random(), pitch = .85 + Math.random() * .3;
+  if (above && height < 14) {
+    if (!isNight() && roll < .035) for (let i = 0; i < 2 + (roll < .012); i++) chirp(2400 * pitch, 3300 * pitch, i * .13, .09, .035); // birds
+    else if (isNight() && roll < .22) for (let i = 0; i < 3; i++) chirp(4300 * pitch, 4200 * pitch, i * .05, .035, .012); // crickets
+  } else if (!above) {
+    if (roll < .03) { chirp(1500 * pitch, 620 * pitch, 0, .09, .045); chirp(1500 * pitch, 620 * pitch, .22, .09, .014); } // a drip and its echo
+    else if (roll < .25) { // lava close by bubbles
+      for (let k = 0; k < 14; k++) {
+        const dx = Math.floor(Math.random() * 15) - 7, dy = Math.floor(Math.random() * 11) - 5;
+        if (get(x + dx, y + dy) === LAVA) { chirp(70 * pitch, 190 * pitch, 0, .16, .12); break; }
+      }
+    }
+  }
+}
+setInterval(ambienceStep, 200);
+
+// ---------- The title ----------
+// Block letters laid down like the ground itself: grass on top, then soil, stone and the glowing deep.
+function drawLogo() {
+  const FONT = { S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'], T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'],
+    R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'], A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
+    I: ['111', '010', '010', '010', '010', '010', '111'] };
+  const word = 'STRATARIA', D = 12, cols = [...word].reduce((n, ch) => n + FONT[ch][0].length + 1, -1);
+  const c = $('logo'), g = c.getContext('2d'), r = rng(4242);
+  c.width = (cols + 2) * D; c.height = 11 * D;
+  const solid = new Set();
+  let at = 1;
+  for (const ch of word) { FONT[ch].forEach((row, j) => [...row].forEach((v, i) => { if (v === '1') solid.add((at + i) + ',' + (j + 2)); })); at += FONT[ch][0].length + 1; }
+  const cells = [...solid].map(k => k.split(',').map(Number));
+  const fill = (color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
+  for (const [i, j] of cells) fill('#0c0906', i * D - 3 + 3, j * D - 3 + 5, D + 6, D + 6); // shadow
+  for (const [i, j] of cells) fill('#17110a', i * D - 3, j * D - 3, D + 6, D + 6); // outline
+  const BANDS = [['#8a6238', '#a87b48', '#5f4126'], ['#8a6238', '#a87b48', '#5f4126'], ['#77706a', '#948c84', '#524d49'], ['#77706a', '#948c84', '#524d49'],
+    ['#4f6668', '#69878a', '#354748'], ['#665080', '#85699f', '#453558'], ['#a84a3a', '#e07a3a', '#6e2a28']];
+  for (const [i, j] of cells) {
+    const [base, light, dark] = BANDS[j - 2], x = i * D, y = j * D;
+    fill(base, x, y, D, D);
+    for (let k = 0; k < 4; k++) fill(k % 2 ? light : dark, x + Math.floor(r() * 4) * 3, y + Math.floor(r() * 4) * 3, 3, 3);
+    if (!solid.has((i - 1) + ',' + j)) fill(light, x, y, 3, D);
+    if (!solid.has((i + 1) + ',' + j)) fill(dark, x + D - 3, y, 3, D);
+  }
+  for (const [i, j] of cells) if (!solid.has(i + ',' + (j - 1))) { // turf wherever a letter meets the sky
+    const x = i * D, y = j * D;
+    fill('#5d8a38', x, y, D, 5); fill('#86b24c', x, y, D, 2);
+    for (let k = 0; k < 4; k++) { if (r() < .55) fill('#86b24c', x + k * 3, y - 3 - (r() < .3 ? 3 : 0), 3, 6); if (r() < .5) fill('#5d8a38', x + k * 3, y + 5, 3, 3); }
+  }
+  // a few gems caught in the strata
+  const deep = cells.filter(([, j]) => j > 3);
+  for (const color of ['#f0c43c', '#cfe8ff', '#4f8fe0', '#6fe08a', '#b46cff', '#f0c43c']) {
+    const [i, j] = deep[Math.floor(r() * deep.length)], x = i * D + 3, y = j * D + 3;
+    fill(color, x, y + 3, 6, 3); fill(color, x + 3, y, 3, 6); fill('#ffffff', x + 3, y + 3, 2, 2);
+  }
+}
+drawLogo();
 
 // ---------- Main loop ----------
 let last = 0;
