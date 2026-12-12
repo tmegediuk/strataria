@@ -1932,14 +1932,14 @@ function chunkImage(cx, cy) {
 }
 
 // Rock is only seen close by. Open air is seen much further, as far as it runs on unbroken from where you are.
-const AIR_SIGHT = 28;
+const AIR_SIGHT = 14;
 const seeThrough = t => !TILES[t]?.solid || t === PLATFORM;
 let seenAt = '';
 function reveal() {
   const px = Math.floor(player.x + PW / 2), py = Math.floor(player.y + PH / 2);
   if (seenAt === px + ',' + py) return;
   seenAt = px + ',' + py;
-  const keen = has('sight') ? 3 : 0, sight = SIGHT + keen, far = AIR_SIGHT + keen * 3;
+  const keen = has('sight') ? 3 : 0, sight = SIGHT + keen, far = AIR_SIGHT + keen * 2;
   const fresh = (x, y) => {
     if (explored[idx(x, y)]) return;
     explored[idx(x, y)] = 1; changed(); stirLiquid(x, y); plot(x, y);
