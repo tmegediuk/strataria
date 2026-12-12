@@ -884,7 +884,12 @@ function gainSword(key) {
 }
 const idx = (x, y) => y * W + x;
 const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
-const get = (x, y) => inside(x, y) ? world[idx(x, y)] : BEDROCK;
+// Above the map is open sky. Nothing can be built there, but you can fly in it.
+const SKY = 50;
+const inSky = (x, y) => y < 0 && y >= -SKY && x >= 0 && x < W;
+const get = (x, y) => inside(x, y) ? world[idx(x, y)] : inSky(x, y) ? AIR : BEDROCK;
+// whether something at this spot can be seen
+const shown = (x, y) => { x = Math.floor(x); y = Math.floor(y); return inside(x, y) ? !!explored[idx(x, y)] : inSky(x, y); };
 
 // ---------- World generation ----------
 function rng(a) {
@@ -1896,7 +1901,7 @@ function apply(w, p) {
   const h = w.h === undefined ? 200 : w.h, ww = w.w === undefined ? 400 : w.w;
   if (!Number.isInteger(h) || h < 100 || h > 800 || !Number.isInteger(ww) || ww < 100 || ww > 800) throw new Error('bad save');
   const tiles = unrle(w.tiles, ww * h, TILES.length - 1), seen = unrle(w.seen, ww * h, 1), surf = unrle(w.surface, ww, h - 1);
-  if (![w.x, w.y, w.seed].every(Number.isFinite) || w.x < 0 || w.x > ww - 1 || w.y < 0 || w.y > h - 2) throw new Error('bad save');
+  if (![w.x, w.y, w.seed].every(Number.isFinite) || w.x < 0 || w.x > ww - 1 || w.y < -SKY || w.y > h - 2) throw new Error('bad save');
   H = h; W = ww; world = tiles; explored = seen; surface = surf; seed = w.seed;
   player.x = w.x; player.y = w.y; player.vx = player.vy = 0;
   player.inv = {};
@@ -2161,7 +2166,7 @@ function tileImage(id, layer, version = 0) {
 
 // ---------- Fog ----------
 // The sky and treeline are always in view; everything from the ground down must be explored.
-const open = (x, y) => inside(x, y) && (y < surface[x] || explored[idx(x, y)] === 1);
+const open = (x, y) => inSky(x, y) || (inside(x, y) && (y < surface[x] || explored[idx(x, y)] === 1));
 const nearOpen = (x, y) => open(x - 1, y) || open(x + 1, y) || open(x, y - 1) || open(x, y + 1) || open(x - 1, y - 1) || open(x + 1, y - 1) || open(x - 1, y + 1) || open(x + 1, y + 1);
 const hidden = (x, y) => inside(x, y) && !open(x, y);
 const unseenAir = (x, y) => hidden(x, y) && seeThrough(world[idx(x, y)]);
@@ -2766,6 +2771,7 @@ function tickRecall(dt) {
 function waypoint() {
   if (player.recall) return;
   if (boss || raid) { toast('Not now. Something is after you'); return; }
+  if (player.y < 0) { toast('Too high to mark. Come down first'); return; }
   const near = (x, y) => Math.hypot(player.x - x, player.y - y) < 8;
   if (mark && (homeStands() ? near(home.x, home.y) : near(W / 2, surface[W / 2]))) {
     player.recall = { t: 0, x: player.x, y: player.y, key: WAYSTONE, to: mark };
@@ -3179,7 +3185,7 @@ function level(start, done, move) {
     for (const [dx, dy] of SIDES) {
       const v = get(x + dx, y + dy), j = idx(x + dx, y + dy);
       if (v === t) { if (!seen.has(j)) { seen.add(j); body.push(j); } }
-      else if (v === AIR) gaps.add(j); // above counts too: water rises to its own level
+      else if (v === AIR && y + dy >= 0) gaps.add(j); // above counts too: water rises to its own level
     }
   }
   const row = i => Math.floor(i / W);
@@ -3211,6 +3217,8 @@ const solidAt = (x, y) => !!TILES[get(x, y)]?.solid;
 // feet: where the bottom of a falling body was, so it can land on platforms from above only.
 // Doors stop mobs and let the player through.
 function hits(x, y, w = PW, h = PH, feet, mob) {
+  // the floating ruins hold you from above only
+  if (!mob && perches.some(p => feet <= p.y + .02 && x < p.x + p.w && x + w > p.x && y + h > p.y && y < p.y + .5)) return true;
   for (let ty = Math.floor(y); ty <= Math.floor(y + h - 1e-6); ty++)
     for (let tx = Math.floor(x); tx <= Math.floor(x + w - 1e-6); tx++) {
       const t = get(tx, ty);
@@ -3332,7 +3340,8 @@ function update(dt) {
     const fall = player.y - player.fallTop;
     player.vy = 0; player.grounded = true; player.jumps = 0;
     const safe = 8;
-    if (fall > safe) hurt(Math.round((fall - safe) * 6), 0, true);
+    if (fall > safe && !player.softLand) hurt(Math.round((fall - safe) * 6), 0, true);
+    player.softLand = false;
     if (player.early > 0 && player.grounded) { player.early = 0; jump(); } // tapped a moment before landing
   } else {
     player.y = slide(player.y, ny2, v => hits(player.x, v)); player.vy = 0;
@@ -3342,6 +3351,8 @@ function update(dt) {
   if (move || !player.grounded) changed();
   tickRecall(dt);
   updateTools(dt);
+  // the ruins sink when the fight ends, and the drop from them does no harm
+  if (perches.length && boss?.kind !== 'unburied') { perches = []; player.softLand = true; }
 }
 
 // ---------- Mobs and combat ----------
@@ -3746,7 +3757,7 @@ function wakeWarden() {
     if (!explored[idx(x, y)]) { explored[idx(x, y)] = 1; invalidate(x, y); }
   sfx.roar(); toast('The Hollow Warden: break its crystals'); changed();
 }
-const dropShard = (x, y, delay) => hazards.push({ type: 'shard', x, y, y0: y, vy: 0, t: -delay });
+const dropShard = (x, y, delay, up) => hazards.push({ type: 'shard', x, y, y0: y, vy: 0, t: -delay, up });
 // A shot waits where it was aimed, showing its path, before it flies.
 function orb(x, y, angle, speed, delay = boss.hp < boss.max / 2 ? .4 : .6) { hazards.push({ type: 'orb', x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, t: -delay }); }
 // Where a leap will come down, and how far something travels before it meets rock.
@@ -3795,7 +3806,8 @@ function updateWarden(dt) {
 }
 
 // ---------- The Unburied ----------
-// A long thing called up under open sky. Charges, falling stars and rings of fire; it tires after each.
+// A long thing called up under open sky. It charges from any side, walls you in, and drops or raises stars;
+// it tires after each.
 const onSurface = () => player.y + PH / 2 < surface[Math.floor(player.x + PW / 2)] + 6;
 function summon() {
   if (!wardenDead || finalDead || boss) return;
@@ -3803,7 +3815,30 @@ function summon() {
   const px = player.x + PW / 2, py = player.y + PH / 2;
   raid = null; mobs = []; hazards = []; mining = null;
   boss = { kind: 'unburied', name: 'The Unburied', max: 2400, hp: 2400, x: px - 1.2, y: py - 14, w: 3.6, h: 3, state: 'rise', time: 2.2, step: 0, flash: 0, vx: 0, vy: 0, trail: [], trailTimer: 0, called: false, charges: 0 };
-  sfx.roar(); toast('The Unburied rises');
+  raisePerches();
+  sfx.roar(); toast('The Unburied rises, and old stones with it');
+}
+// Broken stones rise with the Unburied: places to land and fill your jetpack, at [across, up] from where you called it.
+let perches = [];
+function raisePerches() {
+  const px = Math.floor(player.x + PW / 2);
+  let ground = H;
+  for (let x = Math.max(0, px - 16); x <= Math.min(W - 1, px + 16); x++) ground = Math.min(ground, surface[x]);
+  perches = [[-11, 9], [7, 9], [-2, 17], [-13, 25], [9, 25], [-2, 33]]
+    .map(([across, up]) => ({ x: Math.max(1, Math.min(W - 6, px + across)), y: ground - up, w: 5, born: performance.now() }));
+}
+function drawPerches() {
+  for (const p of perches) {
+    const grown = Math.min(1, (performance.now() - p.born) / 1200), x = p.x * TS - camX, y = (p.y + (1 - grown) * 3) * TS - camY, w = p.w * TS;
+    ctx.globalAlpha = grown;
+    ctx.fillStyle = 'rgba(160,120,255,.22)'; ctx.fillRect(x - TS * .15, y - TS * .12, w + TS * .3, TS * .12);
+    ctx.fillStyle = '#5a5668'; ctx.fillRect(x, y, w, TS * .45);
+    ctx.fillStyle = '#8b86a0'; ctx.fillRect(x, y, w, TS * .14);
+    ctx.fillStyle = '#3c394a';
+    for (let i = 0; i < p.w; i++) { const hang = [.5, .25, .65, .35, .45][i % 5]; ctx.fillRect(x + (i + .12) * TS, y + TS * .45, TS * .76, TS * hang); ctx.fillRect(x + i * TS, y + TS * .14, 1.5, TS * .31); }
+    ctx.fillStyle = '#c9a8ff'; ctx.fillRect(x + w / 2 - TS * .1, y + TS * .22, TS * .2, TS * .16);
+    ctx.globalAlpha = 1;
+  }
 }
 function leaveBoss(text) { boss = null; hazards = []; mobs = mobs.filter(m => m.kind !== 'pylon'); if (text) toast(text); }
 function updateUnburied(dt) {
@@ -3815,24 +3850,41 @@ function updateUnburied(dt) {
   const side = Math.sign(cx - px) || 1;
   if (b.state === 'rise' || b.state === 'circle') glide(px + Math.sin(performance.now() / (rage ? 320 : 450)) * 12, py - 6 + Math.sin(performance.now() / 260) * 2, 3.6);
   else if (b.state === 'aim') {
-    glide(px + side * 11, py - 2, 5);
+    const [ax, ay] = b.from || [side * 11, -2];
+    glide(px + ax, py + ay, 5);
     if (b.time > .4) b.target = { x: px, y: py }; // the aim settles before the charge
   }
   else if (b.state === 'charge') { b.x += b.vx * dt; b.y += b.vy * dt; }
   else if (b.state === 'exposed') glide(px + side * 2.5, py - .8, 3.5);
-  else glide(px + Math.sin(performance.now() / 500) * 9, py - 8, 3); // stars and rings, from above
+  else if (b.state === 'wall') glide(px + side * 12, py - 3, 3);
+  else if (b.state === 'rising') glide(px + Math.sin(performance.now() / 500) * 8, py + 9, 3); // it dives beneath you
+  else glide(px + Math.sin(performance.now() / 500) * 9, py + (b.state === 'burst' && b.under ? 8 : -8), 3);
+  // how far above the ground you are decides what it can do from below
+  const high = surface[Math.floor(px)] - (player.y + PH) > 12;
+  const angle = () => { const ways = [[side * 11, -2], [side * 4, -11], ...(high ? [[side * 6, 9]] : [])]; return ways[Math.floor(Math.random() * ways.length)]; };
 
   if (b.time <= 0) {
     if (b.state === 'aim') {
       const to = b.target || { x: px, y: py }, d = Math.hypot(to.x - cx, to.y - cy) || 1, speed = rage ? 30 : 24;
       b.vx = (to.x - cx) / d * speed; b.vy = (to.y - cy) / d * speed; b.state = 'charge'; b.time = rage ? .8 : .9; sfx.slam();
-    } else if (b.state === 'charge' && rage && b.charges++ < 2) { b.state = 'aim'; b.time = .45; }
-    else if (['charge', 'stars', 'burst'].includes(b.state)) { b.state = 'exposed'; b.time = rage ? 1.7 : 2.3; b.charges = 0; }
+    } else if (b.state === 'charge' && rage && b.charges++ < 2) { b.state = 'aim'; b.from = angle(); b.time = .45; }
+    else if (['charge', 'stars', 'burst', 'wall', 'rising'].includes(b.state)) { b.state = 'exposed'; b.time = rage ? 1.7 : 2.3; b.charges = 0; }
     else if (b.state === 'rise' || b.state === 'exposed') { b.state = 'circle'; b.time = rage ? .5 : .9; }
     else {
-      const move = ['aim', 'stars', 'burst'][b.step++ % 3];
-      b.state = move; b.time = move === 'aim' ? .8 : 1.5;
-      b.move = { aim: 'Death charge', stars: 'Star fall', burst: 'Ring of fire' }[move];
+      let move = ['aim', 'stars', 'burst', 'aim', 'wall', 'rising'][b.step++ % 6];
+      if (move === 'rising' && !high) move = 'stars';
+      b.state = move; b.time = move === 'aim' ? .8 : move === 'wall' ? 2.4 : 1.5;
+      b.move = { aim: 'Death charge', stars: 'Star fall', burst: 'Ring of fire', wall: 'Comet wall', rising: 'Rising stars' }[move];
+      if (move === 'aim') b.from = angle();
+      if (move === 'burst') b.under = high && !b.under;
+      if (move === 'wall') { // a curtain from one side, then the other, each with a gap to fly through
+        for (const [dir, wait] of [[-side, .9], [side, 1.9]]) {
+          const gap = Math.floor(Math.random() * 4) * 2 - 3;
+          for (let dy = -10; dy <= 10; dy += 2) if (Math.abs(dy - gap) > (rage ? 2.5 : 3.5)) orb(px - dir * 13, py + dy, dir > 0 ? 0 : Math.PI, 10, wait);
+        }
+        sfx.spit();
+      }
+      if (move === 'rising') for (let i = 0; i < (rage ? 17 : 11); i++) dropShard(px + (i ? (Math.random() - .5) * 26 : 0), py + 11, .7 + i * .1, true);
       if (move === 'stars') for (let i = 0; i < (rage ? 17 : 11); i++) {
         const x = px + (i ? (Math.random() - .5) * 26 : 0);
         dropShard(x, py - 11, .7 + i * .1);
@@ -4341,7 +4393,7 @@ function updateBoss(dt) {
       h.done = h.t >= .3;
     } else if (h.type === 'shard') {
       if (h.t < 0) continue;
-      h.vy = Math.min(h.vy + 30 * dt, 18); h.y += h.vy * dt;
+      h.vy = h.up ? Math.max(h.vy - 30 * dt, -18) : Math.min(h.vy + 30 * dt, 18); h.y += h.vy * dt;
       if (touches(h.x - .2, h.y - .4, .4, .8)) { hurt(18, awayFrom(h.x)); h.done = true; }
       else if (solidAt(Math.floor(h.x), Math.floor(h.y)) || h.t > 3) h.done = true;
     } else if (h.type === 'orb') {
@@ -4425,9 +4477,9 @@ function drawBoss() {
       else if (h.type === 'seed') spot(h.to, a.floor, .6);
       else if (h.type === 'spike') column(h.x + .5, ground, 1, 3);
       else if (h.type === 'shard') {
-        const [, y] = rayEnd(h.x, h.y0, 0, 1);
-        ctx.fillStyle = red(.2); ctx.fillRect(X(h.x - .25), Y(h.y0), TS * .5, (y - h.y0) * TS);
-        spot(h.x, y + .2, .45);
+        const [, y] = rayEnd(h.x, h.y0, 0, h.up ? -1 : 1);
+        ctx.fillStyle = red(.2); ctx.fillRect(X(h.x - .25), Y(Math.min(y, h.y0)), TS * .5, Math.abs(y - h.y0) * TS);
+        spot(h.x, h.up ? h.y0 : y + .2, .45);
       } else if (h.type === 'lash') {
         ctx.fillStyle = red(.28); ctx.fillRect(X(h.dir > 0 ? h.x : h.x - 11), Y(h.y - .4), 11 * TS, TS * .8);
       }
@@ -4467,10 +4519,12 @@ function drawHazard(h, ground, T, tick, X, Y) {
     } else { ctx.fillStyle = '#d4607a'; ctx.fillRect(X(from), y - TS * .25, 11 * TS, TS * .5); }
   } else if (h.type === 'shard') {
     const x = X(h.x), y = Y(h.y);
+    ctx.save(); if (h.up) { ctx.translate(0, y * 2); ctx.scale(1, -1); }
     ctx.fillStyle = 'rgba(190,230,255,.25)'; ctx.fillRect(x - TS * .12, y - TS * 1.6, TS * .24, TS * 1.4);
     ctx.fillStyle = '#9fd0f5'; ctx.beginPath(); ctx.moveTo(x - TS * .24, y - TS * .5); ctx.lineTo(x + TS * .24, y - TS * .5); ctx.lineTo(x, y + TS * .65); ctx.fill();
     ctx.fillStyle = '#e6f6ff'; ctx.beginPath(); ctx.moveTo(x - TS * .24, y - TS * .5); ctx.lineTo(x - TS * .02, y - TS * .5); ctx.lineTo(x - TS * .02, y + TS * .4); ctx.fill();
     ctx.fillStyle = '#4a86b8'; ctx.beginPath(); ctx.moveTo(x + TS * .06, y - TS * .5); ctx.lineTo(x + TS * .24, y - TS * .5); ctx.lineTo(x, y + TS * .65); ctx.fill();
+    ctx.restore();
   } else if (h.type === 'orb') {
     const x = X(h.x), y = Y(h.y), len = Math.hypot(h.vx, h.vy) || 1, ux = h.vx / len, uy = h.vy / len;
     for (let i = 4; i >= 1; i--) { // a fading trail behind it
@@ -4730,7 +4784,7 @@ function drawFog() {
   for (let j = 0, p = 0; j < rows; j++) for (let i = 0; i < cols; i++, p += 4) {
     const x = left + i, y = top + j;
     d[p] = 13; d[p + 1] = 11; d[p + 2] = 9;
-    d[p + 3] = !inside(x, y) ? 255 : open(x, y) ? (y >= surface[x] && (seeThrough(world[idx(x, y)]) ? nearUnseenAir : nearHidden)(x, y) ? 90 : 0) : nearOpen(x, y) ? 215 : 255;
+    d[p + 3] = inSky(x, y) ? 0 : !inside(x, y) ? 255 : open(x, y) ? (y >= surface[x] && (seeThrough(world[idx(x, y)]) ? nearUnseenAir : nearHidden)(x, y) ? 90 : 0) : nearOpen(x, y) ? 215 : 255;
   }
   fogPen.putImageData(fogData, 0, 0);
   ctx.imageSmoothingEnabled = true;
@@ -4849,7 +4903,7 @@ function drawLight() {
       else if (TILES[t]?.chest) glow(x + .5, y + .6, 1.4, '#ffd060', .2);
       else if (t === LAVA && get(x, y - 1) !== LAVA) glow(x + .5, y + .3, 1.7, '#ff7a28', .22);
     }
-  const seen = (x, y) => inside(Math.floor(x), Math.floor(y)) && explored[idx(Math.floor(x), Math.floor(y))];
+  const seen = shown;
   for (const d of drops) if (seen(d.x, d.y)) glow(d.x, d.y, .8, d.heart ? '#ff5a70' : d.ench ? '#c07aff' : d.gear ? '#ffe08a' : '#ffd050', d.gear ? .5 : .35);
   for (const m of mobs) if (m.kind === 'pylon') glow(m.x + m.w / 2, m.y + m.h / 2, 3, '#7ad0ff', .45);
   for (const b of shots) if (!b.arrow) glow(b.x, b.y, 2, '#ffe08a', .5);
@@ -5176,7 +5230,7 @@ function draw() {
   const clamp = (v, max) => Math.max(0, Math.min(max, v));
   if (!focus) followCamera(0);
   camX = Math.round(clamp(focus.x * TS - width / 2, W * TS - width) * scale) / scale;
-  camY = Math.round(Math.max(-height / 2, Math.min(H * TS - height / 2, focus.y * TS - height / 2)) * scale) / scale; // may overshoot so you stay centred
+  camY = Math.round(Math.max(-height / 2 - SKY * TS, Math.min(H * TS - height / 2, focus.y * TS - height / 2)) * scale) / scale; // may overshoot so you stay centred
   // Shake only what is drawn, so taps still land where they did.
   const steady = [camX, camY];
   camX += Math.round((Math.random() - .5) * shake * 2); camY += Math.round((Math.random() - .5) * shake * 2);
@@ -5187,7 +5241,7 @@ function draw() {
   const size = CHUNK * TS;
   for (let cy = Math.floor(camY / size); cy * size < camY + height; cy++)
     for (let cx = Math.floor(camX / size); cx * size < camX + width; cx++)
-      ctx.drawImage(chunkImage(cx, cy), cx * size - camX, cy * size - camY, size + .5, size + .5);
+      if (cy >= 0) ctx.drawImage(chunkImage(cx, cy), cx * size - camX, cy * size - camY, size + .5, size + .5);
   // treetops go over every chunk, smoothed
   ctx.imageSmoothingEnabled = true;
   for (let cy = Math.floor(camY / size); cy * size < camY + height; cy++)
@@ -5206,6 +5260,7 @@ function draw() {
         ctx.fillRect(left, 0, Math.round((x + 1) * TS - camX) - left, Math.max(0, (surface[x] + 1) * TS - camY));
       }
   }
+  drawPerches();
   if (trader) {
     const x = trader.x * TS - camX, y = trader.y * TS - camY, w = trader.w * TS, h = trader.h * TS;
     if (explored[idx(Math.floor(trader.x + .4), Math.floor(trader.y + .8))]) {
@@ -5225,7 +5280,7 @@ function draw() {
     }
   // Mobs and drops stay hidden in unexplored places.
   const dropPicture = d => dropPictures[d.item ?? d.gear] ||= d.item ? icon(d.item) : gearInfo(...gearParts(d.gear)).icon();
-  const seen = (x, y) => inside(Math.floor(x), Math.floor(y)) && explored[idx(Math.floor(x), Math.floor(y))];
+  const seen = shown;
   for (const d of drops) {
     if (!seen(d.x, d.y)) continue;
     const x = d.x * TS - camX, y = d.y * TS - camY, r = TS * .16;
@@ -5273,7 +5328,7 @@ function draw() {
     }
   }
   for (const b of bolts) {
-    if (!explored[idx(Math.floor(b.x), Math.floor(b.y))]) continue;
+    if (!shown(b.x, b.y)) continue;
     ctx.save(); ctx.translate(b.x * TS - camX, b.y * TS - camY); ctx.rotate(Math.atan2(b.vy, b.vx));
     ctx.fillStyle = b.color; ctx.globalAlpha = .35; ctx.beginPath(); ctx.arc(0, 0, TS * .3, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     if (b.dart) { ctx.fillRect(-TS * .3, -TS * .04, TS * .5, TS * .08); ctx.fillStyle = '#ffe0d0'; ctx.fillRect(TS * .15, -TS * .08, TS * .16, TS * .16); }
@@ -6174,7 +6229,7 @@ function widenBeds() {
     else if (ok(x - 1)) { world[i - 1] = BED; world[i] = BED_END; if (home?.x === x && home?.y === y) home = { x: x - 1, y }; }
   }
 }
-function enterWorld() { player.asleep = null; player.oreSight = player.ward = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); scanTraps(); shedLeaves(); forgetArt(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
+function enterWorld() { perches = []; player.softLand = player.y + PH < surface[Math.floor(player.x + PW / 2)] - 8; player.asleep = null; player.oreSight = player.ward = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); scanTraps(); shedLeaves(); forgetArt(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
 $('openMenu').onclick = openMenu;
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 // Up to three worlds. The character is saved on its own and travels between them.
