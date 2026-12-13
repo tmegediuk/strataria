@@ -16,6 +16,13 @@
   #quests { inset: 0; display: none; flex-direction: column; z-index: 3; background: #17140f; box-sizing: border-box;
     padding: calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 10px); overflow: auto; }
   #lore button, #quests button { touch-action: manipulation; }
+  #news { inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.7); z-index: 4; box-sizing: border-box;
+    padding: calc(env(safe-area-inset-top) + 16px) 20px calc(env(safe-area-inset-bottom) + 16px); }
+  #newsCard { width: 100%; max-width: 360px; max-height: 100%; display: flex; flex-direction: column; box-sizing: border-box; padding: 16px;
+    background: #17140f; border: 1px solid #4a4234; border-radius: 14px; }
+  #newsList { overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; min-height: 0; margin: 10px 0 14px; padding-left: 20px; line-height: 1.4; }
+  #newsList li { margin-top: 8px; }
+  #closeNews { flex: none; touch-action: manipulation; }
   #questList { overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; min-height: 0; flex: 1; }
   #loreList h4 { margin: 18px 0 4px; font-size: 13px; color: #e8b66a; }
   #loreList p, #chestNote { margin: 0; font-style: italic; color: #cfc4aa; }
@@ -275,6 +282,11 @@
   <button id="randomLook">Randomize</button>
   <div id="lookRows"></div>
 </div>
+<div class="hud" id="news" role="dialog" aria-labelledby="newsTitle"><div id="newsCard">
+  <strong id="newsTitle">What's new</strong>
+  <ul id="newsList"></ul>
+  <button id="closeNews">Got it</button>
+</div></div>
 <div class="hud" id="quests">
   <div class="row"><strong>Quests</strong><button id="closeQuests">Close</button></div>
   <div id="questList"></div>
@@ -2716,7 +2728,7 @@ const mode = () => {
   return key === 'pick' ? 'dig' : key === 'bow' || key === 'wand' ? 'shoot' : player.weapon === 'sword' ? 'melee' : PLACEABLE.includes(key) && player.inv[key] > 0 ? 'place' : null;
 };
 const keys = new Set();
-const inMenu = () => ['menu', 'looks', 'inv', 'bag', 'chest', 'enchant', 'lore', 'quests', 'map'].some(id => ['flex', 'block'].includes($(id).style.display));
+const inMenu = () => ['news', 'menu', 'looks', 'inv', 'bag', 'chest', 'enchant', 'lore', 'quests', 'map'].some(id => ['flex', 'block'].includes($(id).style.display));
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
@@ -7111,9 +7123,34 @@ addEventListener('resize', resize);
 addEventListener('pagehide', () => { if (dirty) saveNow(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && dirty) saveNow(); });
 
+// ---------- What's new ----------
+// Add an entry at the end, with the next number, whenever a change the player will notice is published.
+const NEWS = [
+  { n: 1, notes: ['Characters, monsters, bosses and item icons are pixel art again.',
+    'The dark bricks use the traditional pattern.',
+    'Walking right up to a wall or ceiling no longer stops you digging it.',
+    'After an update, this note now tells you what changed.'] }
+];
+const SAVE_NEWS = 'strataria.news';
+function showNews(returning) {
+  const latest = NEWS.at(-1).n;
+  let seen;
+  try { seen = Number(localStorage.getItem(SAVE_NEWS)) || 0; } catch (e) { return; }
+  const done = () => { try { localStorage.setItem(SAVE_NEWS, latest); } catch (e) {} };
+  if (!returning) { done(); return; } // a first visit has nothing to catch up on
+  const fresh = NEWS.filter(entry => entry.n > seen).reverse(); // newest first
+  if (!fresh.length) return;
+  stopInput();
+  $('newsList').replaceChildren(...fresh.flatMap(entry => entry.notes).map(note => el('li', { textContent: note })));
+  $('news').style.display = 'flex';
+  $('closeNews').onclick = () => { $('news').style.display = 'none'; done(); };
+}
+
 resize();
+const returning = (() => { try { return !!localStorage.getItem(SAVE_PLAYER) || [1, 2, 3].some(n => localStorage.getItem(worldKey(n))); } catch (e) { return false; } })();
 load();
 enterWorld();
+showNews(returning);
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
