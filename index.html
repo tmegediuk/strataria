@@ -310,7 +310,7 @@ const CHEST = 20, VINE_CHEST = 21, SUN_CHEST = 22, MIRE_CHEST = 23, FROST_CHEST 
 const MOSS = 26, SAND = 27, SNOW = 28, MUD = 29, BRICK = 30, VINE = 31, CACTUS = 32, REED = 33, ICICLE = 34, SCONCE = 35, BUSH = 36, FRUIT = 37;
 const WOOD_WALL = 38, STONE_WALL = 39, PLATFORM = 40, DOOR = 41, DOOR_TOP = 42, STAIR_R = 43, STAIR_L = 44, ROOF_R = 45, ROOF_L = 46, BED = 47, ARROW = 48, ENCHANTER = 49, POTION = 50, WATER = 51, LAVA = 52, OBSIDIAN = 53;
 const CBRICK = 54, CGATE = 55, SPIKES = 56, DARTER = 57, VENT = 58, CCHEST = 59, BANNER = 60;
-const GEL = 61, FANG = 62, HIDE = 63, ESSENCE = 64, SAC = 65, SHELL = 66, GLAND = 67, SHARD = 68, PLATE = 69, CREST = 70, STEEL = 71, BED_END = 72, RECALL = 73, ROPE = 74, WAYSTONE = 75, COMPASS = 76, BOMB = 77, BUCKET = 78, WATER_BUCKET = 79, LAVA_BUCKET = 80, ORE_POTION = 81, WARD_POTION = 82;
+const GEL = 61, FANG = 62, HIDE = 63, ESSENCE = 64, SAC = 65, SHELL = 66, GLAND = 67, SHARD = 68, PLATE = 69, CREST = 70, STEEL = 71, BED_END = 72, RECALL = 73, ROPE = 74, WAYSTONE = 75, COMPASS = 76, BOMB = 77, BUCKET = 78, WATER_BUCKET = 79, LAVA_BUCKET = 80, ORE_POTION = 81, WARD_POTION = 82, BREATH_POTION = 83;
 // Pools lie still: they never flow, and a block placed into one takes its place.
 const isLiquid = t => t === WATER || t === LAVA;
 // A potion heals far more than fruit, but you can't gulp them one after another.
@@ -381,7 +381,7 @@ const TILES = [
   { name: 'Bed', solid: false, time: .8, gives: BED }, // the foot of a bed; BED is its head
   { name: 'Homing stone', solid: false, time: 0, gives: 0 }, // carried, never placed
   { name: 'Rope', solid: false, time: .15, gives: ROPE },
-  ...['Waypoint stone', 'Treasure compass', 'Bomb', 'Bucket', 'Water bucket', 'Lava bucket', 'Ore-sight potion', 'Lava ward potion'].map(name => ({ name, solid: false, time: 0, gives: 0 }))
+  ...['Waypoint stone', 'Treasure compass', 'Bomb', 'Bucket', 'Water bucket', 'Lava bucket', 'Ore-sight potion', 'Lava ward potion', 'Water-breathing potion'].map(name => ({ name, solid: false, time: 0, gives: 0 }))
 ];
 // Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
 const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
@@ -394,7 +394,7 @@ const MATS = [GEL, FANG, HIDE, ESSENCE, SAC, SHELL, GLAND, SHARD, PLATE, CREST, 
 const FRUIT_HEAL = 25;
 const ORE_COLORS = { [COPPER]: '#d4804a', [TIN]: '#cfd8d6', [IRON]: '#c9a58c' };
 for (let id = SILVER; id <= VOID; id++) ORE_COLORS[id] = TILES[id].color;
-const ITEMS = [FRUIT, POTION, RECALL, WAYSTONE, COMPASS, ROPE, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET, ORE_POTION, WARD_POTION, ARROW, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS];
+const ITEMS = [FRUIT, POTION, RECALL, WAYSTONE, COMPASS, ROPE, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET, ORE_POTION, WARD_POTION, BREATH_POTION, ARROW, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS];
 const PLACEABLE = [ROPE, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN];
 // Best pickaxe is used automatically. Order matters: saves store the position in this list.
 const PICKS = [
@@ -450,6 +450,8 @@ const RECIPES = [
   { gives: BUCKET, at: TABLE, grid: [[IRON, 1], 0, [IRON, 1], 0, [IRON, 1], 0, 0, 0, 0] },
   { gives: ORE_POTION, count: 2, at: TABLE, grid: [0, [FRUIT, 1], 0, 0, [COPPER, 2], 0, 0, 0, 0] },
   { gives: WARD_POTION, count: 2, at: TABLE, grid: [0, [FRUIT, 1], 0, 0, [TIN, 2], 0, 0, 0, 0] },
+  { gives: BREATH_POTION, count: 2, at: TABLE, grid: [0, [GEL, 2], 0, 0, [COPPER, 1], 0, 0, 0, 0] },
+  { charm: 'pearl', at: TABLE, grid: [0, [GEL, 12], 0, 0, [TIN, 4], 0, 0, 0, 0] },
   { gives: ARROW, count: 12, at: TABLE, grid: [[STONE, 1], 0, 0, [PLANK, 1], 0, 0, 0, 0, 0] },
   { gives: ARROW, count: 24, at: TABLE, grid: [[FANG, 1], 0, 0, [PLANK, 1], 0, 0, 0, 0, 0] },
   { gives: POTION, count: 2, at: TABLE, grid: [0, [GEL, 3], 0, 0, [FRUIT, 1], 0, 0, 0, 0] },
@@ -502,7 +504,9 @@ const CHARMS = {
   // These come only from monsters and the Citadel.
   coin: { name: 'Lucky coin', note: 'foes drop half as much gold again', color: '#f0c43c' },
   tooth: { name: 'Leech tooth', note: 'every kill heals 4 health', color: '#e8dfcc' },
-  tusk: { name: 'Boar tusk', note: 'strike 12% harder', color: '#c8a070' }
+  tusk: { name: 'Boar tusk', note: 'strike 12% harder', color: '#c8a070' },
+  // Made at a crafting table.
+  pearl: { name: 'River pearl', note: 'hold your breath 12 seconds longer', color: '#cfe8ff' }
 };
 const WORN = 3;
 const wears = key => player.worn.includes(key);
@@ -522,7 +526,8 @@ const ENCHANTS = {
     swift: ['Swift hands', 80, 'mine 35% faster'], seek: ['Prospector', 60, 'nearby ores glow'], lucky: ['Lucky', 90, '1 in 5 ores gives an extra'] } },
   body: { label: 'Yourself', list: {
     guard: ['Guard', 120, 'take 20% less damage'], mend: ['Mending', 140, 'slowly heal'], steady: ['Steadfast', 50, 'no knockback'],
-    sight: ['Far sight', 70, 'see further'], thorns: ['Thorns', 80, 'attackers are hurt'], feather: ['Featherfall', 60, 'softer falls'] } }
+    sight: ['Far sight', 70, 'see further'], thorns: ['Thorns', 80, 'attackers are hurt'], feather: ['Featherfall', 60, 'softer falls'],
+    lungs: ['Deep lungs', 80, 'hold your breath 12 seconds longer'] } }
 };
 // Gear found out in the world may carry an enchantment: weapons draw from the weapon list, everything else from the body list.
 const enchantSlot = key => /^(u|sword|bow|wand):/.test(key) ? 'weapon' : /^[acf]:/.test(key) ? 'body' : null;
@@ -788,7 +793,7 @@ function newSide(from) {
   const reward = { gold: 40 + 30 * tier + Math.floor(r() * 40) }, roll = r();
   if (roll < .25) reward.vigor = true;
   else if (roll < .55) { reward.gear = tame(pick(SIDE_GEAR)); reward.ench = r() < .5 ? rollEnchant(reward.gear, r) : ''; }
-  else if (roll < .85) [reward.item, reward.count] = pick([[BOMB, 10], [POTION, 4], [ORE_POTION, 2], [WARD_POTION, 2], [ARROW, 60], [ROPE, 30]]);
+  else if (roll < .85) [reward.item, reward.count] = pick([[BOMB, 10], [POTION, 4], [ORE_POTION, 2], [WARD_POTION, 2], [BREATH_POTION, 2], [ARROW, 60], [ROPE, 30]]);
   else reward.gold *= 3;
   side.reward = reward;
   story.sides.push(side);
@@ -1768,7 +1773,7 @@ function basePrice(key, n, extra) {
   if (kind === 'a') return forged(r => r.piece === id + ':' + t);
   if (kind === 'armor') return PART_KEYS.reduce((sum, part) => sum + forged(r => r.piece === part + ':' + n), 0);
   if (kind === 'f') return Math.max(FLIGHT_PRICE[id], forged(r => r.flight === id));
-  if (kind === 'c') return CHARM_PRICE[id] || 150;
+  if (kind === 'c') return CHARM_PRICE[id] || forged(r => r.charm === id) || 150;
   return Math.round((extra.reduce((sum, k) => sum + bladePrice(k), 0) + FUSE_COST * SELL[VOID]) * 1.25); // a fused blade
 }
 // An enchantment adds its own price and a quarter again of the piece it sits on.
@@ -2241,6 +2246,7 @@ function paintThing(g, id) {
   else if (id === POTION) flask('#e0445a');
   else if (id === ORE_POTION) flask('#e8c040');
   else if (id === WARD_POTION) flask('#ff7a20');
+  else if (id === BREATH_POTION) flask('#38c8e8');
   else if (id === RECALL) { poly([[9, 3], [22, 2], [28, 12], [26, 25], [17, 30], [7, 26], [4, 13]], fade(4, 2, 28, 30, '#8494c4', '#51628e', '#2c3656')); curve(11, 17, 11, 8, 19, 10, '#a8e8ff', 2.4); curve(19, 10, 26, 14, 19, 22, '#a8e8ff', 2.4); curve(19, 22, 13, 24, 15, 17, '#a8e8ff', 2.4); oval(16.5, 16, 2.2, 2.2, '#fff'); gleam(9, 8, 2.6, 1.4); }
   else if (id === ROPE) { for (const [x, y, rx, ry] of [[16, 22, 12, 7], [16, 17, 12, 7], [16, 12, 11, 6]]) { g.strokeStyle = '#7a5a30'; g.lineWidth = 5; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.stroke(); g.strokeStyle = '#c4a064'; g.lineWidth = 2.6; g.stroke(); } for (let i = 0; i < 9; i++) line([[5 + i * 2.6, 26], [7 + i * 2.6, 29]], '#8a6a3c', 1); curve(26, 14, 31, 20, 27, 30, '#c4a064', 3); }
   else if (id === WAYSTONE) { poly([[16, 1], [27, 9], [25, 26], [16, 31], [7, 26], [5, 9]], fade(5, 1, 27, 31, '#7cb0a0', '#487464', '#24443a')); poly([[16, 7], [22, 16], [16, 25], [10, 16]], '#7dffc8'); poly([[16, 7], [16, 25], [10, 16]], '#d8fff0'); oval(16, 16, 2, 2, '#1c5a44'); }
@@ -3022,6 +3028,7 @@ function updateTools(dt) {
   bombWait -= dt;
   if (player.oreSight > 0) player.oreSight -= dt;
   if (player.ward > 0) player.ward -= dt;
+  if (player.gills > 0) player.gills -= dt;
   for (const b of bombs) {
     b.t -= dt; b.vy += 24 * dt;
     const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
@@ -3058,14 +3065,15 @@ function useBucket(at = bucketTarget()) {
   if (player.inv[key] <= 0) { if (was >= 0) player.slots[was] = null; player.slots[player.hand] = next; }
   sfx.splash(); changed(); updateHotbar(); updateWeapon();
 }
-// Ore-sight and lava ward last a minute.
+// Ore-sight and lava ward last a minute, water breathing three.
+const LASTS = { oreSight: 60, ward: 60, gills: 180 };
 function quaff(key) {
   if (!(player.inv[key] > 0)) return;
-  const which = key === ORE_POTION ? 'oreSight' : 'ward';
+  const which = key === ORE_POTION ? 'oreSight' : key === WARD_POTION ? 'ward' : 'gills';
   if (player[which] > 5) { toast('Still working'); return; }
-  player.inv[key]--; player[which] = 60;
-  toast(key === ORE_POTION ? 'Ore shines through the dark' : 'Lava cannot burn you');
-  burst(player.x + PW / 2, player.y + PH / 2, key === ORE_POTION ? '#e8c84a' : '#ff7a2a', 12, 3);
+  player.inv[key]--; player[which] = LASTS[which];
+  toast(key === ORE_POTION ? 'Ore shines through the dark' : key === WARD_POTION ? 'Lava cannot burn you' : 'You can breathe underwater');
+  burst(player.x + PW / 2, player.y + PH / 2, key === ORE_POTION ? '#e8c84a' : key === WARD_POTION ? '#ff7a2a' : '#38c8e8', 12, 3);
   sfx.heart(); changed(); updateHotbar();
 }
 // Sleeping runs the clock forward to morning and heals you. Moving, jumping or tapping gets you up.
@@ -3291,7 +3299,7 @@ function use() {
   else if (key === COMPASS) seekChest();
   else if (key === BOMB) throwBomb();
   else if (key === BUCKET || key === WATER_BUCKET || key === LAVA_BUCKET) useBucket();
-  else if (key === ORE_POTION || key === WARD_POTION) quaff(key);
+  else if (key === ORE_POTION || key === WARD_POTION || key === BREATH_POTION) quaff(key);
   else if (key === 'star') summon();
   else if (wearable(key)) wear(key);
 }
@@ -3319,6 +3327,26 @@ function act(dt) {
 }
 
 // ---------- Flowing liquids ----------
+// You can hold your breath for a while. After that the water takes a tenth of your health each second.
+const BREATH = 12;
+const maxBreath = () => BREATH + (wears('pearl') ? 12 : 0) + (has('lungs') ? 12 : 0);
+function headUnder() {
+  const x = Math.floor(player.x + PW / 2), at = player.y + .3, y = Math.floor(at);
+  return get(x, y) === WATER && (get(x, y - 1) === WATER || at - y > .2); // the surface sits a little below the top of its block
+}
+function breathe(dt) {
+  if (!headUnder() || player.gills > 0) { // air comes back in about a second
+    player.under = Math.max(0, (player.under || 0) - maxBreath() * dt);
+    player.drown = 0;
+    return;
+  }
+  player.under = Math.min(maxBreath(), (player.under || 0) + dt);
+  if (Math.random() < dt * 3) burst(player.x + PW / 2 + player.face * .2, player.y + .35, '#cfeaff', 1, .6);
+  if (player.under < maxBreath()) return;
+  player.drown = (player.drown || 0) - dt;
+  if (player.drown <= 0 && !(player.hurtFor > 0)) { player.drown = 1; hurt(Math.ceil(maxHp() / 10) / (1 - armorDef()), 0); } // armor is no help
+}
+
 // A liquid cell falls into air below it. Otherwise the whole connected body finds its level: water from its
 // highest point moves to the lowest opening anywhere along it, so it pours out of any gap and fills a basin evenly.
 // Where water and lava touch, the lava turns to obsidian.
@@ -3508,6 +3536,7 @@ function update(dt) {
     player.fallTop = player.y; player.jumps = 0; player.flying = false;
     if (wet === LAVA && !(player.ward > 0)) hurt(14, 0);
   }
+  breathe(dt);
   // On a rope you hang, climb with jump or the stick pushed up, and go down with the stick down.
   if (!dashing && !wet && onRope()) {
     const up = held || stick.dy < -.5;
@@ -3858,7 +3887,7 @@ function hurt(amount, push, ignoreCooldown) {
   if (player.hp > 0) return;
   const lost = Math.ceil(player.gold * .25);
   player.gold -= lost; player.hp = maxHp();
-  raid = null; stopInput(); respawn(); player.oreSight = player.ward = 0; seenAt = ''; saveNow(); // dying ends a raid with no reward
+  raid = null; stopInput(); respawn(); player.oreSight = player.ward = player.gills = player.under = 0; seenAt = ''; saveNow(); // dying ends a raid with no reward
   toast(lost ? 'You died and lost ' + lost + ' gold' : 'You died');
 }
 
@@ -5621,6 +5650,28 @@ function drawJetpack(px, py, pw, ph, gear) {
 }
 
 // ---------- Drawing ----------
+// The top of a pool's surface block, left to right, as [across, down] in blocks. Where the water next door is
+// one block lower, that side tilts down at 45 degrees to meet it.
+function surfaceLine(x, y, now) {
+  const t = get(x, y), ripple = c => .16 + Math.sin(now / (t === LAVA ? 700 : 350) + c * 1.7) * .05;
+  const lower = side => get(x + side, y) === AIR && get(x + side, y + 1) === t;
+  const left = lower(-1), right = lower(1), here = ripple(x);
+  const line = [[0, left ? 1 + ripple(x - 1) : here], [1, right ? 1 + ripple(x + 1) : here]];
+  if (left && right) line.splice(1, 0, [.5, .5 + here]);
+  return line;
+}
+// The part of that line lying in the block a given number of rows down, with a point added wherever it crosses a block edge.
+function lineIn(line, row) {
+  const out = [];
+  for (let i = 0; i < line.length; i++) {
+    const [u, v] = line[i], next = line[i + 1];
+    out.push([u, v - row]);
+    if (!next) break;
+    const cuts = [row, row + 1].map(edge => (edge - v) / (next[1] - v)).filter(k => k > 0 && k < 1).sort((a, b) => a - b);
+    for (const k of cuts) out.push([u + (next[0] - u) * k, v + (next[1] - v) * k - row]);
+  }
+  return out.map(([u, v]) => [u, Math.max(0, Math.min(1, v))]);
+}
 function drawPools() {
   const now = performance.now();
   for (let y = Math.floor(camY / TS); y * TS < camY + height; y++)
@@ -5629,12 +5680,21 @@ function drawPools() {
       if (!isLiquid(t) || !explored[idx(x, y)]) continue;
       const lava = t === LAVA, surfaceRow = get(x, y - 1) !== t;
       const left = Math.round(x * TS - camX), wide = Math.round((x + 1) * TS - camX) - left;
-      const bottom = Math.round((y + 1) * TS - camY);
-      const top = Math.round((y + (surfaceRow ? .16 + Math.sin(now / (lava ? 700 : 350) + x * 1.7) * .05 : 0)) * TS - camY);
+      const cellTop = Math.round(y * TS - camY), bottom = Math.round((y + 1) * TS - camY), tall = bottom - cellTop;
+      // a surface block, or the one under it where a slope dips into it
+      const row = surfaceRow ? 0 : get(x, y - 2) !== t ? 1 : -1;
+      const line = row < 0 ? [[0, 0], [1, 0]] : lineIn(surfaceLine(x, y - row, now), row);
+      const at = ([u, v]) => [left + u * wide, Math.round(cellTop + v * tall)];
       ctx.fillStyle = lava ? 'rgba(232,92,24,.92)' : 'rgba(52,120,200,.55)';
-      ctx.fillRect(left, top, wide, bottom - top);
-      if (surfaceRow) { ctx.fillStyle = lava ? '#ffd060' : 'rgba(190,230,255,.8)'; ctx.fillRect(left, top, wide, Math.max(2, TS * .1)); }
-      if (lava && (x * 7 + y * 13 + Math.floor(now / 500)) % 5 === 0) { ctx.fillStyle = '#ffb040'; ctx.fillRect(left + wide * .3, top + (bottom - top) * .45, wide * .3, TS * .12); }
+      ctx.beginPath(); line.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](...at(p))); ctx.lineTo(left + wide, bottom); ctx.lineTo(left, bottom); ctx.fill();
+      ctx.strokeStyle = lava ? '#ffd060' : 'rgba(190,230,255,.8)'; ctx.lineWidth = Math.max(2, TS * .1);
+      for (let i = 1; i < line.length; i++) { // the bright skin, only where it crosses this block
+        const mid = (line[i - 1][1] + line[i][1]) / 2;
+        if (row < 0 || (row === 1 && mid <= .001) || mid >= .999) continue;
+        const [ax, ay] = at(line[i - 1]), [bx, by] = at(line[i]);
+        ctx.beginPath(); ctx.moveTo(ax, ay + ctx.lineWidth / 2); ctx.lineTo(bx, by + ctx.lineWidth / 2); ctx.stroke();
+      }
+      if (lava && (x * 7 + y * 13 + Math.floor(now / 500)) % 5 === 0) { ctx.fillStyle = '#ffb040'; ctx.fillRect(left + wide * .3, cellTop + tall * .65, wide * .3, TS * .12); }
     }
 }
 // The + that shows which way digging, fighting or shooting points.
@@ -5890,10 +5950,20 @@ function draw() {
   }
   drawCompass();
   // time left on potions, above your head
-  [[player.oreSight, '#e8c84a'], [player.ward, '#ff7a2a']].filter(([t]) => t > 0).forEach(([t, color], i) => {
+  const timers = [['oreSight', '#e8c84a'], ['ward', '#ff7a2a'], ['gills', '#38c8e8']].filter(([k]) => player[k] > 0);
+  timers.forEach(([k, color], i) => {
     const x = player.x * TS - camX - 2, y = player.y * TS - camY - 14 - i * 5, w = PW * TS + 4;
-    ctx.fillStyle = '#1c1812'; ctx.fillRect(x, y, w, 3); ctx.fillStyle = color; ctx.fillRect(x, y, w * t / 60, 3);
+    ctx.fillStyle = '#1c1812'; ctx.fillRect(x, y, w, 3); ctx.fillStyle = color; ctx.fillRect(x, y, w * player[k] / LASTS[k], 3);
   });
+  if (player.under > 0) { // ten bubbles of breath
+    const left = Math.ceil((1 - player.under / maxBreath()) * 10), r = TS * .12, gap = r * 2.3;
+    const x0 = (player.x + PW / 2) * TS - camX - gap * 4.5, y = player.y * TS - camY - 22 - timers.length * 5;
+    for (let i = 0; i < 10; i++) {
+      ctx.beginPath(); ctx.arc(x0 + i * gap, y, r, 0, 7);
+      ctx.fillStyle = i < left ? '#8fd4ff' : 'rgba(10,20,35,.6)'; ctx.fill();
+      ctx.lineWidth = 1; ctx.strokeStyle = i < left ? '#eaf8ff' : 'rgba(180,220,255,.5)'; ctx.stroke();
+    }
+  }
   drawFx();
   [camX, camY] = steady;
   const c = stickCentre();
@@ -6164,6 +6234,7 @@ const ITEM_NOTES = {
   [WATER_BUCKET]: 'Tap an open spot to pour. Water turns lava to obsidian.', [LAVA_BUCKET]: 'Tap an open spot to pour. Mind your feet.',
   [ORE_POTION]: 'For a minute, ore nearby shines even through rock you have not seen.',
   [WARD_POTION]: 'For a minute, lava cannot burn you.',
+  [BREATH_POTION]: 'For three minutes, you can breathe underwater.',
   [POTION]: 'A bitter brew that closes wounds fast. You cannot drink another for a while.',
   [ARROW]: 'Fletched shafts for a bow. Every shot uses one.',
   [DIRT]: 'Soft earth. Fill gaps, build up, or wall things in.',
@@ -6193,7 +6264,7 @@ function enchantKeyOf(key) {
 function describe(key) {
   const out = { name: slotName(key), kind: '', lines: [], note: '' };
   if (typeof key === 'number') {
-    out.kind = [RECALL, WAYSTONE, COMPASS, BUCKET, WATER_BUCKET, LAVA_BUCKET, BOMB, ROPE].includes(key) ? 'Tool' : key === ORE_POTION || key === WARD_POTION ? 'Potion' : key === FRUIT ? 'Food' : key === POTION ? 'Potion' : key === ARROW ? 'Ammo' : ORE_COLORS[key] ? 'Ore'
+    out.kind = [RECALL, WAYSTONE, COMPASS, BUCKET, WATER_BUCKET, LAVA_BUCKET, BOMB, ROPE].includes(key) ? 'Tool' : key === ORE_POTION || key === WARD_POTION || key === BREATH_POTION ? 'Potion' : key === FRUIT ? 'Food' : key === POTION ? 'Potion' : key === ARROW ? 'Ammo' : ORE_COLORS[key] ? 'Ore'
       : TILES[key].chest || [TABLE, ANVIL, ENCHANTER, BED].includes(key) ? 'Furniture' : 'Block';
     if (![RECALL, WAYSTONE, COMPASS].includes(key)) out.lines.push('You have ' + (player.inv[key] || 0));
     if (key === FRUIT) out.lines.push('Heals ' + Math.round(healing(FRUIT_HEAL)) + ' health');
@@ -6459,7 +6530,7 @@ function useLabel() {
   if (key === BOMB) return 'Throw';
   if (key === BUCKET) return 'Scoop';
   if (key === WATER_BUCKET || key === LAVA_BUCKET) return 'Pour';
-  if (key === ORE_POTION || key === WARD_POTION) return 'Drink';
+  if (key === ORE_POTION || key === WARD_POTION || key === BREATH_POTION) return 'Drink';
   if (key === POTION) return player.potionWait > 0 ? 'Wait ' + Math.ceil(player.potionWait) + 's' : 'Drink';
   return PLACEABLE.includes(key) ? 'Place' : 'Use';
 }
@@ -6596,6 +6667,7 @@ function blocker(r) {
   for (const gear of ['bow', 'wand'])
     if (r[gear] && player[gear] >= r[gear]) return player[gear] === r[gear] ? 'You have this' : 'You have a better one';
   if (r.flight && player.flights.includes(r.flight)) return 'You have this';
+  if (r.charm && player.charms.includes(r.charm)) return 'You have this';
   const missing = cost(r).filter(([id, n]) => (player.inv[id] || 0) < n);
   if (missing.length) return 'Missing ' + missing.map(([id, n]) => n - (player.inv[id] || 0) + ' ' + TILES[id].name.toLowerCase()).join(', ');
   if (!nearStation(r.at)) return 'Stand near ' + (r.at === TABLE ? 'a crafting table' : 'an anvil');
@@ -6608,6 +6680,7 @@ function craft(r) {
   else if (r.flight) { player.flights.push(r.flight); player.flight = r.flight; }
   else if (r.pick) player.pick = r.pick;
   else if (r.piece) givePiece(r.piece);
+  else if (r.charm) giveCharm(r.charm);
   else if (r.sword) { player.sword = r.sword; if (SWORDS[r.sword].damage > activeSword().damage) player.equip = ''; }
   else { player.inv[r.gives] = (player.inv[r.gives] || 0) + (r.count || 1); }
   sfx.place(); changed(); updateHotbar(); updateWeapon(); renderBag();
@@ -6619,8 +6692,8 @@ function givePiece(piece) {
   if (!player.pieces.includes(piece)) player.pieces.push(piece);
   if (ARMOR[t].def >= (player.dressed[part] ? ARMOR[player.dressed[part]].def : 0)) player.dressed[part] = Number(t);
 }
-const recipeName = r => r.piece ? pieceName(r.piece) : r.bow ? BOWS[r.bow].name : r.wand ? WANDS[r.wand].name : r.flight ? FLIGHT[r.flight].name : r.pick ? PICKS[r.pick].name : r.sword ? SWORDS[r.sword].name : TILES[r.gives].name + (r.count > 1 ? ' ×' + r.count : '');
-const recipeIcon = r => r.piece ? gearIcon(r.piece.split(':')[0], ARMOR[r.piece.split(':')[1]].color) : r.bow ? gearIcon('bow', BOWS[r.bow].color) : r.wand ? gearIcon('wand', WANDS[r.wand].color) : r.flight ? flightIcon(r.flight) : r.pick ? pickIcon(r.pick) : r.sword ? swordIcon(SWORDS[r.sword]) : icon(r.gives);
+const recipeName = r => r.charm ? CHARMS[r.charm].name : r.piece ? pieceName(r.piece) : r.bow ? BOWS[r.bow].name : r.wand ? WANDS[r.wand].name : r.flight ? FLIGHT[r.flight].name : r.pick ? PICKS[r.pick].name : r.sword ? SWORDS[r.sword].name : TILES[r.gives].name + (r.count > 1 ? ' ×' + r.count : '');
+const recipeIcon = r => r.charm ? charmIcon(r.charm) : r.piece ? gearIcon(r.piece.split(':')[0], ARMOR[r.piece.split(':')[1]].color) : r.bow ? gearIcon('bow', BOWS[r.bow].color) : r.wand ? gearIcon('wand', WANDS[r.wand].color) : r.flight ? flightIcon(r.flight) : r.pick ? pickIcon(r.pick) : r.sword ? swordIcon(SWORDS[r.sword]) : icon(r.gives);
 
 // Sword fusion appears once you own three unique swords.
 let fuseOpen = false, fusePicks = [];
@@ -6661,7 +6734,7 @@ function renderBag() {
   const rows = RECIPES.filter(r => recipeName(r).toLowerCase().includes(want)).map(recipe => {
     const why = blocker(recipe);
     const gear = recipe.sword ? SWORDS[recipe.sword] : BOWS[recipe.bow] || WANDS[recipe.wand];
-    const does = recipe.piece ? Math.round(ARMOR[recipe.piece.split(':')[1]].def * PARTS[recipe.piece.split(':')[0]].share * 100) + '% less damage · ' : gear ? gear.damage + ' damage' + (gear.note ? ', ' + gear.note : '') + ' · ' : recipe.flight ? FLIGHT[recipe.flight].time + 's of flight · ' : '';
+    const does = recipe.piece ? Math.round(ARMOR[recipe.piece.split(':')[1]].def * PARTS[recipe.piece.split(':')[0]].share * 100) + '% less damage · ' : gear ? gear.damage + ' damage' + (gear.note ? ', ' + gear.note : '') + ' · ' : recipe.flight ? FLIGHT[recipe.flight].time + 's of flight · ' : recipe.charm ? CHARMS[recipe.charm].note + ' · ' : '';
     const needs = does + cost(recipe).map(([id, n]) => n + ' ' + TILES[id].name.toLowerCase()).join(', ');
     return el('div', { className: 'recipe' }, recipeIcon(recipe),
       el('div', {}, recipeName(recipe), el('small', { textContent: needs }),
@@ -6732,7 +6805,7 @@ function widenBeds() {
     else if (ok(x - 1)) { world[i - 1] = BED; world[i] = BED_END; if (home?.x === x && home?.y === y) home = { x: x - 1, y }; }
   }
 }
-function enterWorld() { perches = []; player.softLand = player.y + PH < surface[Math.floor(player.x + PW / 2)] - 8; player.asleep = null; player.oreSight = player.ward = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); scanTraps(); shedLeaves(); forgetArt(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
+function enterWorld() { perches = []; player.softLand = player.y + PH < surface[Math.floor(player.x + PW / 2)] - 8; player.asleep = null; player.oreSight = player.ward = player.gills = player.under = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); scanTraps(); shedLeaves(); forgetArt(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
 $('openMenu').onclick = openMenu;
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 // Up to three worlds. The character is saved on its own and travels between them.
@@ -7129,7 +7202,11 @@ const NEWS = [
   { n: 1, notes: ['Characters, monsters, bosses and item icons are pixel art again.',
     'The dark bricks use the traditional pattern.',
     'Walking right up to a wall or ceiling no longer stops you digging it.',
-    'After an update, this note now tells you what changed.'] }
+    'After an update, this note now tells you what changed.'] },
+  { n: 2, notes: ['You can only hold your breath so long underwater. Watch the bubbles above your head.',
+    'New: water-breathing potion and River pearl charm, both made at a crafting table.',
+    'New enchantment: Deep lungs.',
+    'Water at different heights now slopes together.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
