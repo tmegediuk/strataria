@@ -64,7 +64,7 @@
   .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   #items { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: flex; align-items: center; gap: 5px; background: #2a241a; border-radius: 8px; padding: 5px 8px; }
-  canvas.icon { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+  canvas.icon { width: 28px; height: 28px; flex: none; }
   button:disabled { opacity: .4; }
   #recipes { overflow: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
   #recipes .recipe { display: flex; gap: 10px; align-items: center; margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #2a241a; }
@@ -938,13 +938,15 @@ function noise2(s) {
 }
 
 function generate(newSeed) {
-  seed = newSeed; W = NEW_W; H = NEW_H; setScale(12);
+  seed = newSeed; W = NEW_W; H = NEW_H; setScale(13);
   const rand = rng(seed), hill = noise2(seed), cave = noise2(seed + 1), big = noise2(seed + 2);
   world = new Uint8Array(W * H);
   explored = new Uint8Array(W * H);
   surface = new Uint8Array(W);
   for (let x = 0; x < W; x++) {
-    surface[x] = Math.round(22 + (hill(x / 30, 0) - .5) * 14 + (hill(x / 9, 5) - .5) * 4);
+    // Mostly level, with the odd broad rise or hollow and a few broken patches.
+    const swell = (hill(x / 55, 0) - .5) * 2, rough = Math.max(0, hill(x / 41, 3) - .5) * 2;
+    surface[x] = Math.round(22 + swell * Math.abs(swell) * 10 + (hill(x / 7, 5) - .5) * rough * 5);
     const soil = surface[x] + 4 + Math.floor(hill(x / 7, 9) * 5);
     for (let y = surface[x]; y < H; y++) {
       let t = y === surface[x] ? GRASS : y < soil ? DIRT : STONE;
@@ -998,7 +1000,30 @@ function generate(newSeed) {
   buildPockets();
   buildHollow();
   buildCitadel();
+  openCaveMouths();
   fillPools();
+}
+
+// Here and there the ground opens into a passage that winds down to the caves, walkable both ways.
+function openCaveMouths() {
+  const r = rng(seed + 211), soft = new Set([GRASS, DIRT, STONE, TRUNK, LEAVES, ...Object.keys(ORE_COLORS).map(Number)]);
+  const lair = arena(), gate = citadel()?.gateX ?? -999;
+  const dig = (x, y) => { if (x > 1 && x < W - 2 && y > 0 && y < H - 8 && soft.has(get(x, y))) world[idx(x, y)] = AIR; };
+  for (let part = 0; part < 10; part++) {
+    const x = Math.floor((part + .2 + r() * .6) * W / 10), dir = x < 70 ? 1 : x > W - 70 ? -1 : r() < .5 ? 1 : -1;
+    if (Math.abs(x - W / 2) < 24 || Math.abs(x - lair.cx) < 85 || Math.abs(x - gate) < 32) continue;
+    // no tree is left standing on thin air
+    for (let c = x - 3; c <= x + 3; c++) for (let y = surface[c] - 12; y < surface[c]; y++) if (get(c, y) === TRUNK || get(c, y) === LEAVES) world[idx(c, y)] = AIR;
+    let cx = x, floor = surface[x] + 1, flat = 0;
+    for (let i = 0; i < 80; i++, cx += dir) {
+      if (flat > 0) flat--; else { floor++; if (r() < .1) flat = 2 + Math.floor(r() * 4); }
+      const tall = r() < .3 ? 5 : 4;
+      for (let y = floor - tall; y < floor; y++) dig(cx, y);
+      // done once it has broken into a cave well below ground
+      if (floor - surface[cx] > 14 && get(cx + dir * 2, floor - 1) === AIR && get(cx + dir * 2, floor + 1) === AIR) break;
+      if (floor - surface[cx] > 34) break;
+    }
+  }
 }
 
 // Water, and deeper down lava, settles into hollows in the cave floors.
@@ -1598,8 +1623,8 @@ function buildHollow() {
 const DAY = 360, NIGHT = 240, CYCLE = DAY + NIGHT;
 const RAID_CHANCE = .3, BATTER = { [STONE_WALL]: 16 };
 const isNight = () => clock >= DAY;
-// 0 in daylight, 1 deep in the night, with twenty seconds of dusk and dawn.
-const darkness = () => Math.max(0, Math.min(1, Math.min(clock - DAY, CYCLE - clock) / 20 + .2)) * (isNight() ? 1 : 0);
+// 0 in daylight, 1 deep in the night, easing over a minute at either end of the day.
+const darkness = () => clock >= CYCLE - 60 ? 1 - smooth((clock - CYCLE + 60) / 60) : smooth((clock - DAY + 40) / 60);
 function resetTime() { clock = 30; day = 1; home = null; mark = null; bombs = []; raid = null; raidDay = 0; sold = []; bought = []; trader = null; }
 
 function tickTime(dt) {
@@ -1908,7 +1933,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ v: 12, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ v: 13, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -2035,147 +2060,225 @@ function load() {
 
 // ---------- Art ----------
 const tileCache = new Map();
-// Terrain is drawn at 16 dots to a block, in a few versions so it doesn't visibly repeat.
-// Everything else is drawn on an 8 dot grid and doubled.
+// Terrain is painted at 32 dots to a block, smooth and soft, in a few versions so it doesn't visibly repeat.
 const TERRAIN = new Set([CBRICK, CGATE, DARTER, VENT, GRASS, DIRT, STONE, ...Object.keys(ORE_COLORS).map(Number), MOSS, SAND, SNOW, MUD, BRICK, PLANK, BEDROCK, OBSIDIAN]);
 const VERSIONS = 4;
 const versionAt = (x, y) => ((x * 73856093 ^ y * 19349663) >>> 3) % VERSIONS;
-function terrain(g, r, id, layer) {
-  const fill = (color, x, y, w = 1, h = 1) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
-  const rand = n => Math.floor(r() * n);
-  const grain = (color, n, w = 1, h = 1) => { for (let i = 0; i < n; i++) fill(color, rand(17 - w), rand(17 - h), w, h); };
-  // a rounded lump, lit from the top left
-  const lump = (x, y, w, h, base, light, dark) => {
-    fill(dark, x + 1, y, w - 2, h); fill(dark, x, y + 1, w, h - 2);
-    fill(base, x + 1, y, w - 2, h - 1); fill(base, x, y + 1, w - 1, h - 2);
-    fill(light, x + 1, y, w - 3, 1); fill(light, x, y + 1, 1, h - 3);
+
+// Lighten (f above 0) or darken a colour.
+function shade(hex, f) {
+  const h = hex.length === 4 ? [...hex.slice(1)].map(c => c + c).join('') : hex.slice(1, 7);
+  return 'rgb(' + [0, 2, 4].map(i => { const v = parseInt(h.slice(i, i + 2), 16); return Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)); }).join(',') + ')';
+}
+// A few drawing tools shared by the ground, the objects and the icons.
+function brush(g) {
+  const path = pts => { g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); };
+  const paint = style => { g.fillStyle = style; g.fill(); };
+  const fade = (x0, y0, x1, y1, ...colors) => { const f = g.createLinearGradient(x0, y0, x1, y1); colors.forEach((c, i) => f.addColorStop(i / (colors.length - 1), c)); return f; };
+  return {
+    g, fade,
+    poly: (pts, style) => { path(pts); paint(style); },
+    rect: (x, y, w, h, style) => { g.fillStyle = style; g.fillRect(x, y, w, h); },
+    box: (x, y, w, h, r, style) => { r = Math.min(r, w / 2, h / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); paint(style); },
+    oval: (x, y, rx, ry, style, turn = 0) => { g.beginPath(); g.ellipse(x, y, rx, ry, turn, 0, 7); paint(style); },
+    line: (pts, style, wide = 1) => { g.strokeStyle = style; g.lineWidth = wide; g.lineCap = g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.stroke(); },
+    curve: (x0, y0, cx, cy, x1, y1, style, wide = 1) => { g.strokeStyle = style; g.lineWidth = wide; g.lineCap = 'round'; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x1, y1); g.stroke(); }
   };
+}
+
+function terrain(g, r, id, layer) {
+  const b = brush(g), { rect, oval, poly, line, curve, box } = b;
+  const rand = n => r() * n;
+  // soft patches wrap round the edges so that neighbours blend
+  const mottle = (color, n, lo, hi) => { for (let i = 0; i < n; i++) { const x = rand(32), y = rand(32), s = lo + rand(hi - lo), t = rand(3);
+    for (const ox of [-32, 0, 32]) for (const oy of [-32, 0, 32]) oval(x + ox, y + oy, s, s * .75, color, t); } };
+  const grain = (color, n, s = 1) => { for (let i = 0; i < n; i++) oval(1 + rand(30), 1 + rand(30), s, s * .8, color); };
+  const lumpy = (x, y, rx, ry, n = 8) => [...Array(n)].map((_, i) => { const a = i / n * 7 * .8976, k = .78 + rand(.36); return [x + Math.cos(a) * rx * k, y + Math.sin(a) * ry * k]; });
+  // a stone with its shadow below and light along the top
+  const stone = (x, y, rx, ry, base, light, dark) => {
+    const pts = lumpy(x, y, rx, ry);
+    poly(pts.map(([px, py]) => [px + .8, py + 1.6]), dark);
+    poly(pts, base);
+    line(pts.filter(([px, py]) => py <= y + 1 && px <= x + rx * .5).sort((p, q) => p[0] - q[0]), light, 1.2);
+  };
+  const spread = () => [[8, 8], [24, 6], [16, 18], [6, 25], [25, 25]].map(([x, y]) => [x + rand(5) - 2.5, y + rand(5) - 2.5]);
   const soil = () => {
-    fill('#6b4a2f', 0, 0, 16, 16); grain('#5a3d26', 14, 2, 1); grain('#7a573a', 10); grain('#4c331f', 8);
-    for (let i = 0; i < 3; i++) lump(rand(12), rand(12), 3 + rand(2), 3, '#7d6047', '#9a7c5e', '#4a321f');
+    rect(0, 0, 32, 32, '#6c4a30');
+    mottle('rgba(40,22,10,.22)', 5, 3, 8); mottle('rgba(170,125,85,.16)', 4, 3, 7);
+    for (const [x, y] of spread()) if (r() < .55) stone(x, y, 2 + rand(2.5), 1.6 + rand(1.8), '#86684a', '#a98c68', 'rgba(40,20,8,.55)');
+    grain('rgba(35,18,8,.45)', 9, .9); grain('rgba(200,160,115,.3)', 7, .8);
   };
   const rock = () => {
-    fill(LAYERS[layer].stone, 0, 0, 16, 16);
-    grain('rgba(0,0,0,.16)', 12, 2, 1); grain('rgba(255,255,255,.09)', 10);
-    for (const [x, y] of [[0, 0], [8, 3], [2, 9], [10, 11]]) // cobbles
-      lump(x + rand(2), y + rand(2), 5 + rand(2), 4 + rand(2), 'rgba(255,255,255,.05)', 'rgba(255,255,255,.17)', 'rgba(0,0,0,.24)');
+    const base = LAYERS[layer].stone;
+    rect(0, 0, 32, 32, shade(base, -.14));
+    for (const [x, y] of spread()) stone(x, y, 6 + rand(3), 5 + rand(2.5), shade(base, rand(.08) - .02), shade(base, .26), 'rgba(0,0,0,.3)');
+    mottle('rgba(255,255,255,.035)', 3, 3, 7); mottle('rgba(0,0,0,.09)', 3, 3, 6);
+    for (let i = 0; i < 2; i++) { const x = 4 + rand(22), y = 4 + rand(22); line([[x, y], [x + 2 + rand(3), y + 1 + rand(2)], [x + 4 + rand(4), y + rand(3)]], 'rgba(0,0,0,.28)', .8); }
+    grain('rgba(255,255,255,.14)', 6, .7); grain('rgba(0,0,0,.22)', 6, .8);
   };
   if (id === DIRT) soil();
   else if (id === GRASS) {
-    soil(); fill('#56733a', 0, 0, 16, 4); fill('#7ea24c', 0, 0, 16, 1);
-    for (let x = 0; x < 16; x++) { const d = rand(4); if (d) fill('#56733a', x, 4, 1, d); fill('#3f5a2a', x, 4 + d, 1, 1); }
-    grain('#6f9443', 0); for (let i = 0; i < 9; i++) fill('#6f9443', rand(16), 1 + rand(3));
+    soil();
+    const drop = [...Array(9)].map((_, i) => [i * 4, 8 + rand(5) + (i % 2) * 2]);
+    drop[8][1] = drop[0][1] = 10;
+    const turf = (dy, color) => { g.fillStyle = color; g.beginPath(); g.moveTo(0, 0); g.lineTo(32, 0); g.lineTo(32, drop[8][1] + dy);
+      for (let i = 7; i >= 0; i--) g.quadraticCurveTo(drop[i][0] + 2, (drop[i][1] + drop[i + 1][1]) / 2 + 3.5 + dy, drop[i][0], drop[i][1] + dy); g.fill(); };
+    turf(2.2, 'rgba(25,30,10,.45)'); turf(0, '#4a7130'); turf(-3.5, '#5c8a38'); turf(-6.5, '#6fa044');
+    for (let i = 0; i < 16; i++) { const x = rand(32), y = 3 + rand(9); curve(x, y + 3, x + rand(2) - 1, y + 1, x + rand(4) - 2, y - 1, ['#86b650', '#9cc862', '#4e7a30'][i % 3], 1); }
+    rect(0, 0, 32, 1.6, '#93c058');
   } else if (id === STONE) rock();
   else if (ORE_COLORS[id]) {
     rock();
-    for (const [x, y] of [[2, 2], [9, 5], [4, 10], [11, 11]]) {
-      const ox = x + rand(2), oy = y + rand(2), w = 3 + rand(2);
-      fill('rgba(0,0,0,.45)', ox - 1, oy, w + 2, 3); fill('rgba(0,0,0,.45)', ox, oy - 1, w, 5);
-      fill(ORE_COLORS[id], ox, oy, w, 3); fill('rgba(255,255,255,.55)', ox, oy, 2, 1); fill('rgba(0,0,0,.3)', ox + 1, oy + 2, w - 1, 1);
+    const color = ORE_COLORS[id];
+    for (const [x, y] of [[9, 9], [23, 13], [13, 23], [26, 26]]) {
+      const cx = x + rand(3) - 1.5, cy = y + rand(3) - 1.5, s = 3.4 + rand(1.6);
+      oval(cx, cy + 1, s + 1.6, s + 1.2, 'rgba(0,0,0,.34)');
+      for (const [dx, dy, k] of [[-s * .55, s * .25, .7], [s * .55, s * .3, .62], [0, -s * .1, 1]]) {
+        const px = cx + dx, py = cy + dy, h = s * k;
+        poly([[px, py - h * 1.15], [px + h * .75, py - h * .15], [px + h * .35, py + h * .8], [px - h * .55, py + h * .7], [px - h * .75, py - h * .2]], color);
+        poly([[px, py - h * 1.15], [px - h * .75, py - h * .2], [px - h * .1, py]], shade(color, .45));
+        poly([[px - h * .1, py], [px + h * .75, py - h * .15], [px + h * .35, py + h * .8], [px - h * .55, py + h * .7]], shade(color, -.22));
+      }
+      oval(cx - s * .25, cy - s * .7, .9, .9, 'rgba(255,255,255,.95)');
     }
   } else if (id >= MOSS && id <= MUD) {
-    const [base, dark, light] = [['#3f6b2a', '#2c4d1d', '#69a13c'], ['#c9a65c', '#a9884a', '#e4c67e'], ['#c8dbe4', '#a4bdcb', '#f2fbff'], ['#4a3b27', '#352a1b', '#625033']][id - MOSS];
-    fill(base, 0, 0, 16, 16); grain(dark, 16, 2, 1); grain(light, 14);
-    if (id === SAND) for (const y of [4, 11]) for (let x = rand(5); x < 16; x += 6) fill(dark, x, y + rand(2), 3, 1); // ripples
-    else for (let i = 0; i < 4; i++) lump(rand(12), rand(12), 4, 3, base, light, dark);
-  } else if (id === BRICK) {
-    fill('#33283b', 0, 0, 16, 16);
-    for (let row = 0; row < 4; row++) for (let x = row % 2 ? -4 : 0; x < 16; x += 8) {
-      fill(['#5b4a66', '#625170', '#54445f'][rand(3)], x, row * 4, 7, 3); fill('#77658a', x, row * 4, 7, 1);
+    const [base, dark, light] = [['#43702d', '#2c4d1d', '#74ad44'], ['#cfac62', '#a9884a', '#ebcf8a'], ['#d3e4ec', '#a7c0d0', '#ffffff'], ['#4c3d28', '#302618', '#6e5c3a']][id - MOSS];
+    rect(0, 0, 32, 32, base);
+    mottle(dark + '55', 6, 3, 8); mottle(light + '40', 5, 2.5, 7);
+    if (id === MOSS) for (let i = 0; i < 34; i++) oval(rand(32), rand(32), 2.2, 1.2, [dark, light, '#558a36'][i % 3], rand(3));
+    else if (id === SAND) { for (const y of [7, 17, 27]) { const x = rand(8), dy = rand(2); curve(x, y + dy, x + 9, y - 3 + dy, x + 18, y + dy, dark, 1.3); curve(x + 1, y + 1.5 + dy, x + 9, y - 1.5 + dy, x + 17, y + 1.5 + dy, light, .9); } grain(dark, 14, .6); }
+    else if (id === SNOW) { for (const [x, y] of spread()) oval(x, y, 4 + rand(3), 2 + rand(1.5), 'rgba(255,255,255,.55)'); for (let i = 0; i < 5; i++) { const x = 3 + rand(26), y = 3 + rand(26); line([[x - 1.6, y], [x + 1.6, y]], '#fff', .7); line([[x, y - 1.6], [x, y + 1.6]], '#fff', .7); } }
+    else for (const [x, y] of spread()) { stone(x, y, 3 + rand(2.5), 2 + rand(1.5), '#554430', '#8a744a', 'rgba(0,0,0,.35)'); oval(x - 1, y - 1, 1.2, .6, 'rgba(255,240,200,.35)'); }
+  } else if (id === BRICK || id === CBRICK || id === DARTER || id === VENT) {
+    const old = id === BRICK, mortar = old ? '#2e2436' : '#151826', faces = old ? ['#5d4c68', '#655374', '#55445f'] : ['#373e5a', '#313852', '#3f4764'];
+    rect(0, 0, 32, 32, mortar);
+    for (let row = 0; row < 4; row++) for (let x = row % 2 ? -8 : 0; x < 32; x += 16) {
+      const face = faces[(Math.floor(r() * 3))];
+      box(x + .6, row * 8 + .6, 14.8, 6.8, 1.6, b.fade(0, row * 8, 0, row * 8 + 8, shade(face, .14), face, shade(face, -.18)));
+      if (r() < .4) line([[x + 3 + rand(8), row * 8 + 2], [x + 4 + rand(8), row * 8 + 5]], 'rgba(0,0,0,.3)', .7);
     }
-    grain('#3d3046', 6);
-  } else if (id === CBRICK || id === DARTER || id === VENT) {
-    fill('#171a26', 0, 0, 16, 16);
-    for (let row = 0; row < 4; row++) for (let x = row % 2 ? -4 : 0; x < 16; x += 8) {
-      fill(['#363c56', '#30364e', '#3d4460'][rand(3)], x, row * 4, 7, 3); fill('#5a6486', x, row * 4, 7, 1);
-    }
-    grain('#232840', 5);
-    if (id === CBRICK) fill('#c8a850', 1 + rand(10), 1 + 4 * rand(3), 1, 1);
-    else if (id === DARTER) { fill('#07070c', 4, 5, 8, 6); fill('#2a2c3c', 4, 5, 8, 1); fill('#ff6a4a', 7, 7, 2, 2); }
-    else { fill('#0b0a10', 1, 2, 14, 12); for (let i = 0; i < 5; i++) fill('#6a6478', 2 + i * 3, 3, 2, 10); fill('#9a94aa', 1, 2, 14, 1); fill('#ff7a2a', 3, 13, 10, 1); }
+    grain('rgba(0,0,0,.25)', 10, .8); grain('rgba(255,255,255,.1)', 6, .6);
+    if (id === CBRICK) { const x = 3 + rand(22), y = 4 + 8 * Math.floor(rand(3)); poly([[x, y - 1.8], [x + 1.6, y], [x, y + 1.8], [x - 1.6, y]], '#d8b858'); }
+    else if (id === DARTER) { box(7, 9, 18, 14, 4, '#07070c'); line([[8, 10], [24, 10]], '#4a4e68', 1.4); oval(16, 16, 3, 3, '#ff6a4a'); oval(15, 15, 1, 1, '#ffd0b0'); }
+    else { box(2, 4, 28, 23, 3, '#0b0a10'); for (let i = 0; i < 5; i++) box(4 + i * 5.6, 6, 3, 19, 1.5, b.fade(4 + i * 5.6, 0, 7 + i * 5.6, 0, '#9a94aa', '#4e4a5c')); rect(6, 26.5, 20, 2, '#ff7a2a'); }
   } else if (id === CGATE) {
-    fill('#100e16', 0, 0, 16, 16);
-    for (const x of [1, 5, 9, 13]) { fill('#6a6478', x, 0, 2, 16); fill('#9a94aa', x, 0, 1, 16); }
-    fill('#c8a850', 0, 3, 16, 2); fill('#c8a850', 0, 11, 16, 2); fill('#8a7430', 0, 4, 16, 1); fill('#8a7430', 0, 12, 16, 1);
-    for (const x of [2, 7, 12]) { fill('#f0d880', x, 3, 1, 1); fill('#f0d880', x, 11, 1, 1); }
+    rect(0, 0, 32, 32, '#100e16');
+    for (const x of [2, 10, 18, 26]) rect(x, 0, 4, 32, b.fade(x, 0, x + 4, 0, '#a8a2b8', '#4a4658'));
+    for (const y of [6, 22]) { rect(0, y, 32, 4.4, b.fade(0, y, 0, y + 4.4, '#f4dc84', '#8a7430')); for (const x of [5, 16, 27]) oval(x, y + 2.2, 1.3, 1.3, '#fff0b0'); }
   } else if (id === OBSIDIAN) {
-    fill('#1d1530', 0, 0, 16, 16); grain('#2c2148', 14, 3, 2); grain('#0e0a1a', 8, 2, 2);
-    for (let i = 0; i < 3; i++) { const x = rand(11), y = rand(11); fill('#6a4ca8', x, y, 4, 1); fill('#8a6cd0', x, y, 2, 1); fill('#6a4ca8', x, y + 1, 1, 3); }
+    rect(0, 0, 32, 32, '#1d1530');
+    mottle('rgba(70,48,120,.35)', 5, 3, 8); mottle('rgba(5,3,12,.45)', 4, 3, 6);
+    for (const [x, y] of spread()) if (r() < .6) { poly([[x - 5, y + 2], [x - 1, y - 4], [x + 5, y - 1], [x + 1, y + 1]], 'rgba(106,76,168,.45)'); line([[x - 5, y + 2], [x - 1, y - 4], [x + 5, y - 1]], '#a488e0', .8); }
   } else if (id === PLANK) {
+    rect(0, 0, 32, 32, '#4e351d');
     for (let row = 0; row < 3; row++) {
-      const y = row * 5 + (row ? 1 : 0), h = row ? 4 : 5;
-      fill('#8a6439', 0, y, 16, h); fill('#a57d4c', 0, y, 16, 1); fill('#5e4124', 0, y + h, 16, 1);
-      const join = 2 + rand(12); fill('#5e4124', join, y, 1, h); fill('#c9a26c', join - 1, y + 2); fill('#c9a26c', (join + 2) % 16, y + 2);
-      for (let i = 0; i < 2; i++) fill('#765430', rand(12), y + 1 + rand(h - 1), 3 + rand(3), 1);
+      const y = row * 10.7, join = 5 + rand(22);
+      for (const [x, w] of [[0, join - .5], [join + .5, 32 - join - .5]]) box(x, y + .5, w, 9.8, 1.2, b.fade(0, y, 0, y + 10, '#b58a55', '#97703f', '#7a562f'));
+      for (let i = 0; i < 2; i++) { const x = rand(20), py = y + 3 + i * 3.5; curve(x, py, x + 6, py - 1.5 + rand(3), x + 12, py, 'rgba(70,45,20,.55)', .8); }
+      for (const x of [join - 2.2, join + 2.2]) oval((x + 32) % 32, y + 5, 1, 1, '#d8b878');
     }
-  } else { fill('#1c1a1d', 0, 0, 16, 16); grain('#38343a', 14, 3, 2); grain('#0d0c0e', 8, 2, 2); }
+  } else { // bedrock
+    rect(0, 0, 32, 32, '#1b191c');
+    for (const [x, y] of spread()) stone(x, y, 6 + rand(3), 5 + rand(2), '#2c292f', '#48444d', 'rgba(0,0,0,.55)');
+    grain('#0c0b0d', 12, 1.2);
+  }
+}
+
+// ---------- Objects and items ----------
+// Every object and item is painted once on a 32 dot square, and the same picture serves the world and the bags.
+function paintThing(g, id) {
+  const b = brush(g), { rect, box, oval, poly, line, curve, fade } = b;
+  const wood = (x, y, w, h, r = 1.5) => box(x, y, w, h, r, fade(x, y, x + (w < h ? w : 0), y + (w < h ? 0 : h), '#b88a52', '#8a6137', '#6a4727'));
+  const metal = (x0, y0, x1, y1) => fade(x0, y0, x1, y1, '#eef2fa', '#9aa4bc', '#5c657c');
+  const gleam = (x, y, rx = 2, ry = 1.2) => oval(x, y, rx, ry, 'rgba(255,255,255,.75)', -.6);
+  const ball = (x, y, rx, ry, color) => { oval(x, y, rx, ry, shade(color, -.3)); oval(x - rx * .08, y - ry * .1, rx * .86, ry * .84, color); oval(x - rx * .25, y - ry * .3, rx * .5, ry * .42, shade(color, .28)); };
+  const flask = (liquid) => {
+    poly([[13, 7], [19, 7], [19, 12], [25, 20], [24, 27], [20, 30], [12, 30], [8, 27], [7, 20], [13, 12]], 'rgba(205,228,232,.6)');
+    poly([[9.5, 19], [22.5, 19], [23, 26], [19.5, 28.5], [12.5, 28.5], [9, 26]], fade(0, 18, 0, 29, shade(liquid, .25), liquid, shade(liquid, -.35)));
+    oval(16, 19, 6.6, 1.4, shade(liquid, .45)); line([[11, 17], [10, 21], [11, 25]], 'rgba(255,255,255,.8)', 1.6); oval(19, 24, 1.2, 1.2, 'rgba(255,255,255,.6)');
+    wood(12.5, 2, 7, 6, 2);
+  };
+  if (id === TABLE) { for (const x of [5, 23]) wood(x, 14, 4, 17); wood(7, 21, 18, 3); wood(1, 9, 30, 6, 2); line([[3, 11], [29, 11]], '#d8b074', 1); wood(9, 4, 4, 6); box(18, 5, 8, 4, 1, metal(18, 5, 18, 9)); }
+  else if (id === RUNE) { poly([[7, 32], [6, 8], [11, 2], [21, 1], [26, 7], [25, 32]], fade(6, 0, 26, 0, '#b8b4c0', '#8a8692', '#57535f')); line([[13, 7], [19, 12], [14, 17], [19, 23]], 'rgba(214,242,90,.35)', 5); line([[13, 7], [19, 12], [14, 17], [19, 23]], '#d6f25a', 2); oval(16, 27, 2, 2, '#d6f25a'); line([[8, 28], [11, 24]], '#57535f', 1); }
+  else if (TILES[id]?.chest) {
+    const [body, trim] = id === CCHEST ? ['#323858', '#e8c860'] : [['#96683a', '#e8b858'], ['#47762f', '#a6e05a'], ['#c9962f', '#fff0a0'], ['#544e30', '#b0a058'], ['#5286a2', '#d8f6ff'], ['#565660', '#c9b8ff']][id - CHEST];
+    box(2, 9, 28, 22, 3, fade(0, 9, 0, 31, shade(body, .12), body, shade(body, -.35)));
+    box(2, 9, 28, 9, 4, fade(0, 9, 0, 18, shade(body, .35), shade(body, .05)));
+    for (const y of [12.5, 23, 27]) line([[4, y], [28, y]], shade(body, -.25), .9);
+    for (const x of [5, 24]) box(x, 9, 3.4, 22, 1, fade(x, 0, x + 3.4, 0, shade(trim, .25), shade(trim, -.3)));
+    rect(2, 17, 28, 2.6, shade(trim, -.1)); box(12.5, 15, 7, 8, 2, trim); oval(16, 18.4, 1.3, 1.3, '#1a1208'); rect(15.4, 18.4, 1.2, 2.8, '#1a1208');
+  }
+  else if (id === SPIKES) { rect(0, 28, 32, 4, '#4a5060'); for (const x of [5, 16, 27]) { poly([[x - 5, 29], [x, 8], [x + 5, 29]], metal(x - 4, 10, x + 5, 28)); line([[x, 10], [x - 2.4, 25]], '#fff', .8); } }
+  else if (id === BANNER) { rect(6, 0, 20, 3, '#c8a850'); poly([[8, 2], [24, 2], [24, 29], [20, 25], [16, 30], [12, 25], [8, 29]], fade(8, 0, 24, 0, '#8a2c48', '#6a2038', '#471426')); line([[10, 4], [10, 25]], '#e8c860', 1); line([[22, 4], [22, 25]], '#e8c860', 1); poly([[16, 8], [20, 13], [16, 19], [12, 13]], '#e8c860'); oval(16, 13.5, 1.6, 2, '#6a2038'); }
+  else if (id === GEL) { g.globalAlpha = .93; poly([[4, 27], [5, 18], [10, 10], [16, 7], [22, 10], [27, 18], [28, 27], [24, 30], [8, 30]], fade(0, 7, 0, 30, '#a4f4b4', '#48c470', '#248048')); g.globalAlpha = 1; oval(16, 23, 6, 4, 'rgba(20,90,50,.35)'); gleam(11, 15, 3.4, 2); oval(21, 24, 1.6, 1.6, 'rgba(255,255,255,.55)'); }
+  else if (id === FANG) { g.fillStyle = fade(8, 4, 24, 28, '#fffaf0', '#e4dac4', '#a89c80'); g.beginPath(); g.moveTo(7, 7); g.quadraticCurveTo(17, 1, 25, 8); g.quadraticCurveTo(23, 22, 11, 30); g.quadraticCurveTo(16, 18, 7, 7); g.fill(); curve(11, 9, 19, 8, 17, 21, '#fff', 1.4); poly([[7, 7], [17, 3], [25, 8], [17, 11]], '#8a5a48'); line([[9, 8], [16, 10], [23, 8]], '#b88070', 1); }
+  else if (id === HIDE) { poly([[4, 6], [10, 8], [16, 4], [22, 8], [28, 5], [27, 13], [31, 17], [26, 21], [28, 29], [20, 26], [16, 30], [12, 26], [4, 29], [6, 21], [1, 17], [5, 13]], fade(0, 4, 0, 30, '#c0905e', '#96663c', '#6a4424')); poly([[9, 11], [23, 11], [24, 22], [8, 22]], 'rgba(255,220,170,.18)'); for (const [x, y] of [[10, 13], [19, 16], [13, 20], [22, 21], [16, 10]]) oval(x, y, 1.6, 1.1, 'rgba(70,40,18,.55)'); }
+  else if (id === ESSENCE) { oval(16, 17, 13, 13, 'rgba(150,110,240,.22)'); g.fillStyle = fade(0, 2, 0, 29, '#e8dcff', '#9a74e4', '#4c2e8c'); g.beginPath(); g.moveTo(15, 2); g.quadraticCurveTo(22, 9, 24, 17); g.quadraticCurveTo(26, 29, 16, 29); g.quadraticCurveTo(6, 29, 8, 19); g.quadraticCurveTo(10, 13, 13, 13); g.quadraticCurveTo(12, 8, 15, 2); g.fill(); oval(16, 20, 4.6, 5.4, '#f4ecff'); oval(14, 20, 1.2, 1.7, '#2a1650'); oval(18, 20, 1.2, 1.7, '#2a1650'); }
+  else if (id === SAC) { wood(14, 2, 5, 8, 2); ball(16, 19, 12, 11, '#c4d646'); curve(9, 14, 15, 18, 11, 27, '#7c8c20', 1.4); curve(23, 13, 18, 20, 24, 26, '#7c8c20', 1.4); gleam(11, 14, 3, 1.8); for (const [x, y] of [[19, 16], [15, 25]]) oval(x, y, 2, 2, '#e8f48a'); }
+  else if (id === SHELL) { poly([[3, 24], [4, 14], [11, 6], [21, 6], [28, 14], [29, 24], [16, 28]], fade(0, 6, 0, 28, '#f8b868', '#d8802c', '#8a4410')); for (const [x, y] of [[10, 8], [16, 6], [22, 8]]) curve(16, 27, x - (x - 16) * .2, 16, x, y, '#94500f', 1.2); curve(3, 24, 16, 31, 29, 24, '#f4a850', 2.4); gleam(10, 12, 2.8, 1.6); }
+  else if (id === GLAND) { ball(15, 18, 11, 10, '#8cac40'); ball(24, 11, 5, 5, '#a8c850'); line([[20, 14], [24, 11]], '#6a8428', 3); gleam(10, 13, 3, 1.8); for (const [x, y] of [[18, 22], [11, 22], [20, 16]]) oval(x, y, 1.5, 1.5, '#dcec90'); }
+  else if (id === SHARD) { poly([[14, 1], [20, 10], [19, 26], [13, 31], [9, 20], [10, 9]], fade(9, 2, 21, 30, '#f4fdff', '#a8dcf8', '#4a88b8')); poly([[14, 1], [14, 29], [9, 20], [10, 9]], 'rgba(255,255,255,.45)'); poly([[23, 13], [28, 20], [25, 29], [20, 27]], fade(20, 13, 28, 29, '#d8f2ff', '#5a98c8')); line([[14, 3], [14, 28]], '#fff', .9); }
+  else if (id === PLATE) { poly([[6, 4], [26, 4], [29, 12], [25, 27], [16, 30], [7, 27], [3, 12]], metal(3, 4, 29, 30)); line([[7, 7], [25, 7]], '#fff', 1.2); for (const [x, y] of [[8, 11], [24, 11], [10, 24], [22, 24]]) oval(x, y, 1.6, 1.6, '#4a5068'); line([[13, 13], [18, 18], [15, 22]], '#4a5068', 1.3); }
+  else if (id === CREST) { poly([[4, 4], [28, 4], [27, 18], [16, 31], [5, 18]], fade(4, 4, 28, 31, '#fff6b8', '#e8c050', '#8a6418')); poly([[8, 8], [24, 8], [23, 17], [16, 26], [9, 17]], fade(0, 8, 0, 26, '#b83048', '#701428')); poly([[10, 18], [11, 11], [14, 15], [16, 10], [18, 15], [21, 11], [22, 18]], '#ffe078'); }
+  else if (id === STEEL) { for (const [x, y] of [[2, 19], [13, 19], [8, 10]]) { poly([[x + 3, y], [x + 15, y], [x + 17, y + 9], [x, y + 9]], fade(x, y, x + 17, y + 9, '#8c98b4', '#545e78', '#343b50')); poly([[x + 3, y], [x + 15, y], [x + 14, y + 3], [x + 3.5, y + 3]], '#c4cee4'); } }
+  else if (id === VINE) { curve(16, 0, 11, 8, 16, 16, '#35661f', 3); curve(16, 16, 21, 24, 16, 32, '#35661f', 3); for (const [x, y, t] of [[10, 6, .6], [20, 11, -.6], [21, 22, -.4], [11, 26, .5]]) { oval(x, y, 5, 2.8, '#57983a', t); line([[x - 3, y], [x + 3, y]], '#8cc65c', .8); } }
+  else if (id === CACTUS) { const skin = fade(8, 0, 24, 0, '#74b866', '#4c8a44', '#2e5c2c'); box(11, 3, 10, 29, 5, skin); box(2, 9, 6, 13, 3, skin); box(5, 17, 8, 5, 2.5, skin); box(24, 6, 6, 14, 3, skin); box(19, 16, 8, 5, 2.5, skin); for (const x of [13.5, 18]) line([[x, 6], [x, 31]], 'rgba(0,40,0,.3)', .8); for (const [x, y] of [[11, 9], [21, 13], [11, 25], [21, 27], [3, 13], [29, 11]]) line([[x - 1.2, y], [x + 1.2, y - 1]], '#eef4d0', .7); oval(16, 3.5, 3, 2, '#f08aa0'); }
+  else if (id === REED) { for (const [x, top, lean] of [[7, 8, -3], [14, 3, 2], [25, 10, 3], [20, 16, -2]]) { curve(x, 32, x, 20, x + lean, top, '#7c8e3a', 1.8); box(x + lean - 2, top - 1, 4, 9, 2, fade(x + lean - 2, 0, x + lean + 2, 0, '#9a7040', '#543618')); } curve(10, 32, 6, 22, 2, 20, '#95a848', 1.6); }
+  else if (id === ICICLE) { for (const [x, w, h] of [[9, 7, 20], [18, 9, 31], [26, 5, 14]]) { poly([[x - w / 2, 0], [x + w / 2, 0], [x, h]], fade(x - w / 2, 0, x + w / 2, h, '#f4fdff', '#a8dcf8', '#6aa8d4')); line([[x - w * .2, 2], [x, h - 4]], '#fff', 1); } rect(2, 0, 29, 2.4, '#e8f8ff'); }
+  else if (id === SCONCE) { wood(13.5, 16, 5, 14); box(10, 14, 12, 4, 1.5, '#4a4654'); g.fillStyle = fade(0, 2, 0, 15, '#fff0a0', '#ffa030', '#e05818'); g.beginPath(); g.moveTo(16, 1); g.quadraticCurveTo(25, 11, 19, 15); g.quadraticCurveTo(16, 17, 13, 15); g.quadraticCurveTo(7, 11, 16, 1); g.fill(); oval(16, 11.5, 2.4, 3.6, '#fff8d0'); }
+  else if (id === BUSH) { for (const [x, y, s, c] of [[9, 24, 8, '#35602a'], [23, 24, 8, '#35602a'], [16, 20, 10, '#427433'], [12, 18, 6, '#528a3c'], [21, 19, 5, '#528a3c']]) oval(x, y, s, s * .85, c); for (const [x, y] of [[8, 22], [20, 17], [17, 27], [25, 24], [13, 15]]) { oval(x, y, 2.4, 2.4, '#d83c58'); oval(x - .7, y - .8, .8, .8, '#ffc0c8'); } }
+  else if (id === POTION) flask('#e0445a');
+  else if (id === ORE_POTION) flask('#e8c040');
+  else if (id === WARD_POTION) flask('#ff7a20');
+  else if (id === RECALL) { poly([[9, 3], [22, 2], [28, 12], [26, 25], [17, 30], [7, 26], [4, 13]], fade(4, 2, 28, 30, '#8494c4', '#51628e', '#2c3656')); curve(11, 17, 11, 8, 19, 10, '#a8e8ff', 2.4); curve(19, 10, 26, 14, 19, 22, '#a8e8ff', 2.4); curve(19, 22, 13, 24, 15, 17, '#a8e8ff', 2.4); oval(16.5, 16, 2.2, 2.2, '#fff'); gleam(9, 8, 2.6, 1.4); }
+  else if (id === ROPE) { for (const [x, y, rx, ry] of [[16, 22, 12, 7], [16, 17, 12, 7], [16, 12, 11, 6]]) { g.strokeStyle = '#7a5a30'; g.lineWidth = 5; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.stroke(); g.strokeStyle = '#c4a064'; g.lineWidth = 2.6; g.stroke(); } for (let i = 0; i < 9; i++) line([[5 + i * 2.6, 26], [7 + i * 2.6, 29]], '#8a6a3c', 1); curve(26, 14, 31, 20, 27, 30, '#c4a064', 3); }
+  else if (id === WAYSTONE) { poly([[16, 1], [27, 9], [25, 26], [16, 31], [7, 26], [5, 9]], fade(5, 1, 27, 31, '#7cb0a0', '#487464', '#24443a')); poly([[16, 7], [22, 16], [16, 25], [10, 16]], '#7dffc8'); poly([[16, 7], [16, 25], [10, 16]], '#d8fff0'); oval(16, 16, 2, 2, '#1c5a44'); }
+  else if (id === COMPASS) { box(13, 0, 6, 5, 2, '#b89038'); oval(16, 18, 14, 14, fade(2, 4, 30, 32, '#f8e090', '#c09030', '#745210')); oval(16, 18, 10.6, 10.6, '#f6f1e2'); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; line([[16 + Math.cos(a) * 8.4, 18 + Math.sin(a) * 8.4], [16 + Math.cos(a) * 10, 18 + Math.sin(a) * 10]], '#8a7a58', .9); } poly([[22, 11], [18, 19.5], [14.5, 16.5]], '#d4423f'); poly([[10, 25], [14, 16.5], [17.5, 19.5]], '#3a4054'); oval(16, 18, 1.6, 1.6, '#c09030'); }
+  else if (id === BOMB) { ball(15, 20, 11, 11, '#343442'); gleam(10, 15, 3, 2); box(17, 6, 8, 7, 2, '#5c5c6c'); curve(22, 7, 23, 1, 29, 4, '#c8a468', 2); for (let i = 0; i < 7; i++) { const a = i * .9; line([[29, 4], [29 + Math.cos(a) * 4, 4 + Math.sin(a) * 4]], '#ffb040', 1.3); } oval(29, 4, 1.8, 1.8, '#fff4c0'); }
+  else if (id === BUCKET || id === WATER_BUCKET || id === LAVA_BUCKET) { g.strokeStyle = '#8a94a8'; g.lineWidth = 2; g.beginPath(); g.ellipse(16, 11, 11, 9, 0, Math.PI, 0); g.stroke(); poly([[4, 11], [28, 11], [24, 30], [8, 30]], fade(4, 0, 28, 0, '#dce4f2', '#98a2b8', '#5a6278')); oval(16, 11, 12, 4, '#c8d0e0'); oval(16, 11, 10, 2.8, id === BUCKET ? '#3a3f4c' : id === WATER_BUCKET ? '#3a8ae0' : '#ff7a1a'); if (id !== BUCKET) oval(13, 10.4, 3, 1, id === WATER_BUCKET ? '#a8d4ff' : '#ffd060'); for (const y of [17, 25]) line([[6, y], [26, y]], '#6a7288', 1.2); }
+  else if (id === FRUIT) { curve(16, 11, 16, 6, 19, 3, '#6a4a28', 2); g.fillStyle = fade(5, 8, 27, 30, '#ff8c98', '#e0405c', '#94182e'); g.beginPath(); g.moveTo(16, 12); g.bezierCurveTo(27, 5, 33, 20, 22, 29); g.quadraticCurveTo(19, 32, 16, 29); g.quadraticCurveTo(13, 32, 10, 29); g.bezierCurveTo(-1, 20, 5, 5, 16, 12); g.fill(); gleam(10, 16, 3, 2); oval(23, 6, 5.4, 2.8, '#64a840', -.5); line([[19, 8], [27, 4]], '#a4dc74', .8); }
+  else if (id === WOOD_WALL) { wood(11, 0, 10, 32, 1); line([[14, 2], [14.5, 30]], 'rgba(60,36,14,.5)', .9); line([[18, 5], [17.5, 26]], 'rgba(60,36,14,.5)', .9); box(10, 12, 12, 4, 1, '#5a3f24'); for (const x of [13, 19]) oval(x, 14, 1, 1, '#c8a870'); }
+  else if (id === STONE_WALL) { rect(11, 0, 10, 32, '#4c4842'); for (let y = 0; y < 32; y += 8) box(11.5, y + .5, 9, 7, 2, fade(11, y, 21, y + 8, '#b0a99e', '#837d73', '#5e5952')); }
+  else if (id === PLATFORM) { wood(0, 0, 32, 8, 1.5); line([[0, 1.4], [32, 1.4]], '#dcb67c', 1.2); for (const x of [5, 27]) poly([[x - 2.4, 8], [x + 2.4, 8], [x, 15]], '#5a3f24'); for (const x of [3, 16, 29]) oval(x, 4, 1, 1, '#3c2814'); }
+  else if (id === DOOR || id === DOOR_TOP) { wood(6, 0, 4, 32, 1); wood(22, 0, 4, 32, 1); if (id === DOOR_TOP) wood(6, 0, 20, 4, 1.5); }
+  else if (id === STAIR_R || id === STAIR_L) {
+    if (id === STAIR_L) { g.translate(32, 0); g.scale(-1, 1); }
+    rect(0, 16, 16, 16, fade(0, 16, 0, 32, '#a87c4a', '#6e4c2a')); rect(16, 0, 16, 32, fade(0, 0, 0, 32, '#a87c4a', '#6e4c2a'));
+    for (const [x, y] of [[0, 16], [16, 0]]) box(x, y, 16, 4, 1, '#cc9e66'); line([[16, 16], [32, 16]], '#4a3018', 1.6); line([[16, 4], [16, 32]], '#54381e', 1.2); for (const [x, y] of [[8, 24], [24, 9], [24, 23]]) curve(x - 5, y, x, y - 1.5, x + 5, y, 'rgba(60,36,14,.5)', .9);
+  } else if (id === ROOF_R || id === ROOF_L) {
+    if (id === ROOF_L) { g.translate(32, 0); g.scale(-1, 1); }
+    poly([[0, 32], [32, 0], [32, 12], [12, 32]], fade(0, 0, 32, 32, '#d0745a', '#964232', '#6c2a20'));
+    for (let i = 0; i < 5; i++) { const x = 3 + i * 6.4; curve(x - 3, 32 - x + 3, x + 4, 32 - x + 6, x + 4, 32 - x - 4, '#7a3224', 1.3); }
+    line([[0, 31], [31, 0]], '#eaa084', 2);
+  }
+  else if (id === BED) { wood(1, 6, 5, 26, 2); wood(5, 24, 27, 4, 1); wood(5, 27, 4, 5); box(6, 15, 26, 10, 2, fade(0, 15, 0, 25, '#f2ead8', '#bcb29c')); box(7, 11, 12, 8, 3, '#fbf7ee'); box(17, 14, 15, 11, 2, fade(0, 14, 0, 25, '#d0585e', '#8c2e36')); line([[18, 17], [32, 17]], '#e88088', 1.4); }
+  else if (id === BED_END) { wood(26, 12, 5, 20, 2); wood(0, 24, 28, 4, 1); wood(22, 27, 4, 5); box(0, 14, 27, 11, 2, fade(0, 14, 0, 25, '#d0585e', '#8c2e36')); line([[0, 17], [26, 17]], '#e88088', 1.4); rect(17, 14, 4, 11, '#e8b860'); }
+  else if (id === ENCHANTER) { poly([[9, 31], [13, 22], [19, 22], [23, 31]], fade(0, 22, 0, 31, '#6a549a', '#2e2448')); box(3, 16, 26, 7, 2, fade(0, 16, 0, 23, '#7a62b0', '#42325e')); poly([[6, 15], [15, 12], [16, 17], [7, 18]], '#f2ead8'); poly([[26, 15], [17, 12], [16, 17], [25, 18]], '#d8ceb4'); for (const [x, y, s] of [[10, 7, 2.6], [22, 4, 2], [19, 9, 1.4]]) poly([[x, y - s * 1.6], [x + s * .5, y - s * .4], [x + s * 1.6, y], [x + s * .5, y + s * .4], [x, y + s * 1.6], [x - s * .5, y + s * .4], [x - s * 1.6, y], [x - s * .5, y - s * .4]], '#d0acff'); }
+  else if (id === ARROW) { line([[6, 26], [24, 8]], '#96703f', 2.6); poly([[30, 2], [27, 13], [24, 8], [19, 5]], metal(19, 2, 30, 13)); for (const k of [0, 4.5]) { poly([[5 + k, 27 - k], [2 + k, 21 - k], [8 + k, 23 - k]], '#e8e0cc'); poly([[5 + k, 27 - k], [11 + k, 30 - k], [9 + k, 24 - k]], '#c84a44'); } }
+  else if (id === ANVIL) { poly([[1, 10], [8, 8], [31, 8], [31, 14], [23, 16], [20, 20], [20, 24], [26, 27], [26, 31], [6, 31], [6, 27], [12, 24], [12, 20], [9, 15], [4, 14]], fade(0, 8, 0, 31, '#b8bcc4', '#6c7078', '#3c3f46')); line([[8, 9.4], [30, 9.4]], '#eef0f4', 1.6); }
+  else if (id === TRUNK) { wood(8, 0, 16, 32, 1); for (const x of [13, 19]) line([[x, 2], [x - 1, 30]], '#46301d', 1.2); }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+}
+// A picture with a dark rim, so it stands out from whatever is behind it.
+function outlined(size, rim, draw) {
+  const art = document.createElement('canvas'); art.width = art.height = size;
+  const a = art.getContext('2d'); a.scale(size / 32, size / 32); draw(a);
+  const dark = document.createElement('canvas'); dark.width = dark.height = size;
+  const d = dark.getContext('2d'); d.drawImage(art, 0, 0); d.globalCompositeOperation = 'source-in'; d.fillStyle = '#1a1208'; d.fillRect(0, 0, size, size);
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), far = rim * size / 32;
+  for (let i = 0; i < 8; i++) g.drawImage(dark, Math.cos(i * Math.PI / 4) * far, Math.sin(i * Math.PI / 4) * far);
+  g.drawImage(art, 0, 0);
+  return c;
 }
 function tileImage(id, layer, version = 0) {
   const key = (id * 8 + layer) * VERSIONS + version;
-
   let c = tileCache.get(key);
   if (c) return c;
-  c = document.createElement('canvas'); c.width = c.height = 16;
-  const g = c.getContext('2d'), r = rng(key * 977 + 3);
-  if (TERRAIN.has(id)) { terrain(g, r, id, layer); tileCache.set(key, c); return c; }
-  g.scale(2, 2);
-  const fill = (color, x = 0, y = 0, w = 8, h = 8) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
-  const speckle = (color, n, size = 1) => { for (let i = 0; i < n; i++) fill(color, Math.floor(r() * (9 - size)), Math.floor(r() * (9 - size)), size, size); };
-  if (id === TABLE) { fill('#a87a45', 0, 2, 8, 2); fill('#6a4b29', 1, 4, 1, 4); fill('#6a4b29', 6, 4, 1, 4); fill('#8a6439', 1, 5, 6, 1); }
-  else if (id === RUNE) { fill('#8e8a96', 1, 0, 6, 8); fill('#b3afbb', 1, 0, 1, 8); fill('#5f5b66', 6, 0, 1, 8); fill('#d6f25a', 3, 1, 2, 2); fill('#d6f25a', 4, 3, 1, 3); fill('#d6f25a', 3, 6, 3, 1); }
-  else if (TILES[id].chest) {
-    const [body, trim] = id === CCHEST ? ['#2c3150', '#e8c860'] : [['#8a5f30', '#e0b050'], ['#3f6a2c', '#a6e05a'], ['#c9962f', '#fff0a0'], ['#4a4428', '#9a8a4a'], ['#4a7a96', '#cdf2ff'], ['#4c4c56', '#c9b8ff']][id - CHEST];
-    fill(body, 0, 2, 8, 6); fill(trim, 0, 2, 8, 1); fill(trim, 0, 4, 8, 1); fill('#17110a', 3, 4, 2, 2); fill(trim, 0, 2, 1, 6); fill(trim, 7, 2, 1, 6);
-  }
-  else if (id === SPIKES) { for (const x of [0, 3, 6]) { fill('#5a6070', x, 6, 2, 2); fill('#b8c0d0', x, 3, 2, 3); fill('#e8eef8', x, 2, 1, 1); fill('#b8c0d0', x, 2, 1, 1); } }
-  else if (id === BANNER) { fill('#6a2038', 2, 0, 4, 6); fill('#c8a850', 2, 0, 4, 1); fill('#e8c860', 3, 2, 2, 2); fill('#16101a', 2, 6, 1, 1); fill('#16101a', 5, 6, 1, 1); fill('#6a2038', 3, 6, 2, 1); }
-  else if (id === GEL) { fill('#2a7a44', 1, 6, 6, 1); fill('#3fa860', 1, 3, 6, 4); fill('#6fe08a', 2, 2, 4, 2); fill('#c8ffd8', 2, 3, 1, 1); }
-  else if (id === FANG) { fill('#b8b0a0', 5, 1, 1, 2); fill('#e8e0d0', 2, 1, 4, 2); fill('#e8e0d0', 3, 3, 2, 2); fill('#e8e0d0', 3, 5, 1, 2); }
-  else if (id === HIDE) { fill('#5a3a20', 1, 1, 6, 6); fill('#a8744a', 2, 2, 4, 4); fill('#c89868', 2, 2, 2, 1); fill('#5a3a20', 3, 4, 1, 1); fill('#5a3a20', 5, 3, 1, 1); }
-  else if (id === ESSENCE) { fill('#5a3a9a', 3, 1, 2, 2); fill('#8a6ad8', 2, 3, 4, 3); fill('#d6b8ff', 3, 3, 2, 2); fill('#5a3a9a', 3, 6, 2, 1); fill('#1a0f2e', 3, 4, 1, 1); }
-  else if (id === SAC) { fill('#6a7a1a', 2, 5, 4, 2); fill('#c8d84a', 1, 2, 6, 4); fill('#e8f08a', 2, 2, 2, 1); fill('#6a7a1a', 3, 0, 2, 2); fill('#4a5a10', 4, 4, 2, 1); }
-  else if (id === SHELL) { fill('#8a4a14', 1, 5, 6, 2); fill('#d8883a', 2, 2, 4, 4); fill('#f0a860', 2, 2, 2, 1); fill('#8a4a14', 3, 2, 1, 4); fill('#d8883a', 1, 4, 6, 1); }
-  else if (id === GLAND) { fill('#4a6018', 2, 5, 4, 2); fill('#8aa840', 1, 2, 6, 4); fill('#b8d860', 2, 2, 2, 1); fill('#d8e890', 5, 3, 1, 1); fill('#4a6018', 3, 4, 1, 1); }
-  else if (id === SHARD) { fill('#6aa8d0', 3, 5, 3, 2); fill('#bfeaff', 3, 1, 2, 5); fill('#e8faff', 3, 1, 1, 4); fill('#8ac8e8', 2, 4, 1, 2); fill('#8ac8e8', 5, 3, 1, 3); }
-  else if (id === PLATE) { fill('#5a5870', 1, 1, 6, 6); fill('#a8a4c0', 1, 1, 6, 5); fill('#d0cce8', 1, 1, 6, 1); fill('#5a5870', 2, 2, 1, 1); fill('#5a5870', 5, 2, 1, 1); fill('#5a5870', 3, 4, 2, 1); }
-  else if (id === CREST) { fill('#8a6a20', 1, 1, 6, 6); fill('#e8c860', 1, 1, 6, 5); fill('#f8e8a0', 1, 1, 6, 1); fill('#8a6a20', 3, 2, 2, 3); fill('#fff2b0', 3, 2, 1, 1); fill('#8a6a20', 3, 6, 2, 1); }
-  else if (id === STEEL) { fill('#4a5268', 0, 4, 8, 3); fill('#9aa6c0', 1, 2, 6, 3); fill('#d0d8ea', 1, 2, 6, 1); fill('#6a7490', 1, 4, 6, 1); }
-  else if (id === VINE) { fill('#3f7a2c', 3, 0, 1, 8); fill('#5da03c', 2, 2, 1, 2); fill('#5da03c', 4, 5, 1, 2); }
-  else if (id === CACTUS) { fill('#4f8a46', 3, 1, 2, 7); fill('#4f8a46', 1, 3, 2, 1); fill('#4f8a46', 1, 2, 1, 2); fill('#4f8a46', 5, 5, 2, 1); fill('#4f8a46', 6, 3, 1, 3); }
-  else if (id === REED) { for (const x of [1, 3, 6]) { fill('#7a8a3a', x, 3, 1, 5); fill('#6a4a28', x, 1, 1, 2); } }
-  else if (id === ICICLE) { fill('#bfe9ff', 2, 0, 3, 3); fill('#bfe9ff', 3, 3, 1, 4); }
-  else if (id === SCONCE) { fill('#6a4b29', 3, 4, 2, 4); fill('#ff9a3a', 3, 2, 2, 2); fill('#ffd27a', 3, 1, 1, 1); }
-  else if (id === BUSH) { fill('#355f28', 1, 4, 6, 4); fill('#4a7f36', 2, 3, 4, 2); for (const [x, y] of [[2, 5], [5, 4], [4, 6]]) fill('#e8556a', x, y, 1, 1); }
-  else if (id === POTION) { fill('#8a6439', 3, 0, 2, 2); fill('#cfd8d6', 3, 2, 2, 1); fill('#cfd8d6', 2, 3, 4, 1); fill('#cfd8d6', 1, 4, 6, 4); fill('#e04a5a', 2, 4, 4, 3); fill('#ff9aa6', 2, 4, 1, 2); }
-  else if (id === RECALL) { fill('#3a4668', 2, 1, 4, 7); fill('#3a4668', 1, 2, 6, 5); fill('#5c6c9c', 2, 2, 4, 5); fill('#9adfff', 3, 3, 2, 1); fill('#e8fbff', 4, 3, 1, 1); fill('#9adfff', 2, 4, 1, 2); fill('#9adfff', 5, 4, 1, 2); fill('#9adfff', 3, 5, 2, 2); }
-  else if (id === ROPE) { fill('#8a6a3c', 3, 0, 2, 8); fill('#b8955c', 3, 0, 1, 8); for (const y of [1, 4, 7]) fill('#5a4224', 3, y, 2, 1); }
-  else if (id === WAYSTONE) { fill('#3a5a52', 2, 1, 4, 7); fill('#3a5a52', 1, 3, 6, 4); fill('#5c8c7c', 2, 2, 4, 5); fill('#7dffc8', 3, 2, 1, 4); fill('#7dffc8', 4, 2, 2, 2); }
-  else if (id === COMPASS) { fill('#8a6a2a', 2, 0, 4, 8); fill('#8a6a2a', 0, 2, 8, 4); fill('#8a6a2a', 1, 1, 6, 6); fill('#f4efe2', 2, 2, 4, 4); fill('#d4423f', 4, 2, 1, 2); fill('#d4423f', 5, 2, 1, 1); fill('#3a3a44', 3, 4, 1, 2); }
-  else if (id === BOMB) { fill('#26262e', 2, 3, 4, 5); fill('#26262e', 1, 4, 6, 3); fill('#5a5a68', 2, 4, 1, 2); fill('#8a6439', 4, 1, 1, 2); fill('#ffb040', 5, 0, 2, 2); }
-  else if (id === BUCKET || id === WATER_BUCKET || id === LAVA_BUCKET) { fill('#8a94a8', 1, 2, 6, 2); fill('#8a94a8', 2, 4, 4, 4); fill('#c4ccdc', 2, 4, 1, 3); fill('#3a3f4c', 2, 2, 4, 1); if (id !== BUCKET) fill(id === WATER_BUCKET ? '#3a8ae0' : '#ff7a1a', 2, 2, 4, 2); fill('#c4ccdc', 1, 0, 1, 2); fill('#c4ccdc', 6, 0, 1, 2); fill('#c4ccdc', 2, 0, 4, 1); }
-  else if (id === ORE_POTION || id === WARD_POTION) { fill('#8a6439', 3, 0, 2, 2); fill('#cfd8d6', 3, 2, 2, 1); fill('#cfd8d6', 2, 3, 4, 1); fill('#cfd8d6', 1, 4, 6, 4); fill(id === ORE_POTION ? '#e8c84a' : '#ff7a2a', 2, 4, 4, 3); fill('#fff4c0', 2, 4, 1, 2); }
-  else if (id === FRUIT) { fill('#e8556a', 2, 3, 4, 4); fill('#f58a98', 2, 3, 1, 2); fill('#5da03c', 4, 1, 2, 2); }
-  else if (id === WOOD_WALL) { fill('#7a5632', 3, 0, 2, 8); fill('#9a7044', 3, 0, 1, 8); fill('#5a3f24', 3, 3, 2, 1); }
-  else if (id === STONE_WALL) { fill('#7d776d', 3, 0, 2, 8); fill('#99938a', 3, 0, 1, 8); fill('#55504a', 3, 2, 2, 1); fill('#55504a', 3, 6, 2, 1); }
-  else if (id === PLATFORM) { fill('#9a7044', 0, 0, 8, 2); fill('#5a3f24', 0, 2, 8, 1); fill('#5a3f24', 1, 3, 1, 1); fill('#5a3f24', 6, 3, 1, 1); }
-  else if (id === DOOR || id === DOOR_TOP) { fill('#4a331d', 2, 0, 1, 8); fill('#4a331d', 5, 0, 1, 8); if (id === DOOR_TOP) fill('#4a331d', 2, 0, 4, 1); }
-  else if (id === STAIR_R || id === STAIR_L) {
-    if (id === STAIR_L) { g.translate(8, 0); g.scale(-1, 1); }
-    fill('#7a5632', 0, 4, 4, 4); fill('#7a5632', 4, 0, 4, 8); fill('#a87c4c', 0, 4, 4, 1); fill('#a87c4c', 4, 0, 4, 1); fill('#5a3f24', 4, 4, 4, 1);
-  } else if (id === ROOF_R || id === ROOF_L) {
-    if (id === ROOF_L) { g.translate(8, 0); g.scale(-1, 1); }
-    for (let x = 0; x < 8; x++) { fill('#9c4a35', x, 7 - x, 1, 3); fill('#c4654a', x, 7 - x, 1, 1); }
-  }
-  else if (id === BED) { // headboard, pillow and the top of the blanket
-    fill('#6a4b29', 0, 1, 1, 7); fill('#8a6439', 0, 1, 1, 1); fill('#6a4b29', 1, 6, 7, 1); fill('#4a331d', 1, 7, 1, 1);
-    fill('#d8cfbb', 1, 4, 7, 2); fill('#f4efe2', 1, 3, 3, 2); fill('#a03f3f', 4, 4, 4, 2); fill('#c4545a', 4, 4, 4, 1);
-  } else if (id === BED_END) { // the rest of the blanket and the footboard
-    fill('#6a4b29', 7, 3, 1, 5); fill('#8a6439', 7, 3, 1, 1); fill('#6a4b29', 0, 6, 7, 1);
-    fill('#a03f3f', 0, 4, 7, 2); fill('#c4545a', 0, 4, 7, 1); fill('#e8b860', 4, 4, 1, 2);
-  }
-  else if (id === ENCHANTER) { fill('#4a3a66', 1, 4, 6, 2); fill('#2e2442', 2, 6, 4, 2); fill('#e8dfcc', 2, 3, 4, 1); fill('#b48cff', 3, 1, 1, 1); fill('#b48cff', 5, 0, 1, 1); }
-  else if (id === ARROW) { for (let n = 0; n < 5; n++) fill('#8a6439', 1 + n, 6 - n, 1, 1); fill('#cfd8d6', 5, 1, 2, 2); fill('#e8dfcc', 0, 6, 1, 1); fill('#e8dfcc', 1, 7, 1, 1); }
-  else if (id === ANVIL) { fill('#8d9096', 0, 3, 8, 2); fill('#62656b', 2, 5, 4, 1); fill('#62656b', 1, 6, 6, 2); } else if (id === TRUNK) { fill('#5b4028', 2, 0, 4, 8); fill('#46301d', 3, 0, 1, 8); speckle('#6e5033', 3); }
+  if (TERRAIN.has(id)) {
+    c = document.createElement('canvas'); c.width = c.height = 32;
+    terrain(c.getContext('2d'), rng(key * 977 + 3), id, layer);
+  } else c = outlined(32, 1, g => paintThing(g, id));
   tileCache.set(key, c);
   return c;
 }
@@ -2195,24 +2298,22 @@ const CHUNK = 16, chunks = new Map();
 const invalidate = (x, y) => { stirLiquid(x, y); forgetLeaves(x, y); for (const dx of [-1, 1]) for (const dy of [-1, 1]) chunks.delete(Math.floor((x + dx) / CHUNK) + ',' + Math.floor((y + dy) / CHUNK)); plot(x, y); };
 const full = (x, y) => !inside(x, y) || TERRAIN.has(world[idx(x, y)]);
 
-const corner = document.createElement('canvas'); corner.width = corner.height = 16;
-
 // The wall at the back of the caves. It is see-through enough to leave the far rock shapes showing.
 const walls = new Map();
 function wallImage(layer, soil, version) {
   const key = (layer * 2 + soil) * VERSIONS + version;
   let c = walls.get(key);
   if (c) return c;
-  c = document.createElement('canvas'); c.width = c.height = 16;
-  const g = c.getContext('2d'), r = rng(key * 131 + 7), rand = n => Math.floor(r() * n);
-  g.fillStyle = soil ? '#33241a' : LAYERS[layer].wall; g.fillRect(0, 0, 16, 16);
-  for (const [x, y] of [[0, 0], [8, 2], [1, 9], [9, 10]]) {
-    const px = x + rand(3), py = y + rand(2), w = 4 + rand(3), h = 3 + rand(3);
-    g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(px, py, w, h);
-    g.fillStyle = soil ? '#46321f' : LAYERS[layer].wall; g.fillRect(px, py, w - 1, h - 1);
-    g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(px, py, w - 1, 1);
+  c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'), r = rng(key * 131 + 7), b = brush(g), color = soil ? '#3a291d' : LAYERS[layer].wall;
+  b.rect(0, 0, 32, 32, color);
+  for (const [x, y] of [[8, 7], [23, 10], [10, 23], [25, 26]]) {
+    const cx = x + r() * 5 - 2.5, cy = y + r() * 4 - 2, rx = 6 + r() * 3, ry = 4.5 + r() * 2.5;
+    b.oval(cx, cy + 1.2, rx, ry, 'rgba(0,0,0,.2)');
+    b.oval(cx, cy, rx - .6, ry - .6, color);
+    b.curve(cx - rx * .7, cy - ry * .2, cx - rx * .2, cy - ry, cx + rx * .5, cy - ry * .65, 'rgba(255,255,255,.05)', 1.2);
   }
-  g.fillStyle = 'rgba(0,0,0,.22)'; for (let i = 0; i < 9; i++) g.fillRect(rand(15), rand(15), 2, 1);
+  for (let i = 0; i < 12; i++) b.oval(1 + r() * 30, 1 + r() * 30, .9, .7, 'rgba(0,0,0,.28)');
   walls.set(key, c);
   return c;
 }
@@ -2220,21 +2321,31 @@ function wallImage(layer, soil, version) {
 // Light along the tops of blocks, shade underneath and at the sides, and rounded outer corners.
 function drawEdges(g, x, y, px, py) {
   const up = !full(x, y - 1), down = !full(x, y + 1), left = !full(x - 1, y), right = !full(x + 1, y);
-  const fill = (color, a, b, w, h) => { g.fillStyle = color; g.fillRect(px + a, py + b, w, h); };
-  if (up && world[idx(x, y)] !== GRASS) { fill('rgba(255,255,255,.28)', 0, 0, 16, 1); fill('rgba(255,255,255,.1)', 0, 1, 16, 1); }
-  if (down) { fill('rgba(0,0,0,.45)', 0, 14, 16, 2); fill('rgba(0,0,0,.2)', 0, 12, 16, 2); }
-  if (left) { fill('rgba(0,0,0,.4)', 0, 0, 1, 16); fill('rgba(255,255,255,.12)', 1, 0, 1, 16); }
-  if (right) { fill('rgba(0,0,0,.4)', 15, 0, 1, 16); fill('rgba(0,0,0,.18)', 14, 0, 1, 16); }
-  return [up && left && [0, 0], up && right && [13, 0], down && left && [0, 13], down && right && [13, 13]].filter(Boolean);
+  const glaze = (x0, y0, x1, y1, color, a, b, w, h) => { const f = g.createLinearGradient(px + x0, py + y0, px + x1, py + y1); f.addColorStop(0, color); f.addColorStop(1, color.replace(/[\d.]+\)$/, '0)')); g.fillStyle = f; g.fillRect(px + a, py + b, w, h); };
+  if (up && world[idx(x, y)] !== GRASS) glaze(0, 0, 0, 4, 'rgba(255,255,255,.32)', 0, 0, 16, 4);
+  if (down) glaze(0, 16, 0, 10, 'rgba(0,0,0,.55)', 0, 10, 16, 6);
+  if (left) glaze(0, 0, 3.5, 0, 'rgba(0,0,0,.38)', 0, 0, 3.5, 16);
+  if (right) glaze(16, 0, 12, 0, 'rgba(0,0,0,.45)', 12, 0, 4, 16);
+  return [up && left && [0, 0], up && right && [1, 0], down && left && [0, 1], down && right && [1, 1]].filter(Boolean);
 }
-// Take the corner off a block, leaving whatever is behind it.
+// Take the corner off a block in a smooth curve, leaving whatever is behind it.
 function roundCorner(g, px, py, [a, b], behind) {
-  const dx = a ? 1 : -1, dy = b ? 1 : -1, x = a ? px + 15 : px, y = b ? py + 15 : py;
-  for (const [i, j, w, h] of [[0, 0, 3, 1], [0, 1, 1, 2]]) {
-    const left = dx > 0 ? x - i - w + 1 : x + i, top = dy > 0 ? y - j - h + 1 : y + j;
-    g.clearRect(left, top, w, h);
-    if (behind) g.drawImage(behind, left - px, top - py, w, h, left, top, w, h);
-  }
+  const R = 5.5, x = px + a * 16, y = py + b * 16, dx = a ? -1 : 1, dy = b ? -1 : 1;
+  const nick = () => { g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx * R, y); g.quadraticCurveTo(x, y, x, y + dy * R); g.closePath(); };
+  g.save();
+  nick(); g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.fill();
+  if (behind) { nick(); g.clip(); g.globalCompositeOperation = 'destination-over'; g.globalAlpha = .72; g.drawImage(behind, px, py, 16, 16); }
+  g.restore();
+  g.strokeStyle = 'rgba(20,12,6,.4)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x + dx * R, y); g.quadraticCurveTo(x, y, x, y + dy * R); g.stroke();
+}
+// Blades of grass stand up from the turf and spill over its ends.
+function drawFringe(g, x, y, px, py) {
+  if (full(x, y - 1)) return;
+  const r = rng(idx(x, y) * 53 + 1);
+  const blade = (bx, by, tx, ty, color) => { g.strokeStyle = color; g.lineWidth = .9; g.lineCap = 'round'; g.beginPath(); g.moveTo(px + bx, py + by); g.quadraticCurveTo(px + bx, py + (by + ty) / 2, px + tx, py + ty); g.stroke(); };
+  for (let i = 0; i < 9; i++) { const bx = 1 + i * 1.75 + r(); blade(bx, 1.5, bx + r() * 3 - 1.5, -1 - r() * 2.6, ['#6fa044', '#86b650', '#5c8a38'][i % 3]); }
+  for (const [side, at] of [[-1, 0], [1, 16]]) if (!full(x + side, y))
+    for (let i = 0; i < 3; i++) blade(at - side * (1.5 + i), 1, at + side * (1 + r() * 2), 3 + i * 1.8 + r() * 2, '#5c8a38');
 }
 
 // Foliage runs together, and only its outside edge is ragged.
@@ -2344,24 +2455,27 @@ function forgetArt() { chunks.clear(); canopies.clear(); }
 // Grass, flowers, mushrooms and pebbles sit on top of the ground. They are only for show.
 function drawPlant(g, x, y, px, py) {
   const under = get(x, y + 1), n = ((x * 2654435761 ^ y * 40503) >>> 4) % 20;
-  const fill = (color, a, b, w = 1, h = 1) => { g.fillStyle = color; g.fillRect(px + a, py + b, w, h); };
-  const tuft = (color, tip) => { for (const [a, h] of [[2, 3], [4, 5], [6, 3], [10, 4], [12, 6], [13, 3]]) { fill(color, a, 16 - h, 1, h); fill(tip, a, 16 - h); } };
+  if (under !== GRASS && under !== MOSS && !(under === STONE && y > surface[x])) return;
+  const r = rng(idx(x, y) * 29 + 3);
+  g.save(); g.translate(px, py);
+  const b = brush(g), { curve, oval, box } = b;
+  const tuft = (color, tip, many) => { for (let i = 0; i < many; i++) { const bx = 2 + r() * 12, lean = r() * 6 - 3, h = 3 + r() * 4.5; curve(bx, 16.5, bx, 16 - h * .6, bx + lean, 16 - h, i % 3 ? color : tip, 1); } };
   if (under === GRASS) {
-    if (n < 7) tuft('#56733a', '#8fb558');
-    else if (n < 9) { const bloom = ['#e8d27a', '#d98aa8', '#cfe0f0'][(x + y) % 3]; fill('#56733a', 7, 11, 1, 5); fill(bloom, 6, 9, 3, 3); fill('#fff4c0', 7, 10); fill('#56733a', 5, 13, 2, 1); }
-    else if (n === 9) { fill('#e8dfcc', 7, 12, 2, 4); fill('#b4503c', 5, 10, 6, 3); fill('#b4503c', 6, 9, 4, 1); fill('#f4f1ea', 6, 11); fill('#f4f1ea', 9, 10); }
-  } else if (under === MOSS) { if (n < 8) tuft('#3f6b2a', '#a6e05a'); }
-  else if (under === STONE && y > surface[x]) {
-    if (n < 3) { fill('rgba(0,0,0,.35)', 3, 14, 5, 2); fill('#8a847a', 3, 13, 4, 2); fill('#a9a296', 4, 13, 2, 1); fill('#7a756c', 10, 14, 3, 2); }
-    else if (n === 3) { fill('#cfc7b2', 5, 12, 1, 4); fill('#9a8fc0', 3, 10, 5, 2); fill('#cfc7b2', 11, 14, 1, 2); fill('#9a8fc0', 10, 13, 3, 1); }
-  }
+    if (n < 8) tuft('#5c8a38', '#9cc862', 7);
+    else if (n < 10) { const bloom = ['#f0d878', '#e48cb0', '#d4e4f8'][(x + y) % 3]; tuft('#5c8a38', '#86b650', 4); for (const [fx, fy] of [[6 + r() * 2, 9 + r() * 2], [11 + r(), 12]]) { curve(fx, 16, fx - 1, 13, fx, fy, '#4e7a30', .9); for (let i = 0; i < 5; i++) oval(fx + Math.cos(i * 1.26) * 1.5, fy + Math.sin(i * 1.26) * 1.5, 1.25, 1.25, bloom); oval(fx, fy, .9, .9, '#c89030'); } }
+    else if (n === 10) { box(7, 11, 2.6, 5, 1, '#e8dfcc'); g.fillStyle = '#c04c3a'; g.beginPath(); g.ellipse(8.3, 11.5, 4.6, 3.8, 0, Math.PI, 0); g.fill(); oval(6.6, 9.6, 1, .8, '#f4f1ea'); oval(10, 10.4, .8, .7, '#f4f1ea'); tuft('#5c8a38', '#86b650', 3); }
+  } else if (under === MOSS) { if (n < 9) tuft('#3f6b2a', '#a6e05a', 8); }
+  else if (n < 3) { for (const [sx, sy, rx] of [[5 + r() * 2, 14.6, 3], [11 + r(), 15, 2.2], [8, 15.4, 1.6]]) { oval(sx, sy, rx, rx * .65, '#6e695f'); oval(sx - .5, sy - .5, rx * .7, rx * .4, '#a29b8e'); } }
+  else if (n === 3) for (const [sx, h] of [[6, 5], [11, 3.5]]) { curve(sx, 16, sx - .5, 16 - h / 2, sx, 16 - h, '#cfc7b2', 1.3); g.fillStyle = '#a496cc'; g.beginPath(); g.ellipse(sx, 16.4 - h, h * .55, h * .42, 0, Math.PI, 0); g.fill(); }
+  g.restore();
 }
 function chunkImage(cx, cy) {
   const key = cx + ',' + cy;
   let c = chunks.get(key);
   if (c) { chunks.delete(key); chunks.set(key, c); return c; }
-  c = document.createElement('canvas'); c.width = c.height = CHUNK * 16;
+  c = document.createElement('canvas'); c.width = c.height = CHUNK * 32;
   const g = c.getContext('2d');
+  g.scale(2, 2); // laid out 16 to a block, painted at 32
   for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
     const x = cx * CHUNK + i, y = cy * CHUNK + j, px = i * 16, py = j * 16;
     if (!inside(x, y) || !(open(x, y) || nearOpen(x, y))) continue; // the fog covers these completely
@@ -2369,34 +2483,29 @@ function chunkImage(cx, cy) {
     // Below ground there is a wall behind anything that doesn't fill its square.
     const wall = y > surface[x] ? wallImage(layerAt(y), y < surface[x] + 7 ? 1 : 0, version) : null;
     const backdrop = () => {
-      if (wall) { g.globalAlpha = .72; g.drawImage(wall, px, py); g.globalAlpha = 1; }
+      if (wall) { g.globalAlpha = .72; g.drawImage(wall, px, py, 16, 16); g.globalAlpha = 1; }
       // A pocket's backdrop lets a little of the rock behind show through.
       if (here) { g.globalAlpha = .7; g.fillStyle = here.wall; g.fillRect(px, py, 16, 16); g.globalAlpha = 1; }
     };
     if (TERRAIN.has(t)) {
-      g.drawImage(tileImage(t, layerAt(y), version), px, py);
-      const corners = drawEdges(g, x, y, px, py);
-      if (corners.length) {
-        // paint the backdrop for one square off to the side, then use it to fill the corners
-        let behind = null;
-        if (wall) { behind = corner.getContext('2d'); behind.clearRect(0, 0, 16, 16); behind.globalAlpha = .72; behind.drawImage(wall, 0, 0); behind.globalAlpha = 1; behind = corner; }
-        for (const at of corners) roundCorner(g, px, py, at, behind);
-      }
+      g.drawImage(tileImage(t, layerAt(y), version), px, py, 16, 16);
+      for (const at of drawEdges(g, x, y, px, py)) roundCorner(g, px, py, at, wall);
+      if (t === GRASS) drawFringe(g, x, y, px, py);
       continue;
     }
     backdrop();
     if (wall) { // blocks cast a little shadow onto the wall
-      g.fillStyle = 'rgba(0,0,0,.3)';
-      if (full(x, y - 1)) { g.fillRect(px, py, 16, 3); g.fillRect(px, py + 3, 16, 2); }
-      if (full(x - 1, y)) g.fillRect(px, py, 3, 16);
+      const cast = (x1, y1, w, h) => { const f = g.createLinearGradient(px, py, px + x1, py + y1); f.addColorStop(0, 'rgba(0,0,0,.42)'); f.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = f; g.fillRect(px, py, w, h); };
+      if (full(x, y - 1)) cast(0, 6, 16, 6);
+      if (full(x - 1, y)) cast(4, 0, 4, 16);
     }
     if (t === LEAVES) continue; // foliage is painted as whole canopies, over the trunks
     else if (t === TRUNK) drawTrunk(g, x, y, px, py);
-    else if (t) g.drawImage(tileImage(t, layerAt(y)), px, py);
+    else if (t) g.drawImage(tileImage(t, layerAt(y)), px, py, 16, 16);
     else if (!wet) drawPlant(g, x, y, px, py);
   }
   chunks.set(key, c);
-  if (chunks.size > 48) chunks.delete(chunks.keys().next().value); // iOS limits canvas memory
+  if (chunks.size > 36) chunks.delete(chunks.keys().next().value); // iOS limits canvas memory
   return c;
 }
 
@@ -4858,35 +4967,109 @@ function sheet(layer) {
   return sheets[layer] = c;
 }
 const mix = (a, b, t) => 'rgb(' + a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',') + ')';
+const blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+// Top of the sky, the middle and the horizon, by day, at sunrise or sunset, and at night.
+const SKIES = { day: [[78, 128, 188], [128, 174, 208], [206, 214, 200]], dusk: [[66, 74, 128], [182, 108, 122], [246, 172, 100]], night: [[9, 12, 32], [22, 26, 60], [46, 50, 86]] };
+const lowSun = () => { const near = at => { const d = Math.abs(clock - at); return Math.min(d, CYCLE - d); }; return Math.max(smooth(1 - near(DAY - 14) / 60), smooth(1 - near(CYCLE - 20) / 60)); };
+const STARS = (() => { const r = rng(7); return [...Array(110)].map(() => [r(), r() ** 1.3, .6 + r() ** 3 * 1.7, r() * 7]); })();
+// Clouds are painted once in each of the three lights and faded from one to the next.
+const CLOUD_LIGHT = { day: ['#ffffff', '#b9cde0'], dusk: ['#ffd2a8', '#9a6a92'], night: ['#5a648c', '#262c4e'] };
+let cloudArt = null;
+function clouds() {
+  if (cloudArt) return cloudArt;
+  cloudArt = [0, 1, 2, 3].map(n => Object.fromEntries(Object.entries(CLOUD_LIGHT).map(([name, [lit, under]]) => {
+    const c = document.createElement('canvas'); c.width = 320; c.height = 130;
+    const g = c.getContext('2d'), r = rng(n * 91 + 5);
+    const puff = (x, y, rad) => { const f = g.createRadialGradient(x, y, rad * .55, x, y, rad); f.addColorStop(0, '#fff'); f.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = f; g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill(); };
+    const wide = 90 + r() * 50;
+    for (let i = 0; i < 9; i++) { const k = i / 8 - .5, rad = 20 + (1 - Math.abs(k) * 1.7) * 26 + r() * 8; puff(160 + k * wide * 1.9, 88 - rad * .55 + r() * 8, rad); }
+    for (let i = 0; i < 46; i++) puff(160 + (r() - .5) * wide * 2.3, 56 + r() * 34, 3 + r() * 9); // the ragged fringe
+    g.globalCompositeOperation = 'source-in';
+    const f = g.createLinearGradient(0, 14, 0, 100); f.addColorStop(0, lit); f.addColorStop(.55, lit); f.addColorStop(1, under); g.fillStyle = f; g.fillRect(0, 0, 320, 130);
+    return [name, c];
+  })));
+  return cloudArt;
+}
 function drawBackdrop() {
-  // Sky: warm by day, orange at dusk and dawn, deep blue with stars at night.
-  const night = darkness(), dusk = Math.max(0, 1 - Math.min(Math.abs(clock - DAY), Math.abs(clock - CYCLE), clock) / 35);
+  const night = darkness(), low = lowSun(), now = performance.now();
+  const tones = SKIES.day.map((c, i) => blend(blend(c, SKIES.night[i], night), SKIES.dusk[i], low * .9));
   const sky = ctx.createLinearGradient(0, 0, 0, height);
-  sky.addColorStop(0, mix([74, 94, 118], [18, 22, 52], night));
-  sky.addColorStop(.55, mix(mix([130, 122, 112], [196, 112, 74], dusk).match(/\d+/g).map(Number), [34, 34, 66], night));
+  sky.addColorStop(0, mix(tones[0], tones[0], 0)); sky.addColorStop(.34, mix(tones[1], tones[1], 0)); sky.addColorStop(.62, mix(tones[2], tones[2], 0));
   ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
-  const horizon = 26 * TS - camY;
+  const horizon = 23.6 * TS - camY;
   if (horizon > -TS * 6) {
-    if (night > .3) {
-      ctx.fillStyle = '#dfe6ff';
-      for (let i = 0; i < 40; i++) {
-        ctx.globalAlpha = (night - .3) * (.5 + .5 * Math.sin(performance.now() / 600 + i));
-        ctx.fillRect(((i * 97.3 - camX * .02) % width + width) % width, (i * 53.7) % (height * .5), 2, 2);
+    const dark = smooth((night - .25) / .75);
+    if (dark > 0) {
+      ctx.fillStyle = '#e4ebff';
+      for (const [fx, fy, size, phase] of STARS) {
+        ctx.globalAlpha = dark * (.55 + .45 * Math.sin(now / 700 + phase * 3));
+        ctx.beginPath(); ctx.arc(((fx * width - camX * .02) % width + width) % width, fy * height * .55, size * .8, 0, 7); ctx.fill();
       }
       ctx.globalAlpha = 1;
     }
-    // the sun or moon crosses once per day or night
-    const part = isNight() ? (clock - DAY) / NIGHT : clock / DAY;
-    ctx.fillStyle = isNight() ? '#e8ecff' : '#ffe2a8'; ctx.beginPath();
-    ctx.arc(width * (.08 + part * .84), height * (.34 - Math.sin(part * Math.PI) * .14), TS * (isNight() ? .5 : .7), 0, 7); ctx.fill();
-    // two ranges of hills that slide by more slowly than the ground
-    for (const [slow, rise, color] of [[.12, 5.5, [72, 78, 90]], [.28, 3, [52, 64, 54]]]) {
-      ctx.fillStyle = mix(color, [14, 16, 34], night); ctx.beginPath(); ctx.moveTo(0, height);
-      for (let x = 0; x <= width + 12; x += 12) {
-        const u = (x + camX * slow) / TS;
-        ctx.lineTo(x, horizon - (rise + Math.sin(u * .23) * 1.8 + Math.sin(u * .71 + rise) * .7) * TS);
+    // The sun rises and sets behind the hills, and the moon comes up as it goes.
+    const arc = part => [width * (.04 + part * .92), height * (.66 - Math.sin(part * Math.PI) * .45)];
+    const halo = (x, y, r, color, strength) => { const f = ctx.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, 'rgba(' + color + ',' + strength + ')'); f.addColorStop(1, 'rgba(' + color + ',0)'); ctx.fillStyle = f; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+    const sun = ((clock > CYCLE - 20 ? clock - CYCLE : clock) + 10) / (DAY + 20);
+    if (sun > 0 && sun < 1) {
+      const [x, y] = arc(sun), r = TS * (.72 + .2 * low);
+      ctx.globalAlpha = smooth(Math.min(sun, 1 - sun) * 14);
+      halo(x, y, r * (4.5 + low * 3), low > .3 ? '255,170,90' : '255,236,180', .5);
+      ctx.fillStyle = mix([255, 246, 214], [255, 176, 92], low); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    const moon = ((clock < 30 ? clock + CYCLE : clock) - (DAY - 12)) / (NIGHT + 24);
+    if (moon > 0 && moon < 1) {
+      const [x, y] = arc(moon), r = TS * .56;
+      ctx.globalAlpha = smooth(Math.min(moon, 1 - moon) * 14) * (.35 + .65 * night);
+      halo(x, y, r * 4, '170,190,255', .35);
+      ctx.fillStyle = '#e8edff'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+      ctx.fillStyle = '#c2c9e4'; for (const [dx, dy, s] of [[-.3, -.2, .24], [.25, .3, .18], [.35, -.35, .12], [-.2, .42, .1]]) { ctx.beginPath(); ctx.arc(x + dx * r, y + dy * r, s * r, 0, 7); ctx.fill(); }
+      ctx.globalAlpha = 1;
+    }
+    // drifting clouds
+    const art = clouds(), span = width + 420;
+    for (let i = 0; i < 7; i++) {
+      const size = .55 + (i * 37 % 10) / 14, far = 1 - size * .5;
+      const x = (((i * 211 + now / 1000 * (3 + size * 4) - camX * .05 * size) % span) + span) % span - 320;
+      const y = height * (.1 + (i * 53 % 29) / 100) + (horizon - height * .55) * .12;
+      for (const [name, strength] of [['day', (1 - night) * (1 - low)], ['dusk', low], ['night', night * (1 - low)]]) {
+        if (strength < .02) continue;
+        ctx.globalAlpha = strength * (.85 - far * .35);
+        ctx.drawImage(art[i % 4][name], x, y, 320 * size, 130 * size);
       }
-      ctx.lineTo(width, height); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // Mountains, hills and a wood, each hazier the further off it is.
+    const ranges = [
+      { slow: .06, color: [86, 104, 136], haze: .5, top: u => 7.2 + Math.abs(Math.sin(u * .19)) * 2.6 + Math.abs(Math.sin(u * .47 + 2)) * 1.1 + Math.sin(u * 1.9) * .12, peaks: true },
+      { slow: .14, color: [70, 100, 92], haze: .34, top: u => 5 + Math.sin(u * .23) * 1.4 + Math.sin(u * .61 + 3) * .7 },
+      { slow: .3, color: [46, 72, 46], haze: .12, top: u => 2.9 + Math.sin(u * .17 + 1) * 1.1 + Math.sin(u * .53) * .5, wood: true }
+    ];
+    for (const h of ranges) {
+      const base = blend(h.color, [13, 17, 34], night * .85), color = blend(blend(base, tones[2], h.haze), tones[2], 0);
+      const fill = ctx.createLinearGradient(0, horizon - 10 * TS, 0, horizon);
+      fill.addColorStop(0, mix(color, color, 0)); fill.addColorStop(1, mix(color, tones[2], h.haze * .7));
+      const ridge = x => horizon - h.top((x + camX * h.slow) / TS) * TS;
+      ctx.fillStyle = fill; ctx.beginPath(); ctx.moveTo(-20, height);
+      for (let x = -20; x <= width + 26; x += 6) ctx.lineTo(x, ridge(x));
+      ctx.lineTo(width + 20, height); ctx.fill();
+      if (h.peaks) { // light catching the western faces
+        ctx.strokeStyle = 'rgba(255,240,220,' + (.22 * (1 - night)).toFixed(3) + ')'; ctx.lineWidth = 2.5; ctx.beginPath();
+        for (let x = -20, was = false; x <= width + 26; x += 6) { const y = ridge(x), up = ridge(x + 6) < y; up ? ctx[was ? 'lineTo' : 'moveTo'](x, y + 1) : 0; was = up; }
+        ctx.stroke();
+      }
+      if (h.wood) {
+        const step = TS * .55, shift = camX * h.slow;
+        ctx.fillStyle = fill; ctx.beginPath();
+        for (let k = Math.floor((shift - 30) / step); k * step - shift < width + 30; k++) {
+          const hash = Math.abs(Math.sin(k * 127.1) * 43758.5) % 1, x = k * step - shift + (hash - .5) * step, y = ridge(x), s = TS * (.22 + hash * .34);
+          if (hash > .62) { ctx.moveTo(x - s * .8, y + 4); ctx.lineTo(x, y - s * 2.6); ctx.lineTo(x + s * .8, y + 4); } // a fir
+          else for (const [dx, dy, q] of [[0, -.9, 1], [-.7, -.3, .75], [.7, -.35, .7]]) { ctx.moveTo(x + dx * s + q * s, y + dy * s); ctx.arc(x + dx * s, y + dy * s, q * s, 0, 7); }
+        }
+        ctx.fill();
+      }
     }
   }
   // Underground: wall colour blending from layer to layer, with shapes behind it.
@@ -5271,6 +5454,36 @@ function plus(x, y, alpha) {
   }
   ctx.lineCap = 'butt'; ctx.globalAlpha = 1;
 }
+function drawGround(g) {
+  const size = CHUNK * TS;
+  g.imageSmoothingEnabled = true;
+  for (let cy = Math.floor(camY / size); cy * size < camY + height; cy++)
+    for (let cx = Math.floor(camX / size); cx * size < camX + width; cx++)
+      if (cy >= 0) g.drawImage(chunkImage(cx, cy), cx * size - camX, cy * size - camY, size + .5, size + .5);
+  // treetops go over every chunk
+  for (let cy = Math.floor(camY / size); cy * size < camY + height; cy++)
+    for (let cx = Math.floor(camX / size); cx * size < camX + width; cx++) {
+      const leaves = cx >= 0 && cy >= 0 && cx * CHUNK < W && cy * CHUNK < H && canopyImage(cx, cy);
+      if (leaves) g.drawImage(leaves, cx * size - camX, cy * size - camY, size + .5, size + .5);
+    }
+  g.imageSmoothingEnabled = false;
+}
+const nightLayer = document.createElement('canvas'), nightPen = nightLayer.getContext('2d');
+function drawNightGround() {
+  if (nightLayer.width !== canvas.width || nightLayer.height !== canvas.height) { nightLayer.width = canvas.width; nightLayer.height = canvas.height; }
+  nightPen.setTransform(scale, 0, 0, scale, 0, 0);
+  nightPen.clearRect(0, 0, width, height);
+  drawGround(nightPen);
+  nightPen.globalCompositeOperation = 'source-atop';
+  nightPen.fillStyle = `rgba(6,10,38,${.55 * darkness()})`;
+  for (let x = Math.floor(camX / TS); x * TS < camX + width; x++)
+    if (inside(x, 0)) { // whole-pixel edges, so neighbouring columns never overlap into stripes
+      const left = Math.round(x * TS - camX);
+      nightPen.fillRect(left, 0, Math.round((x + 1) * TS - camX) - left, Math.max(0, (surface[x] + 1) * TS - camY));
+    }
+  nightPen.globalCompositeOperation = 'source-over';
+  ctx.drawImage(nightLayer, 0, 0, width, height);
+}
 function draw() {
   const clamp = (v, max) => Math.max(0, Math.min(max, v));
   if (!focus) followCamera(0);
@@ -5283,28 +5496,7 @@ function draw() {
   ctx.imageSmoothingEnabled = false;
   drawBackdrop();
 
-  const size = CHUNK * TS;
-  for (let cy = Math.floor(camY / size); cy * size < camY + height; cy++)
-    for (let cx = Math.floor(camX / size); cx * size < camX + width; cx++)
-      if (cy >= 0) ctx.drawImage(chunkImage(cx, cy), cx * size - camX, cy * size - camY, size + .5, size + .5);
-  // treetops go over every chunk, smoothed
-  ctx.imageSmoothingEnabled = true;
-  for (let cy = Math.floor(camY / size); cy * size < camY + height; cy++)
-    for (let cx = Math.floor(camX / size); cx * size < camX + width; cx++) {
-      const leaves = cx >= 0 && cy >= 0 && cx * CHUNK < W && cy * CHUNK < H && canopyImage(cx, cy);
-      if (leaves) ctx.drawImage(leaves, cx * size - camX, cy * size - camY, size + .5, size + .5);
-    }
-  ctx.imageSmoothingEnabled = false;
-
-  // Night falls on the surface only.
-  if (isNight()) {
-    ctx.fillStyle = `rgba(6,10,38,${.58 * darkness()})`;
-    for (let x = Math.floor(camX / TS); x * TS < camX + width; x++)
-      if (inside(x, 0)) { // whole-pixel edges, so neighbouring columns never overlap into stripes
-        const left = Math.round(x * TS - camX);
-        ctx.fillRect(left, 0, Math.round((x + 1) * TS - camX) - left, Math.max(0, (surface[x] + 1) * TS - camY));
-      }
-  }
+  if (darkness() > 0) drawNightGround(); else drawGround(ctx);
   drawPerches();
   if (trader) {
     const x = trader.x * TS - camX, y = trader.y * TS - camY, w = trader.w * TS, h = trader.h * TS;
@@ -5339,7 +5531,7 @@ function draw() {
     } else if (d.item || d.gear) {
       const bob = Math.sin(performance.now() / 300 + d.x * 3) * TS * .06, size = TS * (d.gear ? .78 : .62);
       if (d.gear) { ctx.fillStyle = d.ench ? 'rgba(190,120,255,.4)' : 'rgba(255,220,120,.3)'; ctx.beginPath(); ctx.arc(x, y + bob, size * .7, 0, 7); ctx.fill(); }
-      ctx.imageSmoothingEnabled = false; ctx.drawImage(dropPicture(d), x - size / 2, y - size / 2 + bob, size, size);
+      ctx.imageSmoothingEnabled = true; ctx.drawImage(dropPicture(d), x - size / 2, y - size / 2 + bob, size, size); ctx.imageSmoothingEnabled = false;
     } else if (d.heart) { ctx.fillRect(x - r, y - r, r * .8, r); ctx.fillRect(x + r * .2, y - r, r * .8, r); ctx.fillRect(x - r, y - r * .4, r * 2, r * .9); ctx.fillRect(x - r * .4, y + r * .4, r * .8, r * .6); }
     else { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
   }
@@ -5509,59 +5701,112 @@ function toast(text) {
   $('toast').textContent = text; $('toast').style.opacity = 1;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').style.opacity = 0; }, 3500);
 }
-function icon(id) {
-  const c = document.createElement('canvas');
-  c.className = 'icon'; c.width = c.height = 16;
-  const g = c.getContext('2d');
-  if (id === BED) { g.drawImage(tileImage(BED, 0), 0, 4, 8, 8); g.drawImage(tileImage(BED_END, 0), 8, 4, 8, 8); }
-  else g.drawImage(tileImage(id, 0), 0, 0);
+// Icons are painted at twice the size they are shown, to stay crisp on a phone.
+function iconOf(draw) {
+  const c = outlined(64, 1.3, draw);
+  c.className = 'icon';
   return c;
+}
+function icon(id) {
+  if (id === BED) return iconOf(g => { const two = document.createElement('canvas'); two.width = 64; two.height = 32; const t = two.getContext('2d'); t.drawImage(tileImage(BED, 0), 0, 0); t.drawImage(tileImage(BED_END, 0), 32, 0); g.drawImage(two, 0, 8, 32, 16); });
+  if (!TERRAIN.has(id)) return iconOf(g => paintThing(g, id));
+  const face = tileImage(id, 0);
+  if (ORE_COLORS[id]) return iconOf(g => { // a lump of ore
+    g.save(); g.beginPath(); [[8, 5], [20, 2], [29, 10], [30, 22], [21, 30], [8, 29], [2, 18]].forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); g.clip();
+    g.drawImage(face, 0, 0, 32, 32);
+    const b = brush(g); b.rect(0, 0, 32, 32, b.fade(4, 2, 28, 30, 'rgba(255,255,255,.22)', 'rgba(255,255,255,0)', 'rgba(0,0,0,.4)'));
+    g.restore();
+  });
+  return iconOf(g => { // a block, seen a little from above
+    const b = brush(g);
+    const side = (m, x, y, shadeOver) => { g.save(); g.setTransform(...m.map(v => v * 2)); g.drawImage(face, 0, 0, x, y); b.rect(0, 0, x, y, shadeOver); g.restore(); };
+    side([1, 0, 0, 1, 3, 9], 20, 20, 'rgba(0,0,0,.04)');
+    side([1, 0, -1, 1, 9, 3], 20, 6, 'rgba(255,255,255,.3)');
+    side([1, -1, 0, 1, 23, 9], 6, 20, 'rgba(0,0,0,.38)');
+    b.line([[3, 9], [23, 9], [29, 3]], 'rgba(255,255,255,.35)', .8); b.line([[23, 9], [23, 29]], 'rgba(0,0,0,.35)', .8);
+  });
+}
+// The gear: blades and tools lie corner to corner.
+const bladeColor = w => w.color || ORE_COLORS[w.ore] || '#b8b8c0';
+function hilt(b, x, y) { // a wrapped grip running down to the left, with a pommel
+  b.line([[x, y], [x - 6, y + 6]], '#5a3a20', 3.6);
+  for (const k of [1.5, 3.6, 5.7]) b.line([[x - k - 1, y + k - 1], [x - k + 1, y + k + 1]], '#a87c4c', 1);
+  b.oval(x - 7.4, y + 7.4, 2.3, 2.3, '#d8b050');
 }
 function pickIcon(i) {
-  const c = document.createElement('canvas'), p = PICKS[i];
-  c.className = 'icon'; c.width = c.height = 8;
-  const g = c.getContext('2d');
-  g.fillStyle = '#6a4b29'; for (let n = 0; n < 6; n++) g.fillRect(1 + n, 6 - n, 1, 2);
-  g.fillStyle = p.color || ORE_COLORS[p.ore]; g.fillRect(1, 1, 5, 2); g.fillRect(5, 1, 2, 6);
-  return c;
+  const p = PICKS[i], color = p.color || ORE_COLORS[p.ore];
+  return iconOf(g => {
+    const b = brush(g);
+    b.line([[4, 28], [21, 11]], '#6a4727', 4.4); b.line([[4, 28], [21, 11]], '#a87c4c', 2);
+    g.fillStyle = b.fade(8, 2, 30, 24, shade(color, .5), color, shade(color, -.35));
+    g.beginPath(); g.moveTo(6, 6); g.quadraticCurveTo(20, -1, 27, 5); g.quadraticCurveTo(33, 12, 26, 26); g.quadraticCurveTo(26, 14, 21, 11); g.quadraticCurveTo(17, 6, 6, 6); g.fill();
+    b.curve(9, 5.4, 20, 1.6, 26, 5.6, 'rgba(255,255,255,.65)', 1.1);
+    b.line([[19, 9], [23, 13]], '#4a3018', 2.4);
+  });
 }
 function swordIcon(w) {
-  const c = document.createElement('canvas');
-  c.className = 'icon'; c.width = c.height = 8;
-  const g = c.getContext('2d');
-  g.fillStyle = w.color || ORE_COLORS[w.ore]; for (let n = 0; n < 5; n++) g.fillRect(2 + n, 4 - n, 2, 2);
-  g.fillStyle = '#6a4b29'; g.fillRect(1, 4, 1, 1); g.fillRect(2, 5, 1, 1); g.fillRect(3, 6, 1, 1); g.fillRect(0, 7, 1, 1); g.fillRect(1, 6, 1, 1);
-  return c;
+  const color = bladeColor(w);
+  return iconOf(g => {
+    const b = brush(g);
+    hilt(b, 10, 22);
+    b.poly([[8, 20], [24, 4], [31, 1], [28, 8], [12, 24]], b.fade(14, 10, 20, 18, shade(color, .55), color, shade(color, -.3)));
+    b.line([[11, 21], [27, 5]], 'rgba(255,255,255,.7)', 1);
+    b.line([[5, 17], [15, 27]], '#7a5a20', 4); b.line([[5.4, 17.4], [14.6, 26.6]], '#e8c060', 2);
+    b.oval(10, 22, 1.8, 1.8, shade(color, .3));
+  });
 }
-// Small pictures for bows, wands, jetpacks and boots.
-const GEAR_ART = {
-  bow: [[2, 0, 2, 1], [4, 1, 1, 1], [5, 2, 1, 4], [4, 6, 1, 1], [2, 7, 2, 1]],
-  wand: [[1, 6, 1, 1], [2, 5, 1, 1], [3, 4, 1, 1], [4, 3, 1, 1]],
-  pack: [[1, 0, 2, 5], [5, 0, 2, 5], [3, 1, 2, 4], [1, 5, 2, 1], [5, 5, 2, 1]],
-  armor: [[0, 1, 2, 3], [6, 1, 2, 3], [2, 2, 4, 5], [2, 1, 1, 1], [5, 1, 1, 1]],
-  head: [[2, 0, 4, 1], [1, 1, 6, 2], [1, 3, 2, 3], [5, 3, 2, 3], [3, 4, 2, 1]],
-  body: [[0, 1, 2, 3], [6, 1, 2, 3], [2, 2, 4, 5], [2, 1, 1, 1], [5, 1, 1, 1]],
-  feet: [[1, 2, 2, 4], [1, 6, 3, 1], [5, 2, 2, 4], [5, 6, 3, 1]],
-  boots: [[1, 1, 2, 4], [1, 4, 3, 2], [5, 1, 2, 4], [5, 4, 3, 2]]
-};
 function gearIcon(kind, color) {
-  const c = document.createElement('canvas');
-  c.className = 'icon'; c.width = c.height = 8;
-  const g = c.getContext('2d');
-  g.fillStyle = color; for (const [x, y, w, h] of GEAR_ART[kind]) g.fillRect(x, y, w, h);
-  if (kind === 'bow') { g.fillStyle = '#e8dfcc'; g.fillRect(2, 1, 1, 6); }
-  if (kind === 'wand') g.fillRect(5, 0, 2, 3);
-  if (kind === 'pack') { g.fillStyle = '#3a3646'; g.fillRect(3, 1, 2, 4); g.fillRect(1, 5, 2, 1); g.fillRect(5, 5, 2, 1); g.fillStyle = '#ff9a3a'; g.fillRect(1, 6, 2, 2); g.fillRect(5, 6, 2, 2); }
-  return c;
+  return iconOf(g => {
+    const b = brush(g), shine = (x0, y0, x1, y1) => b.fade(x0, y0, x1, y1, shade(color, .45), color, shade(color, -.4));
+    if (kind === 'bow') {
+      b.line([[7, 4], [28, 25]], '#e8dfcc', 1);
+      b.curve(6, 4, 34, -2, 28, 26, shade(color, -.3), 4.6); b.curve(6, 4, 34, -2, 28, 26, color, 2.4);
+      b.line([[21, 7], [25, 11]], '#5a3a20', 5.4);
+      b.line([[4, 28], [19, 13]], '#96703f', 1.6); b.poly([[22, 10], [20, 15.4], [16.6, 12]], '#dce4f2');
+    } else if (kind === 'wand') {
+      b.line([[4, 28], [19, 13]], '#4a2e1c', 4); b.line([[4, 28], [19, 13]], '#9a6c44', 1.6);
+      b.line([[16, 13], [20, 17]], '#d8b050', 2.4);
+      b.oval(23, 9, 8, 8, color + '44');
+      b.poly([[23, 1], [29, 8], [23, 16], [18, 9]], shine(18, 1, 29, 16)); b.poly([[23, 1], [23, 10], [18, 9]], 'rgba(255,255,255,.55)');
+      for (const [x, y] of [[30, 17], [13, 5], [29, 2]]) { b.line([[x - 2, y], [x + 2, y]], '#fff', .9); b.line([[x, y - 2], [x, y + 2]], '#fff', .9); }
+    } else if (kind === 'pack') {
+      for (const x of [3, 19]) {
+        b.poly([[x + 2, 24], [x + 8, 24], [x + 5, 32]], b.fade(0, 24, 0, 32, '#fff0a0', '#ff8a20'));
+        b.box(x, 3, 10, 19, 5, shine(x, 0, x + 10, 0)); b.box(x + 2, 6, 2, 11, 1, 'rgba(255,255,255,.5)');
+        b.poly([[x + 1.5, 21], [x + 8.5, 21], [x + 10, 25], [x, 25]], '#4a4658');
+      }
+      b.box(11, 7, 10, 13, 2, b.fade(0, 7, 0, 20, '#6a6478', '#35313f')); b.oval(16, 13, 2.4, 2.4, '#7dffc8');
+    } else if (kind === 'head') {
+      g.fillStyle = shine(4, 4, 28, 26); g.beginPath(); g.moveTo(5, 27); g.lineTo(5, 16); g.bezierCurveTo(5, 0, 27, 0, 27, 16); g.lineTo(27, 27); g.lineTo(20, 27); g.lineTo(19, 20); g.lineTo(13, 20); g.lineTo(12, 27); g.fill();
+      b.box(8, 14, 16, 4.4, 2, '#191420'); b.line([[16, 5], [16, 13]], shade(color, .55), 2.4); b.curve(8, 12, 10, 6, 15, 5, 'rgba(255,255,255,.6)', 1.4);
+    } else if (kind === 'body' || kind === 'armor') {
+      b.poly([[9, 4], [13, 3], [16, 7], [19, 3], [23, 4], [31, 9], [28, 17], [24, 15], [24, 29], [8, 29], [8, 15], [4, 17], [1, 9]], shine(4, 3, 28, 30));
+      b.line([[16, 9], [16, 27]], shade(color, -.3), 1.2); b.curve(9, 14, 12, 17, 15, 14, shade(color, .5), 1.2); b.curve(17, 14, 20, 17, 23, 14, shade(color, .5), 1.2);
+      b.rect(8, 23, 16, 3, shade(color, -.42)); b.box(14, 22.4, 4, 4.2, 1, '#e8c060');
+      for (const x of [5.6, 26.4]) b.oval(x, 9.6, 2, 2, shade(color, .4));
+    } else { // boots
+      for (const [x, y] of [[13, 3], [3, 7]]) {
+        b.poly([[x, y], [x + 9, y], [x + 9, y + 13], [x + 16, y + 16], [x + 17, y + 22], [x, y + 22]], shine(x, y, x + 16, y + 22));
+        b.rect(x, y, 9, 3, shade(color, .4)); b.rect(x, y + 19, 17, 3, '#2e2620'); b.line([[x + 2, y + 5], [x + 2, y + 15]], 'rgba(255,255,255,.5)', 1.2);
+      }
+    }
+  });
 }
 function charmIcon(key) {
-  const c = document.createElement('canvas'); c.className = 'icon'; c.width = c.height = 8;
-  const g = c.getContext('2d'), fill = (color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
-  fill('#c9a86a', 1, 0, 1, 2); fill('#c9a86a', 6, 0, 1, 2); fill('#c9a86a', 2, 1, 1, 2); fill('#c9a86a', 5, 1, 1, 2);
-  fill('#c9a86a', 2, 3, 4, 1); fill('#c9a86a', 1, 4, 6, 3); fill('#c9a86a', 2, 7, 4, 1);
-  fill(CHARMS[key].color, 2, 4, 4, 3); fill('#ffffff', 2, 4, 1, 1);
-  return c;
+  const color = CHARMS[key].color;
+  return iconOf(g => {
+    const b = brush(g);
+    b.curve(5, 1, 6, 12, 16, 14, '#d8b868', 1.8); b.curve(27, 1, 26, 12, 16, 14, '#d8b868', 1.8);
+    b.oval(16, 21, 10, 10, b.fade(6, 11, 26, 31, '#f8e090', '#c09030', '#745210'));
+    b.poly([[16, 14], [22, 18], [22, 24], [16, 28], [10, 24], [10, 18]], b.fade(10, 14, 22, 28, shade(color, .4), color, shade(color, -.4)));
+    b.poly([[16, 14], [16, 21], [10, 18]], 'rgba(255,255,255,.6)');
+    b.box(13.6, 10, 4.8, 4, 1.6, '#e8c060');
+  });
 }
+const starIcon = () => iconOf(g => {
+  const b = brush(g), star = (s, color) => b.poly([...Array(8)].map((_, i) => { const a = i * Math.PI / 4 - Math.PI / 2, k = i % 2 ? s * .34 : s; return [16 + Math.cos(a) * k, 16 + Math.sin(a) * k]; }), color);
+  b.oval(16, 16, 13, 13, 'rgba(255,220,120,.3)'); star(15, '#e0a030'); star(11, '#ffe890'); b.oval(16, 16, 3, 3, '#fff');
+});
 const flightIcon = key => gearIcon('pack', FLIGHT[key].color);
 
 function el(tag, props, ...children) {
@@ -5609,7 +5854,7 @@ function slotIcon(key) {
   if (typeof key === 'number') return icon(key);
   if (key === 'pick') return pickIcon(player.pick);
   if (key.startsWith('a:')) { const [, part, t] = key.split(':'); return gearIcon(part, ARMOR[t].color); }
-  if (key === 'star') return el('b', { textContent: '✺' });
+  if (key === 'star') return starIcon();
   if (key.startsWith('f:')) return flightIcon(key.slice(2));
   if (key.startsWith('c:')) return charmIcon(key.slice(2));
   return key === 'bow' || key === 'wand' ? gearIcon(key, weaponOf(key).color) : swordIcon(weaponOf(key));
