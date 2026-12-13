@@ -521,6 +521,15 @@ const CHARMS = {
   // Made at a crafting table.
   pearl: { name: 'River pearl', note: 'hold your breath 12 seconds longer', color: '#cfe8ff' }
 };
+// Companions. Rare finds: one follows you at a time and fights beside you. range is how far it can strike from.
+const PETS = {
+  fox: { name: 'Bramble fox', note: 'quick little bites', color: '#d8743a', damage: 6, rate: .7, range: .9, speed: 8 },
+  dew: { name: 'Dewdrop', note: 'its splashes slow enemies', color: '#5ab8e8', damage: 5, rate: 1, range: .9, speed: 7, fx: { slow: true } },
+  shell: { name: 'Mossback', note: 'heavy bashes that knock enemies back', color: '#6a9a4a', damage: 12, rate: 1.5, range: .9, speed: 6, fx: { knock: 2 } },
+  newt: { name: 'Spark newt', note: 'shoots sparks from a distance', color: '#e8c83a', damage: 7, rate: 1.3, range: 6, speed: 7, shot: '#ffe35a' },
+  drake: { name: 'Ember drakeling', note: 'breathes fire that burns', color: '#c8463a', damage: 9, rate: 1.4, range: 6.5, speed: 7, shot: '#ff8a2a', fx: { burn: true } }
+};
+const PET_KEYS = Object.keys(PETS), PET_PRICE = 300;
 const WORN = 3;
 const wears = key => player.worn.includes(key);
 const healing = amount => amount * (wears('marsh') ? 1.5 : 1);
@@ -544,7 +553,7 @@ const ENCHANTS = {
 };
 // Gear found out in the world may carry an enchantment: weapons draw from the weapon list, everything else from the body list.
 const enchantSlot = key => /^(u|sword|bow|wand):/.test(key) ? 'weapon' : /^[acf]:/.test(key) ? 'body' : null;
-const rollEnchant = (key, rand) => { const names = Object.keys(ENCHANTS[enchantSlot(key)].list); return names[Math.floor(rand() * names.length)]; };
+const rollEnchant = (key, rand) => { if (!enchantSlot(key)) return ''; const names = Object.keys(ENCHANTS[enchantSlot(key)].list); return names[Math.floor(rand() * names.length)]; };
 // Cursed: strong, with a drawback. You only learn which one after paying.
 const CURSES = {
   blood: ['weapon', 'Blood pact', '+60% damage, but each hit costs 2 HP'],
@@ -608,9 +617,9 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 // ---------- State ----------
 let world, explored, surface, seed;
 const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, vigor: 0, gold: 0,
-  uniques: [], equip: '', slots: ['s:', 'pick', DIRT, STONE, PLANK], hand: 0, pieces: [], dressed: { head: 0, body: 0, feet: 0 }, fused: [], look: {}, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', charms: [], worn: [], gearEnch: {}, ench: { weapon: '', tool: '', body: '' },
+  uniques: [], equip: '', slots: ['s:', 'pick', DIRT, STONE, PLANK], hand: 0, pieces: [], dressed: { head: 0, body: 0, feet: 0 }, fused: [], look: {}, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', charms: [], worn: [], pets: [], pet: '', gearEnch: {}, ench: { weapon: '', tool: '', body: '' },
   mana: MAX_MANA, potionWait: 0, walked: 0, squash: 0, run: 0, early: 0, jumping: false, jumpTime: 0, dash: 0, dashWay: 0, dashRest: 0, airDash: true, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
-let mobs = [], drops = [], spawnTimer = 6;
+let mobs = [], drops = [], spawnTimer = 6, petBody = null;
 let bossDead = false, boss = null, hazards = [];
 let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
 let mark = null, bombs = []; // your waypoint, and lit bombs
@@ -675,7 +684,7 @@ $('openLore').onclick = openLore;
 // ---------- Quests ----------
 // Worlds with unlocking ores also have a story of their own, written from the seed. Each chapter opens once
 // the boss before it has fallen, and finishing it lets you wake the next one. Side quests run alongside.
-const freshStory = () => ({ step: 0, have: 0, kills: 0, sides: [], found: [], unread: false });
+const freshStory = () => ({ step: 0, have: 0, kills: 0, sides: [], found: [], dens: [], unread: false });
 let story = freshStory(), lineMemo = null, lineFor = '', sealedAt = 0;
 const WRITERS = ['Maren, the last surveyor', 'Old Tobin, a delver', 'Sister Ilse, keeper of the stones', 'Corvin, who fled the Citadel', 'Wenna, a ferry hand'];
 const CHAPTERS = [
@@ -803,8 +812,9 @@ function newSide(from) {
     if (r() < .5) { side.mob = p.mob; side.n = 5 + Math.floor(r() * 4); side.at = { cx: p.cx, cy: p.cy }; }
     else { side.mob = pick(['slime', 'bat', 'brute', 'shade']); side.n = 10 + Math.floor(r() * 3) * 5; }
   } else side.at = { cx: p.cx, cy: p.cy };
-  const reward = { gold: 40 + 30 * tier + Math.floor(r() * 40) }, roll = r();
-  if (roll < .25) reward.vigor = true;
+  const reward = { gold: 40 + 30 * tier + Math.floor(r() * 40) }, roll = r(), petRoll = r();
+  if (petRoll < .06) { reward.gear = 'p:' + PET_KEYS[Math.floor(r() * PET_KEYS.length)]; reward.ench = ''; }
+  else if (roll < .25) reward.vigor = true;
   else if (roll < .55) { reward.gear = tame(pick(SIDE_GEAR)); reward.ench = r() < .5 ? rollEnchant(reward.gear, r) : ''; }
   else if (roll < .85) [reward.item, reward.count] = pick([[BOMB, 10], [POTION, 4], [ORE_POTION, 2], [WARD_POTION, 2], [BREATH_POTION, 2], [ARROW, 60], [ROPE, 30]]);
   else reward.gold *= 3;
@@ -829,6 +839,14 @@ function finishSide(side) {
 }
 const openSides = () => story.sides.filter(s => !s.done);
 
+// A few treasure chests, the same ones every time for a world, have a pet curled up inside.
+function petDen(x, y) {
+  const key = x + ',' + y, held = chests[key];
+  if (!held?.gold || story.dens.includes(key)) return;
+  story.dens.push(key);
+  const r = rng(seed + x * 1301 + y * 2909), left = PET_KEYS.filter(k => k !== 'drake' && !player.pets.includes(k));
+  if (r() < .05 && left.length) held['g:p:' + left[Math.floor(r() * left.length)]] = '';
+}
 // ---------- What moves quests along ----------
 const inTarget = (q, x, y) => {
   const p = pocketAt(x, y);
@@ -853,6 +871,7 @@ function questSearch(x, y) {
 // Some treasure chests, the same ones every time for a world, have a note in the bottom.
 function chestNote(x, y) {
   const key = x + ',' + y, held = chests[key];
+  petDen(x, y);
   if (!held?.gold || story.found.includes(key) || story.found.length >= CHEST_NOTES || rng(seed + x * 911 + y * 3571)() >= .2) return;
   story.found.push(key); newSide('chest');
 }
@@ -921,6 +940,7 @@ function loadStory(s) {
   if (count(s.have)) story.have = s.have;
   if (count(s.kills)) story.kills = s.kills;
   story.unread = s.unread === true;
+  if (Array.isArray(s.dens)) story.dens = s.dens.filter(k => typeof k === 'string' && /^\d+,\d+$/.test(k)).slice(0, 400);
   if (Array.isArray(s.found)) story.found = s.found.filter(k => typeof k === 'string' && /^\d+,\d+$/.test(k)).slice(0, CHEST_NOTES);
   const good = q => q && ['deliver', 'hunt', 'search'].includes(q.type) && count(q.have) && typeof q.done === 'boolean'
     && (q.type !== 'deliver' || (ITEMS.includes(q.item) && count(q.n))) && (q.type !== 'hunt' || (count(q.n) && (!q.mob || Object.hasOwn(KINDS, q.mob))))
@@ -1787,6 +1807,7 @@ function basePrice(key, n, extra) {
   if (kind === 'armor') return PART_KEYS.reduce((sum, part) => sum + forged(r => r.piece === part + ':' + n), 0);
   if (kind === 'f') return Math.max(FLIGHT_PRICE[id], forged(r => r.flight === id));
   if (kind === 'c') return CHARM_PRICE[id] || forged(r => r.charm === id) || 150;
+  if (kind === 'p') return PET_PRICE;
   return Math.round((extra.reduce((sum, k) => sum + bladePrice(k), 0) + FUSE_COST * SELL[VOID]) * 1.25); // a fused blade
 }
 // An enchantment adds its own price and a quarter again of the piece it sits on.
@@ -1804,6 +1825,7 @@ function alreadyHave(key, n) {
   if (kind === 'fused') return !!player.fused.length;
   if (kind === 'a') return player.pieces.includes(id + ':' + t);
   if (kind === 'c') return player.charms.includes(id);
+  if (kind === 'p') return player.pets.includes(id);
   if (kind === 'f') return player.flights.includes(id);
   return kind !== 'armor' && player[kind] >= n;
 }
@@ -1815,13 +1837,14 @@ function validGear(k) {
   if (kind === 'u') return Object.hasOwn(UNIQUES, id) && t === undefined;
   if (kind === 'a') return Object.hasOwn(PARTS, id) && !!ARMOR[Number(t)];
   if (kind === 'c') return Object.hasOwn(CHARMS, id);
+  if (kind === 'p') return Object.hasOwn(PETS, id);
   if (kind === 'f') return Object.hasOwn(FLIGHT, id);
   return !!({ sword: SWORDS, bow: BOWS, wand: WANDS })[kind]?.[n] && n > 0;
 }
 const enchantName = (k, e) => (enchantInfo(enchantSlot(k), e) || [])[0] || '';
 function grantGear(k, ench) {
   const [key, n] = gearParts(k), [kind, id, t] = key.split(':'), info = gearInfo(key, n);
-  const owned = kind === 'u' ? player.uniques.includes(id) : kind === 'a' ? player.pieces.includes(id + ':' + t) : kind === 'c' ? player.charms.includes(id)
+  const owned = kind === 'u' ? player.uniques.includes(id) : kind === 'a' ? player.pieces.includes(id + ':' + t) : kind === 'c' ? player.charms.includes(id) : kind === 'p' ? player.pets.includes(id)
     : kind === 'f' ? player.flights.includes(id) : player[kind] >= n;
   if (owned) { const gold = 15 + Math.floor(Math.random() * 20); player.gold += gold; toast('You already have ' + info.name + ': +' + gold + ' gold'); sfx.coin(); changed(); return; }
   if (kind === 'u') gainSword(id); else giveGear(key, n);
@@ -1840,7 +1863,8 @@ function ownedGear() {
     ...(player.pick ? [['pick', player.pick]] : []),
     ...player.pieces.map(k => ['a:' + k, 1]),
     ...player.flights.map(k => ['f:' + k, 1]),
-    ...player.charms.map(k => ['c:' + k, 1])
+    ...player.charms.map(k => ['c:' + k, 1]),
+    ...player.pets.map(k => ['p:' + k, 1])
   ];
 }
 function gearInfo(key, n, extra) {
@@ -1854,6 +1878,7 @@ function gearInfo(key, n, extra) {
   if (kind === 'a') { const t = key.split(':')[2]; return { name: pieceName(id + ':' + t), icon: () => gearIcon(id, ARMOR[t].color) }; }
   if (kind === 'armor') return { name: ARMOR[n].name, icon: () => gearIcon('armor', ARMOR[n].color) };
   if (kind === 'c') return { name: CHARMS[id].name, icon: () => charmIcon(id) };
+  if (kind === 'p') return { name: PETS[id].name, icon: () => petIcon(id) };
   return { name: FLIGHT[id].name, icon: () => flightIcon(id) };
 }
 function dropGear(key) {
@@ -1862,6 +1887,7 @@ function dropGear(key) {
   else if (kind === 'fused') { player.fused = []; if (player.equip === 'fused') player.equip = ''; }
   else if (kind === 'f') { player.flights = player.flights.filter(k => k !== id); if (player.flight === id) { player.flight = ''; player.fuel = 0; } }
   else if (kind === 'c') { player.charms = player.charms.filter(k => k !== id); player.worn = player.worn.filter(k => k !== id); }
+  else if (kind === 'p') { player.pets = player.pets.filter(k => k !== id); if (player.pet === id) { player.pet = ''; petBody = null; } }
   else if (kind === 'a') { const t = Number(key.split(':')[2]); player.pieces = player.pieces.filter(k => k !== id + ':' + t); if (player.dressed[id] === t) player.dressed[id] = 0; }
   else player[kind] = 0;
   updateWeapon();
@@ -1873,6 +1899,7 @@ function giveGear(key, n, extra) {
   else if (kind === 'fused') player.fused = [...extra];
   else if (kind === 'f') { if (!player.flights.includes(id)) player.flights.push(id); }
   else if (kind === 'c') giveCharm(id);
+  else if (kind === 'p') givePet(id);
   else if (kind === 'a') givePiece(id + ':' + key.split(':')[2]);
   else if (kind === 'armor') { for (const part of PART_KEYS) givePiece(part + ':' + n); }
   else player[kind] = Math.max(player[kind], n);
@@ -1891,6 +1918,7 @@ function validSale(e) {
   if (kind === 'u') return Object.hasOwn(UNIQUES, id);
   if (kind === 'f') return Object.hasOwn(FLIGHT, id);
   if (kind === 'c') return Object.hasOwn(CHARMS, id);
+  if (kind === 'p') return Object.hasOwn(PETS, id);
   return kind === 'fused' && Array.isArray(extra) && extra.length === 3 && extra.every(k => Object.hasOwn(UNIQUES, k));
 }
 // a generous target, since a thumb is wide
@@ -1939,7 +1967,7 @@ function settle() {
   bits = []; floats = []; shake = freeze = ease = 0;
   player.fallTop = player.y; player.hurtFor = 1.5;
   mobs = []; drops = []; spawnTimer = 6;
-  boss = null; hazards = []; shots = []; bolts = []; player.slow = 0;
+  boss = null; hazards = []; shots = []; bolts = []; player.slow = 0; petBody = null;
 }
 
 // ---------- Save and load ----------
@@ -1965,7 +1993,7 @@ function unrle(text, length, max) {
 }
 const worldData = () => ({ v: 13, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
-  pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, ench: player.ench, gearEnch: player.gearEnch });
+  pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, ench: player.ench, gearEnch: player.gearEnch });
 
 // Decodes everything before changing anything, so a damaged save leaves the game as it was.
 function apply(w, p) {
@@ -1994,6 +2022,8 @@ function apply(w, p) {
   player.flight = player.flights.includes(p?.flight) ? p.flight : '';
   player.charms = Array.isArray(p?.charms) ? [...new Set(p.charms.filter(k => Object.hasOwn(CHARMS, k)))] : [];
   player.worn = Array.isArray(p?.worn) ? [...new Set(p.worn.filter(k => player.charms.includes(k)))].slice(0, WORN) : [];
+  player.pets = Array.isArray(p?.pets) ? [...new Set(p.pets.filter(k => Object.hasOwn(PETS, k)))] : [];
+  player.pet = player.pets.includes(p?.pet) ? p.pet : ''; petBody = null;
   for (const slot of Object.keys(ENCHANTS)) {
     const key = p?.ench?.[slot];
     player.ench[slot] = typeof key === 'string' && (ENCHANTS[slot].list.hasOwnProperty(key) || CURSES[key]?.[0] === slot) ? key : '';
@@ -2015,7 +2045,7 @@ function apply(w, p) {
   player.look = cleanLook(p?.look);
   // Older saves had a fixed hotbar of dirt, stone and wood; start from that.
   const saved = Array.isArray(p?.slots) ? p.slots.slice(0, 80) : ['s:', DIRT, STONE, PLANK];
-  player.slots = saved.map((key, i) => (ITEMS.includes(key) || (typeof key === 'string' && /^(s:[a-z]*|bow|wand|pick|star|[fc]:[a-z]+|a:(head|body|feet):[1-9])$/.test(key))) && saved.indexOf(key) === i && key !== 'f:boots' ? key : null);
+  player.slots = saved.map((key, i) => (ITEMS.includes(key) || (typeof key === 'string' && /^(s:[a-z]*|bow|wand|pick|star|[fcp]:[a-z]+|a:(head|body|feet):[1-9])$/.test(key))) && saved.indexOf(key) === i && key !== 'f:boots' ? key : null);
   // Saves from before the pickaxe was an item get it in the second place on the hotbar.
   if (!player.slots.includes('pick')) {
     while (player.slots.length < 2) player.slots.push(null);
@@ -3619,31 +3649,31 @@ const toughness = () => 1 + .08 * bossesDown();
 const stir = ores => setTimeout(() => toast(ores ? 'The earth shifts. New ore has formed below: ' + ores : 'The world grows darker. Its creatures are stronger now.'), 3700);
 // What each creature may drop: materials as [item, chance, least, most] and finds as [gear, chance]. Rarer creatures give rarer things.
 const LOOT = {
-  slime: { mats: [[GEL, .6, 1, 2], [FRUIT, .08, 1, 1]], gear: [['c:coin', .004]] },
-  bat: { mats: [[FANG, .45, 1, 1]], gear: [['a:feet:7', .008]] },
-  brute: { mats: [[HIDE, .5, 1, 2], [POTION, .05, 1, 1]], gear: [['a:body:7', .015], ['c:tusk', .01]] },
-  shade: { mats: [[ESSENCE, .5, 1, 1], [POTION, .06, 1, 1]], gear: [['c:tooth', .012]] },
-  raider: { mats: [[HIDE, .45, 1, 2]], gear: [['a:head:7', .025], ['sword:2', .01]] },
-  stinger: { mats: [[SAC, .55, 1, 2]], gear: [['c:coin', .01]] },
-  scarab: { mats: [[SHELL, .5, 1, 2]], gear: [['a:head:8', .02], ['a:feet:8', .02]] },
-  toad: { mats: [[GLAND, .5, 1, 2], [POTION, .08, 1, 1]], gear: [['a:body:8', .02]] },
-  frostling: { mats: [[SHARD, .55, 1, 2]], gear: [['wand:2', .01], ['c:tooth', .01]] },
-  knight: { mats: [[PLATE, .5, 1, 1], [POTION, .08, 1, 1]], gear: [['a:body:3', .02], ['c:tusk', .015]] },
+  slime: { mats: [[GEL, .6, 1, 2], [FRUIT, .08, 1, 1]], gear: [['c:coin', .004], ['p:dew', .002]] },
+  bat: { mats: [[FANG, .45, 1, 1]], gear: [['a:feet:7', .008], ['p:newt', .002]] },
+  brute: { mats: [[HIDE, .5, 1, 2], [POTION, .05, 1, 1]], gear: [['a:body:7', .015], ['c:tusk', .01], ['p:shell', .004]] },
+  shade: { mats: [[ESSENCE, .5, 1, 1], [POTION, .06, 1, 1]], gear: [['c:tooth', .012], ['p:newt', .003]] },
+  raider: { mats: [[HIDE, .45, 1, 2]], gear: [['a:head:7', .025], ['sword:2', .01], ['p:fox', .006]] },
+  stinger: { mats: [[SAC, .55, 1, 2]], gear: [['c:coin', .01], ['p:fox', .004]] },
+  scarab: { mats: [[SHELL, .5, 1, 2]], gear: [['a:head:8', .02], ['a:feet:8', .02], ['p:shell', .004]] },
+  toad: { mats: [[GLAND, .5, 1, 2], [POTION, .08, 1, 1]], gear: [['a:body:8', .02], ['p:dew', .005]] },
+  frostling: { mats: [[SHARD, .55, 1, 2]], gear: [['wand:2', .01], ['c:tooth', .01], ['p:dew', .004]] },
+  knight: { mats: [[PLATE, .5, 1, 1], [POTION, .08, 1, 1]], gear: [['a:body:3', .02], ['c:tusk', .015], ['p:shell', .005]] },
   sentinel: { mats: [[STEEL, .55, 1, 2], [CREST, .08, 1, 1]], gear: [['u:cspear', .02], ['u:cmace', .012], ['a:body:9', .02], ['a:head:9', .02]] },
   crossbow: { mats: [[STEEL, .4, 1, 1], [ARROW, .5, 3, 8]], gear: [['bow:3', .01], ['a:feet:9', .03]] },
   hound: { mats: [[HIDE, .4, 1, 1], [FANG, .35, 1, 2]], gear: [['c:tooth', .02], ['a:feet:9', .015]] },
   mage: { mats: [[ESSENCE, .45, 1, 2], [CREST, .1, 1, 1]], gear: [['wand:3', .02], ['u:cblade', .012]] },
-  specter: { mats: [[ESSENCE, .5, 1, 2], [CREST, .12, 1, 1]], gear: [['u:cpyre', .01], ['u:ccrown', .004], ['c:coin', .02]] }
+  specter: { mats: [[ESSENCE, .5, 1, 2], [CREST, .12, 1, 1]], gear: [['u:cpyre', .01], ['u:ccrown', .004], ['c:coin', .02], ['p:drake', .006]] }
 };
 // Bosses always leave their materials, and may leave a find, which is often enchanted.
 const BOSS_LOOT = {
-  root: { mats: [[HIDE, 6, 9], [GEL, 6, 9]], gear: [['a:body:2', .5], ['c:tusk', .4], ['sword:3', .3]] },
-  jungle: { mats: [[SAC, 6, 10], [GEL, 4, 6]], gear: [['a:head:3', .4], ['c:tooth', .4], ['f:patch', .3]] },
-  desert: { mats: [[SHELL, 6, 10], [FANG, 3, 5]], gear: [['a:body:8', .5], ['c:coin', .4], ['sword:5', .25]] },
-  marsh: { mats: [[GLAND, 6, 10], [SAC, 3, 5]], gear: [['a:head:4', .4], ['wand:2', .3], ['c:tusk', .3]] },
-  tundra: { mats: [[SHARD, 6, 10], [FANG, 4, 6]], gear: [['a:body:4', .4], ['f:silver', .4], ['c:tooth', .3]] },
-  dungeon: { mats: [[PLATE, 6, 10], [STEEL, 2, 4]], gear: [['a:body:5', .4], ['bow:4', .3], ['u:cblade', .15]] },
-  warden: { mats: [[ESSENCE, 8, 12], [CREST, 1, 2]], gear: [['a:body:6', .5], ['f:ember', .5], ['sword:9', .3]] },
+  root: { mats: [[HIDE, 6, 9], [GEL, 6, 9]], gear: [['a:body:2', .5], ['c:tusk', .4], ['sword:3', .3], ['p:fox', .12]] },
+  jungle: { mats: [[SAC, 6, 10], [GEL, 4, 6]], gear: [['a:head:3', .4], ['c:tooth', .4], ['f:patch', .3], ['p:dew', .12]] },
+  desert: { mats: [[SHELL, 6, 10], [FANG, 3, 5]], gear: [['a:body:8', .5], ['c:coin', .4], ['sword:5', .25], ['p:shell', .12]] },
+  marsh: { mats: [[GLAND, 6, 10], [SAC, 3, 5]], gear: [['a:head:4', .4], ['wand:2', .3], ['c:tusk', .3], ['p:newt', .12]] },
+  tundra: { mats: [[SHARD, 6, 10], [FANG, 4, 6]], gear: [['a:body:4', .4], ['f:silver', .4], ['c:tooth', .3], ['p:fox', .12]] },
+  dungeon: { mats: [[PLATE, 6, 10], [STEEL, 2, 4]], gear: [['a:body:5', .4], ['bow:4', .3], ['u:cblade', .15], ['p:newt', .12]] },
+  warden: { mats: [[ESSENCE, 8, 12], [CREST, 1, 2]], gear: [['a:body:6', .5], ['f:ember', .5], ['sword:9', .3], ['p:drake', .2]] },
   unburied: { mats: [[CREST, 3, 5]], gear: [['u:ccrown', .6], ['a:body:9', .5]] }
 };
 function dropBossLoot(key, x, y) {
@@ -3906,6 +3936,155 @@ function hurt(amount, push, ignoreCooldown) {
   player.gold -= lost; player.hp = maxHp();
   raid = null; stopInput(); respawn(); player.oreSight = player.ward = player.gills = player.under = 0; seenAt = ''; saveNow(); // dying ends a raid with no reward
   toast(lost ? 'You died and lost ' + lost + ' gold' : 'You died');
+}
+
+// ---------- Pets ----------
+// A pet cannot be hurt. It trails a few steps behind, goes for anything close to you, and takes wing for a moment
+// when its legs cannot get it to you.
+const PET_W = .8, PET_H = .7, PET_LEASH = 7;
+const petDamage = pet => Math.round(pet.damage * (1 + .2 * bossesDown()));
+// A pet's blow is its own: none of your weapon's enchantments or charms go with it.
+function petHit(m, damage, fx) {
+  if (m !== boss && !mobs.includes(m)) return;
+  if (m === boss) {
+    const share = boss.kind === 'keeper' ? keeperTakes() : boss.kind === 'warden' || boss.state === 'exposed' ? 1 : boss.kind === 'root' ? .3 : .4;
+    const dealt = Math.ceil(damage * share);
+    boss.hp -= dealt; boss.flash = .1;
+    number(boss.x + boss.w / 2, boss.y, dealt, '#9fd8ff');
+    if (boss.hp <= 0) killBoss();
+    return;
+  }
+  m.hp -= damage; m.flash = .12;
+  number(m.x + m.w / 2, m.y, damage, '#9fd8ff');
+  burst(m.x + m.w / 2, m.y + m.h / 2, m.tint, 3);
+  m.kx = (Math.sign(m.x + m.w / 2 - petBody.x - PET_W / 2) || 1) * 5 * (fx.knock || 1);
+  if (fx.slow) m.slow = 2;
+  if (fx.burn) m.burn = 1.5;
+  if (m.hp <= 0) kill(m);
+}
+function updatePet(dt) {
+  const pet = PETS[player.pet];
+  if (!pet) { petBody = null; return; }
+  const px = player.x + PW / 2, py = player.y + PH / 2, puff = () => burst(petBody.x + PET_W / 2, petBody.y + PET_H / 2, '#f4ecd8', 8, 3);
+  const home = () => ({ x: player.x + PW / 2 - PET_W / 2, y: player.y + PH - PET_H - .01, vx: 0, vy: 0, left: player.face < 0, grounded: false, fly: 0, lost: 0, stuck: 0, cool: 1, moved: 0 });
+  petBody ||= home();
+  const b = petBody, cx = b.x + PET_W / 2, cy = b.y + PET_H / 2, away = Math.hypot(px - cx, py - cy);
+  if (away > 22 || b.lost > 3) { petBody = home(); puff(); return; } // hopelessly left behind: it finds its own way
+  b.cool -= dt;
+
+  // What to go after: the nearest enemy that is close to you and in plain sight of the pet.
+  let target = null, near = Infinity;
+  for (const m of foes()) {
+    if (m.kind === 'pylon') continue;
+    const mx = m.x + m.w / 2, my = m.y + m.h / 2, d = Math.hypot(mx - cx, my - cy);
+    if (d < near && Math.hypot(mx - px, my - py) < PET_LEASH && clearLine(cx, cy, mx, my)) { target = m; near = d; }
+  }
+  const gap = target ? Math.hypot(Math.max(target.x - cx, 0, cx - target.x - target.w), Math.max(target.y - cy, 0, cy - target.y - target.h)) : Infinity;
+  if (target && b.cool <= 0 && gap <= pet.range) {
+    b.cool = pet.rate; b.left = target.x + target.w / 2 < cx;
+    if (pet.shot) {
+      const a = Math.atan2(target.y + target.h / 2 - cy, target.x + target.w / 2 - cx);
+      shots.push({ x: cx, y: cy, vx: Math.cos(a) * 13, vy: Math.sin(a) * 13, struck: [], damage: petDamage(pet), life: .8, color: pet.shot, pet: pet.fx || {} });
+    } else { b.vy = Math.min(b.vy, -4); petHit(target, petDamage(pet), pet.fx || {}); }
+  }
+
+  // Where to be: by the enemy if it has one to chase, else a couple of steps behind you.
+  const chase = target && away < PET_LEASH;
+  let gx = chase ? target.x + target.w / 2 : px - player.face * 2.2, gy = chase ? target.y + target.h / 2 : player.y + PH - PET_H / 2;
+  if (chase && pet.shot && gap < pet.range * .7) gx = cx; // close enough to shoot from
+  const dx = gx - cx, slack = chase ? .3 : Math.abs(px - cx) < 3 && Math.abs(px - cx) > 1 ? 3 : .4;
+  const wet = isLiquid(get(Math.floor(cx), Math.floor(cy)));
+  // Legs not enough? You are well above it, or it has been pushing at something.
+  const above = !chase && py + PH / 2 - (b.y + PET_H) < -1.8 && (player.grounded || player.flying || onRope());
+  const want = Math.abs(dx) > slack;
+  b.stuck = above || (want && b.grounded && b.moved < pet.speed * dt * .3) || (wet && !chase) ? b.stuck + dt : 0;
+  if (b.fly <= 0 && (b.stuck > .5 || (!chase && away > 9))) { b.fly = 1.6; b.stuck = 0; b.vy = 0; puff(); }
+
+  const oldX = b.x, oldY = b.y;
+  if (b.fly > 0) {
+    b.fly -= dt;
+    const tx = chase ? gx : px - player.face * 1.2, ty = chase ? gy : player.y + PH * .4, ex = tx - cx, ey = ty - cy, d = Math.hypot(ex, ey) || 1;
+    const speed = Math.min(13, pet.speed + d);
+    b.vx = d > .3 ? ex / d * speed : 0; b.vy = d > .3 ? ey / d * speed : 0;
+    const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
+    const walledX = hits(nx, b.y, PET_W, PET_H), walledY = hits(b.x, ny, PET_W, PET_H);
+    if (!walledX) b.x = nx;
+    if (!walledY) b.y = ny;
+    if (walledX && !hits(b.x, b.y - speed * dt, PET_W, PET_H)) b.y -= speed * dt; // up and over
+    b.grounded = false;
+    // Land once it has caught up and there is something to stand on.
+    if (away < 3 && b.fly < 1.2 && (solidAt(Math.floor(b.x + PET_W / 2), Math.floor(b.y + PET_H + 1)) || solidAt(Math.floor(b.x + PET_W / 2), Math.floor(b.y + PET_H + .1)))) b.fly = 0;
+  } else {
+    const speed = chase || away < 6 ? pet.speed : pet.speed * 1.4;
+    b.vx = want ? Math.sign(dx) * Math.min(speed, Math.abs(dx) * 5) : 0;
+    b.vy = Math.min(b.vy + GRAVITY * dt, 20);
+    const nx = b.x + b.vx * dt;
+    if (!hits(nx, b.y, PET_W, PET_H)) b.x = nx;
+    else if (b.grounded) b.vy = -10.5; // hop up ledges
+    const ny = b.y + b.vy * dt, feet = b.vy > 0 ? b.y + PET_H : undefined, blocked = v => hits(b.x, v, PET_W, PET_H, feet);
+    b.grounded = false;
+    if (!blocked(ny)) b.y = ny;
+    else { b.grounded = b.vy > 0; b.y = slide(b.y, ny, blocked); b.vy = 0; }
+  }
+  b.moved = Math.abs(b.x - oldX);
+  b.lost = b.fly > 0 && away > 3 && Math.hypot(b.x - oldX, b.y - oldY) < 2 * dt ? b.lost + dt : 0;
+  if (Math.abs(b.vx) > .3) b.left = b.vx < 0;
+}
+
+// Pets are painted like the other creatures, feet at the middle of the floor.
+function paintPet(id, frame, flying) {
+  const color = PETS[id].color;
+  if (flying) { // a little pair of borrowed wings
+    const up = frame ? -2.2 : .6;
+    for (const d of [-1, 1]) blobPath([[d * 1, -5], [d * 3.6, -8 + up], [d * 6.6, -7 + up], [d * 4.6, -5.6 + up * .5], [d * 3.4, -4.2 + up * .3]], d < 0 ? '#dce8f4' : '#f4f8ff');
+  }
+  const step = frame ? .8 : -.8;
+  if (id === 'fox') {
+    for (const [x, d] of [[-2.4, step], [-1, -step], [1.2, step], [2.4, -step]]) art.line([[x, -2], [x + d * .6, -.3]], '#5a2a16', 1);
+    blobPath([[-3, -2.4], [-5.6, -3], [-6.4, -5.6 + step * .3], [-5, -6.4 + step * .3], [-3.6, -4.4]], color);
+    art.oval(-5.7, -5.6 + step * .3, .9, 1, '#f4ecd8');
+    art.oval(-.4, -2.8, 3.4, 1.9, lit(color, -4, -5, 8, 4));
+    art.oval(2.8, -4.6, 2.3, 2, lit(color, .5, -6.6, 4.6, 4));
+    for (const x of [1.4, 3.4]) { art.poly([[x, -5.8], [x + .5, -8.2], [x + 1.6, -6]], color); art.poly([[x + .5, -6.2], [x + .7, -7.3], [x + 1.1, -6.2]], '#3a1a10'); }
+    art.oval(3.9, -3.9, 1.6, .9, '#f4ecd8'); art.oval(5.2, -4.3, .5, .45, '#1a1310'); eyeDot(3.3, -4.9, .55);
+  } else if (id === 'dew') {
+    const h = frame ? 5.6 : 6.4;
+    blobPath([[-3.4, 0], [-3.8, -h * .5], [-1.4, -h * .85], [.2, -h - 1.6], [1.4, -h * .85], [3.8, -h * .5], [3.4, 0], [0, .3]], lit(color, -4, -h - 1, 8, h + 1));
+    glint(-2, -h * .7); art.oval(-1.8, -h * .3, .8, 1, 'rgba(255,255,255,.35)');
+    eyeDot(.4, -h * .45, .75); eyeDot(2.4, -h * .45, .75);
+    art.curve(.9, -h * .22, 1.5, -h * .1, 2.1, -h * .22, tone(color, -.55), .4);
+  } else if (id === 'shell') {
+    for (const [x, d] of [[-2.8, step], [1.8, -step]]) art.box(x + d * .4, -1.6, 1.8, 1.6, .5, '#8a7a50');
+    art.oval(3.8, -2.8, 1.9, 1.6, lit('#b0a468', 2, -4.4, 4, 3.2)); eyeDot(4.6, -3.2, .5);
+    blobPath([[-4.6, -1.4], [-3.8, -4.6], [-.8, -6.2], [2.2, -4.8], [3.2, -1.4], [-.6, -1]], lit(color, -5, -6, 8, 5));
+    for (const [x, y] of [[-2.4, -3.6], [0, -4.4], [1.4, -2.6], [-1, -2.4]]) art.oval(x, y, .9, .7, tone(color, -.28));
+    art.curve(-1.2, -6, -.6, -7.8, .6, -7.4, '#8fd05a', .7); art.oval(.9, -7.4, .8, .6, '#a8e070');
+  } else if (id === 'newt') {
+    for (const [x, d] of [[-2, step], [2, -step]]) art.line([[x, -1.8], [x + d * .7, -.3]], tone(color, -.35), 1);
+    art.curve(-3, -2.2, -6, -1.8, -6, -4.6 - step * .4, color, 1.4);
+    art.oval(-.3, -2.4, 3.4, 1.6, lit(color, -4, -4, 8, 3.2));
+    art.oval(3.2, -3.4, 2, 1.7, lit(color, 1, -5, 4, 3.4)); eyeDot(3.8, -3.8, .6);
+    for (const x of [-2, -.6, .8]) art.poly([[x, -3.6], [x + .4, -5.4 - (x === -.6 ? .5 : 0)], [x + 1, -3.7]], '#3a8ad8');
+  } else {
+    for (const [x, d] of [[-2, step], [1.4, -step]]) art.line([[x, -2.2], [x + d * .6, -.3]], tone(color, -.4), 1.3);
+    art.curve(-3, -2.6, -6.2, -1.4, -6, -4.4 + step * .3, color, 1.2); art.poly([[-6.6, -4], [-5.8, -5.8], [-5.2, -3.9]], '#ffb040');
+    if (!flying) blobPath([[-1.4, -4.4], [-3.4, -7.4], [-.6, -6.8], [.4, -4.8]], tone(color, -.3));
+    art.oval(-.4, -3.2, 3, 2.2, lit(color, -4, -5.4, 7, 4.4)); art.oval(.6, -2.4, 1.8, 1.2, '#f0c878');
+    art.oval(2.8, -5.6, 2.2, 1.9, lit(color, .5, -7.5, 4.4, 3.8)); art.box(3.8, -5.4, 2.4, 1.5, .6, color);
+    for (const x of [1.4, 2.8]) art.poly([[x, -6.8], [x - .4, -8.8], [x + .9, -7]], '#f4ecd8');
+    eyeDot(3.6, -6, .55, '#ffd850');
+  }
+}
+function petIcon(id) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  stamp(() => paintPet(id, 0, false), 31, 52, false, false, c.getContext('2d'), 4.6);
+  c.className = 'icon';
+  return c;
+}
+function givePet(id) {
+  if (player.pets.includes(id)) return;
+  player.pets.push(id);
+  if (!player.pet) { player.pet = id; petBody = null; }
 }
 
 // ---------- The Rootbound ----------
@@ -4992,6 +5171,7 @@ function updateCombat(dt) {
     m.poison -= dt;
     if ((m.tick -= dt) <= 0) { m.tick = .5; m.hp -= 3; if (m.hp <= 0) kill(m); }
   }
+  updatePet(dt);
   for (const b of shots) {
     b.life -= dt; b.x += b.vx * dt; b.y += b.vy * dt;
     if (hits(b.x - .05, b.y - .05, .1, .1, undefined, true)) {
@@ -5005,7 +5185,9 @@ function updateCombat(dt) {
     }
     const hit = b.life > 0 && foes().find(m => !b.struck.includes(m) && b.x > m.x && b.x < m.x + m.w && b.y > m.y && b.y < m.y + m.h);
     if (hit) {
-      b.struck.push(hit); strike(hit, b.damage, { slow: b.slow });
+      b.struck.push(hit);
+      if (b.pet) { petHit(hit, b.damage, b.pet); b.life = 0; continue; }
+      strike(hit, b.damage, { slow: b.slow });
       if (b.bounces > 0) { // carry on toward the nearest foe it hasn't touched
         const far = m => Math.hypot(m.x + m.w / 2 - b.x, m.y + m.h / 2 - b.y);
         const next = foes().filter(m => !b.struck.includes(m) && far(m) < 9 && clearLine(b.x, b.y, m.x + m.w / 2, m.y + m.h / 2)).sort((p, q) => far(p) - far(q))[0];
@@ -5815,6 +5997,11 @@ function draw() {
       disc('#7a5410', wide + .6, 2.6); disc('#f0c43c', wide, 2); bit('#fff0a8', -wide * .5, -1.2, wide * .6, 1.2);
     }
   }
+  if (petBody && PETS[player.pet]) {
+    const b = petBody, now = performance.now(), flying = b.fly > 0;
+    const frame = flying ? Math.floor(now / 90) % 2 : Math.abs(b.vx) > .3 ? Math.floor(now / 110) % 2 : Math.floor(now / 600) % 2;
+    stamp(() => paintPet(player.pet, frame, flying), (b.x + PET_W / 2) * TS - camX, (b.y + PET_H) * TS - camY, b.left, false);
+  }
   for (const m of mobs) {
     if (!seen(m.x + m.w / 2, m.y + m.h / 2)) continue;
     const x = m.x * TS - camX, y = m.y * TS - camY, w = m.w * TS, h = m.h * TS;
@@ -6128,6 +6315,7 @@ function owned() {
   return ['s:', 'pick', ...player.uniques.map(k => 's:' + k), ...(player.fused.length ? ['s:fused'] : []), ...(player.bow ? ['bow'] : []), ...(player.wand ? ['wand'] : []),
     ...(wardenDead && !finalDead ? ['star'] : []), ...player.pieces.filter(k => player.dressed[k.split(':')[0]] !== Number(k.split(':')[1])).map(k => 'a:' + k),
     ...player.flights.filter(k => k !== player.flight).map(k => 'f:' + k), ...player.charms.filter(k => !wears(k)).map(k => 'c:' + k),
+    ...player.pets.filter(k => k !== player.pet).map(k => 'p:' + k),
     ...ITEMS.filter(id => player.inv[id] > 0)];
 }
 function sortSlots() {
@@ -6143,7 +6331,7 @@ function sortSlots() {
   while (slots.length > BAR && slots.at(-1) === null) slots.pop();
 }
 const weaponOf = key => key === 'bow' ? BOWS[player.bow] : key === 'wand' ? WANDS[player.wand] : swordFor(key.slice(2));
-const wearable = key => typeof key === 'string' && /^[afc]:/.test(key);
+const wearable = key => typeof key === 'string' && /^[afcp]:/.test(key);
 function slotName(key) {
   if (typeof key === 'number') return TILES[key].name;
   if (key === 'pick') return PICKS[player.pick].name;
@@ -6151,6 +6339,7 @@ function slotName(key) {
   if (key === 'star') return 'Star Seed';
   if (key.startsWith('f:')) return FLIGHT[key.slice(2)].name;
   if (key.startsWith('c:')) return CHARMS[key.slice(2)].name;
+  if (key.startsWith('p:')) return PETS[key.slice(2)].name;
   return weaponOf(key).name;
 }
 function slotIcon(key) {
@@ -6160,6 +6349,7 @@ function slotIcon(key) {
   if (key === 'star') return starIcon();
   if (key.startsWith('f:')) return flightIcon(key.slice(2));
   if (key.startsWith('c:')) return charmIcon(key.slice(2));
+  if (key.startsWith('p:')) return petIcon(key.slice(2));
   return key === 'bow' || key === 'wand' ? gearIcon(key, weaponOf(key).color) : swordIcon(weaponOf(key));
 }
 function slotButton(key) {
@@ -6200,21 +6390,23 @@ function updateHotbar() {
 
 // ---------- Worn gear ----------
 // Places: armor, wings, and two charms.
-const WEAR_SPOTS = ['head', 'body', 'feet', 'wings', 'charm0', 'charm1', 'charm2'];
-const SPOT_NAMES = { head: 'Helmet', body: 'Chestplate', feet: 'Boots', wings: 'Jetpack', charm0: 'Charm', charm1: 'Charm', charm2: 'Charm' };
+const WEAR_SPOTS = ['head', 'body', 'feet', 'pet', 'wings', 'charm0', 'charm1', 'charm2'];
+const SPOT_NAMES = { head: 'Helmet', body: 'Chestplate', feet: 'Boots', wings: 'Jetpack', pet: 'Pet', charm0: 'Charm', charm1: 'Charm', charm2: 'Charm' };
 const wornAt = spot => PART_KEYS.includes(spot) ? (player.dressed[spot] ? 'a:' + spot + ':' + player.dressed[spot] : null)
   : spot === 'wings' ? (player.flight ? 'f:' + player.flight : null)
+  : spot === 'pet' ? (player.pet ? 'p:' + player.pet : null)
   : player.worn[Number(spot.slice(5))] ? 'c:' + player.worn[Number(spot.slice(5))] : null;
-const spotFits = (spot, key) => PART_KEYS.includes(spot) ? typeof key === 'string' && key.startsWith('a:' + spot + ':') : typeof key === 'string' && key.startsWith(spot === 'wings' ? 'f:' : 'c:');
+const spotFits = (spot, key) => PART_KEYS.includes(spot) ? typeof key === 'string' && key.startsWith('a:' + spot + ':') : typeof key === 'string' && key.startsWith(spot === 'wings' ? 'f:' : spot === 'pet' ? 'p:' : 'c:');
 // Whatever it replaces takes its old place in the bags.
 function wear(key, spot) {
   if (!wearable(key)) return;
-  spot ||= key[0] === 'a' ? key.split(':')[1] : key[0] === 'f' ? 'wings' : player.worn.length < WORN ? 'charm' + player.worn.length : 'charm0';
+  spot ||= key[0] === 'a' ? key.split(':')[1] : key[0] === 'f' ? 'wings' : key[0] === 'p' ? 'pet' : player.worn.length < WORN ? 'charm' + player.worn.length : 'charm0';
   if (!spotFits(spot, key)) return;
   const old = wornAt(spot), at = player.slots.indexOf(key);
   if (at >= 0) player.slots[at] = old;
   if (key[0] === 'a') player.dressed[spot] = Number(key.split(':')[2]);
   else if (key[0] === 'f') { player.flight = key.slice(2); player.fuel = 0; }
+  else if (key[0] === 'p') { player.pet = key.slice(2); petBody = null; }
   else {
     const i = Math.min(Number(spot.slice(5)), player.worn.length);
     player.worn.splice(i, 1, key.slice(2));
@@ -6226,6 +6418,7 @@ function takeOff(spot) {
   if (!key) return null;
   if (PART_KEYS.includes(spot)) player.dressed[spot] = 0;
   else if (spot === 'wings') { player.flight = ''; player.fuel = 0; }
+  else if (spot === 'pet') { player.pet = ''; petBody = null; }
   else player.worn = player.worn.filter(k => 'c:' + k !== key);
   toast(slotName(key) + ' taken off'); changed(); updateHotbar();
   return key;
@@ -6322,6 +6515,10 @@ function describe(key) {
     out.note = f.note + ' Hold jump in the air to fly; landing refuels it. It also lets you glide down gently, and you never take fall damage. Lean the walking stick down to plunge.';
   } else if (key.startsWith('c:')) {
     out.kind = 'Charm'; out.note = cap(CHARMS[key.slice(2)].note) + '.';
+  } else if (key.startsWith('p:')) {
+    const pet = PETS[key.slice(2)];
+    out.kind = 'Pet'; out.lines.push('Damage ' + petDamage(pet), cap(pet.note));
+    out.note = 'Put it in the pet place and it follows you and fights. It cannot be hurt.';
   }
   const ek = typeof key === 'string' ? enchantKeyOf(key) : null, spell = ek && player.gearEnch[ek];
   if (spell) { const [name, , note] = enchantInfo(enchantSlot(ek), spell); out.lines.push('Enchanted: ' + name + ' (' + note + ')'); out.name += ' ✦'; }
@@ -6335,7 +6532,7 @@ function sellOf(key) {
   else if (key === 's:fused') { if (player.fused.length) { k = 'fused'; extra = [...player.fused]; } }
   else if (key.startsWith('s:')) k = 'u:' + key.slice(2);
   else if (key === 'bow' || key === 'wand' || key === 'pick') { if (player[key]) { k = key; n = player[key]; } }
-  else if (/^[afc]:/.test(key)) k = key;
+  else if (/^[afcp]:/.test(key)) k = key;
   return k ? { key: k, n, extra, gear: true } : null;
 }
 const refKey = ref => typeof ref === 'number' ? player.slots[ref] ?? null : wornAt(ref);
@@ -6450,7 +6647,7 @@ function renderInv() {
     return el('div', {}, b, el('small', { textContent: SPOT_NAMES[spot] }));
   };
   $('invWorn').replaceChildren(
-    el('div', { className: 'wrow' }, ...['head', 'body', 'feet'].map(wornSlot)),
+    el('div', { className: 'wrow' }, ...['head', 'body', 'feet', 'pet'].map(wornSlot)),
     el('div', { className: 'wrow' }, ...['wings', 'charm0', 'charm1', 'charm2'].map(wornSlot)),
     el('small', { textContent: 'Armor takes ' + Math.round(armorDef() * 100) + '% off damage' }));
   $('invBar').replaceChildren(...Array.from({ length: BAR }, (_, i) => place(i)));
@@ -6538,7 +6735,7 @@ function useLabel() {
   if (key === 'bow') return 'Shoot';
   if (key === 'wand') return 'Cast';
   if (key === 'star') return 'Use seed';
-  if (wearable(key)) return 'Wear';
+  if (wearable(key)) return key[0] === 'p' ? 'Call' : 'Wear';
   if (typeof key !== 'number') return 'Attack';
   if (key === FRUIT) return 'Eat';
   if (key === RECALL) return 'Go home';
@@ -7226,7 +7423,9 @@ const NEWS = [
     'New enchantment: Deep lungs.',
     'Water at different heights now slopes together.'] },
   { n: 3, notes: ['Pushing down on the left joystick is easier: it counts from where your thumb lands, and the knob now moves up and down.'] },
-  { n: 4, notes: ['Held sideways, or on an iPad, the joysticks and buttons now line up.'] }
+  { n: 4, notes: ['Held sideways, or on an iPad, the joysticks and buttons now line up.'] },
+  { n: 5, notes: ['Pets! Rare companions that follow you and fight. They can turn up in chests, from monsters and bosses, or as quest rewards.',
+    'There is a new Pet place in your Inventory.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
