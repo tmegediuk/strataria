@@ -198,6 +198,10 @@
   }
   .defense { text-align: center; margin-top: 6px; }
   .defense strong, .defense small { display: block; }
+  #update { left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 250px); display: none; gap: 4px; z-index: 1; white-space: nowrap; }
+  #update button { touch-action: manipulation; background: rgba(200,160,90,.92); color: #1a1408; font-weight: 700; padding: 9px 12px; }
+  #update #updateLater { background: rgba(62,64,70,.85); color: #fff; }
+  @media (max-height: 500px) { #update { bottom: calc(env(safe-area-inset-bottom) + 10px); } }
 </style>
 </head>
 <body>
@@ -218,6 +222,7 @@
   <div class="row" id="mapBar"><strong>Map · paused</strong><span><button id="mapCentre">Find me</button> <button id="closeMap">Close</button></span></div>
 </div>
 <div class="hud" id="toast"></div>
+<div class="hud" id="update" role="status"><button id="updateNow">Update ready · Tap to refresh</button><button id="updateLater" aria-label="Not now">✕</button></div>
 <div class="hud" id="boss"><span id="bossName"></span><div id="bossTrack"><div id="bossHp"></div></div></div>
 <div class="hud" id="enchant">
   <div class="row"><strong>Enchanting table</strong><button id="closeEnchant">Close</button></div>
@@ -7518,7 +7523,8 @@ const NEWS = [
     'New worlds are deeper: every layer is a third bigger.',
     'Inventory shows your total defense.'] },
   { n: 7, notes: ['You can discard items: tap one in your Inventory. Crafted things give back some of their materials.',
-    'Fixed the cursor stick getting stuck when held still.'] }
+    'Fixed the cursor stick getting stuck when held still.'] },
+  { n: 8, notes: ['When a new version is ready while you play, a button appears so you can refresh.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
@@ -7534,6 +7540,25 @@ function showNews(returning) {
   $('news').style.display = 'flex';
   $('closeNews').onclick = () => { $('news').style.display = 'none'; done(); };
 }
+
+// ---------- Watching for updates ----------
+// Every published change adds a NEWS entry, so a higher number online means this copy is out of date.
+let dismissed = 0, checking = false;
+async function checkUpdate() {
+  if (checking || document.hidden) return;
+  checking = true;
+  try {
+    // the same address the game was opened from, so a refresh then finds the new copy waiting
+    const res = await fetch(location.pathname, { cache: 'no-cache' });
+    const latest = res.ok ? Math.max(0, ...[...(await res.text()).matchAll(/\{ n: (\d+), notes:/g)].map(m => Number(m[1]))) : 0;
+    if (latest > NEWS.at(-1).n && latest > dismissed) { $('update').style.display = 'flex'; $('update').dataset.n = latest; }
+  } catch (e) {} // offline: try again later
+  checking = false;
+}
+$('updateNow').onclick = () => { saveNow(); location.reload(); };
+$('updateLater').onclick = () => { dismissed = Number($('update').dataset.n); $('update').style.display = 'none'; };
+setInterval(checkUpdate, 3 * 60 * 1000);
+document.addEventListener('visibilitychange', checkUpdate);
 
 resize();
 const returning = (() => { try { return !!localStorage.getItem(SAVE_PLAYER) || [1, 2, 3].some(n => localStorage.getItem(worldKey(n))); } catch (e) { return false; } })();
