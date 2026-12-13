@@ -3800,7 +3800,7 @@ function wakeWarden() {
   hazards = []; mobs = []; mining = null; growPylons();
   for (let y = a.top - 1; y <= a.floor; y++) for (let x = a.left - 1; x <= a.right; x++)
     if (!explored[idx(x, y)]) { explored[idx(x, y)] = 1; invalidate(x, y); }
-  sfx.roar(); toast('The Hollow Warden: break its crystals'); changed();
+  sfx.roar(); toast('The Hollow Warden wakes'); changed();
 }
 const dropShard = (x, y, delay, up) => hazards.push({ type: 'shard', x, y, y0: y, vy: 0, t: -delay, up });
 // A shot waits where it was aimed, showing its path, before it flies.
@@ -3818,7 +3818,7 @@ function updateWarden(dt) {
   const cx = boss.x + boss.w / 2, cy = boss.y + boss.h / 2;
   if (boss.state === 'fallen') {
     boss.y = Math.min(a.floor - boss.h, boss.y + 12 * dt);
-    if (boss.time <= 0) { boss.state = 'shield'; boss.time = 1.5; growPylons(); sfx.roar(); toast('The crystals grow back'); }
+    if (boss.time <= 0) { boss.state = 'shield'; boss.time = 1.5; growPylons(); sfx.roar(); }
     return;
   }
   const goal = Math.max(a.left, Math.min(a.right - boss.w, px - boss.w / 2));
@@ -6233,7 +6233,7 @@ function updateDepth() {
   if ($('vitalText').textContent !== vitals) $('vitalText').textContent = vitals;
   $('boss').style.display = boss ? 'block' : 'none';
   if (boss) { $('bossHp').style.width = Math.max(0, boss.hp) / boss.max * 100 + '%'; const calm = ['wake', 'rest', 'exposed', 'fallen', 'circle', 'rise', 'burrow', 'stalk'].includes(boss.state);
-    $('bossName').textContent = boss.name + (boss.state === 'exposed' || boss.state === 'fallen' ? ' · strike now!' : !calm && boss.move ? ' · ' + boss.move : ''); }
+    $('bossName').textContent = boss.name + (!calm && boss.move ? ' · ' + boss.move : ''); }
 }
 
 function resetBackup() {
