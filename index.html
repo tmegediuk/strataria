@@ -3124,7 +3124,7 @@ function breakTile(x, y, quiet) {
 }
 
 const freeFor = (x, y) => inside(x, y) && (get(x, y) === AIR || isLiquid(get(x, y)))
-  && ![{ x: player.x, y: player.y, w: PW, h: PH }, ...mobs].some(b => x + 1 > b.x && x < b.x + b.w && y + 1 > b.y && y < b.y + b.h);
+  && ![{ x: player.x, y: player.y, w: PW, h: PH }, ...mobs].some(b => x + 1 > b.x + 1e-6 && x < b.x + b.w - 1e-6 && y + 1 > b.y + 1e-6 && y < b.y + b.h - 1e-6);
 // A bed is two blocks side by side on solid ground. Returns the column of its head, or null.
 const bedSpot = (x, y) => [x, x - 1].find(a => [a, a + 1].every(c => freeFor(c, y) && solidAt(c, y + 1))) ?? null;
 function canPlace(x, y) {
@@ -3153,7 +3153,10 @@ function buildable() {
   return found;
 }
 // Walks out from your middle along the aim. Returns the open cells it passes and the first cell that isn't open.
-const inBody = (x, y) => x >= Math.floor(player.x) && x <= Math.floor(player.x + PW - 1e-6) && y >= Math.floor(player.y) && y <= Math.floor(player.y + PH - 1e-6);
+// Collision lets you rest a hair inside whatever you lean on, so every side is judged with the same slack.
+// Without it a wall on your left, or a ceiling, counts as part of you and can't be picked.
+const bodyEdges = () => ({ left: Math.floor(player.x + 1e-6), right: Math.floor(player.x + PW - 1e-6), top: Math.floor(player.y + 1e-6), bottom: Math.floor(player.y + PH - 1e-6) });
+const inBody = (x, y) => { const e = bodyEdges(); return x >= e.left && x <= e.right && y >= e.top && y <= e.bottom; };
 function castAim(range) {
   const cx = player.x + PW / 2, cy = player.y + PH / 2, dx = Math.cos(aimed.angle), dy = Math.sin(aimed.angle), open = [];
   let last = '';
@@ -3185,7 +3188,7 @@ function digTarget(reach) {
     if (t === ROPE && !(x === Math.floor(cx + cursor.ox) && y === Math.floor(cy + cursor.oy))) return false; // rope is only cut on purpose
     return t !== AIR && !isLiquid(t) && TILES[t].time !== Infinity && Math.hypot(x + .5 - cx, y + .5 - cy) <= reach;
   };
-  const left = Math.floor(player.x), right = Math.floor(player.x + PW - 1e-6), top = Math.floor(player.y), bottom = Math.floor(player.y + PH - 1e-6);
+  const { left, right, top, bottom } = bodyEdges();
   const tx = Math.floor(cx + cursor.ox), ty = Math.floor(cy + cursor.oy);
   // Stuck inside something: dig yourself out first.
   for (const [x, y] of [[tx, ty], [left, bottom], [right, bottom], [left, top], [right, top], [left, top + 1], [right, top + 1]])
@@ -3222,7 +3225,10 @@ function digTarget(reach) {
       const score = Math.hypot(x + .5 - cx, y + .5 - cy) + off([x, y]) * 3;
       if (score < bestScore) { bestScore = score; best = [x, y]; }
     }
-  return best;
+  if (best || Math.abs(dx) < .5) return best;
+  // Nothing where you point: take the block you are up against on that side.
+  const beside = rows.find(r => can(dx > 0 ? right + 1 : left - 1, r));
+  return beside === undefined ? null : [dx > 0 ? right + 1 : left - 1, beside];
 }
 // Digging takes the first block along the aim, so only what touches open space is ever reached. Building takes the first open cell a block can go in.
 function target() {
