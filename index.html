@@ -2805,9 +2805,9 @@ canvas.addEventListener('pointerdown', e => {
   unlockAudio();
   if (player.asleep) { wakeUp(); return; }
   const c = stickCentre(), a = aimCentre();
-  if (aimStick.id === null && !pinch && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 70) {
+  if (!pinch && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 70) {
     aimStick.id = e.pointerId; aimStick.next = 0; if (autoUse) use(); aimStick.from = { x: e.clientX, y: e.clientY }; aimStick.base = { ox: cursor.ox, oy: cursor.oy }; aimStick.rx = aimStick.ry = 0; moveAim(e);
-  } else if (stick.id === null && !pinch && Math.hypot(e.clientX - c.x, e.clientY - c.y) < 88) {
+  } else if (!pinch && Math.hypot(e.clientX - c.x, e.clientY - c.y) < 88) {
     stick.id = e.pointerId; stick.from = e.clientY; moveStick(e);
   } else if (!pinch && !fingers.size && shopTap((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
     openShop();
@@ -2835,6 +2835,8 @@ function steerAim() {
   if (aimStick.id === null || !aimStick.base || Math.hypot(aimStick.rx, aimStick.ry) < 4) return;
   const k = 7 / 40; // tiles of travel for each pixel the thumb moves
   setCursor(aimStick.base.ox + aimStick.rx * k, aimStick.base.oy + aimStick.ry * k);
+  // Pushing past the edge of the box is forgotten, so the cursor moves the moment you pull back.
+  aimStick.base = { ox: cursor.ox - aimStick.rx * k, oy: cursor.oy - aimStick.ry * k };
   if (mode() === 'shoot' || mode() === 'melee') aimed.until = performance.now() + 3000;
 }
 function moveStick(e) {
@@ -2928,6 +2930,16 @@ function stopInput() {
   keys.clear(); fingers.clear(); pinch = null; mining = null; attackHeld = jumpHeld = false;
   pointer.id = stick.id = aimStick.id = null; stick.dx = stick.dy = aimStick.dx = aimStick.dy = 0; flickReady = true;
 }
+
+// Holding a thumb still would otherwise let iOS start its long-press gesture and take the touch away from the game.
+for (const id of ['game', 'jump', 'attack', 'attack2', 'auto'])
+  for (const type of ['touchstart', 'touchmove']) $(id).addEventListener(type, e => e.preventDefault(), { passive: false });
+// If nothing is touching the screen, nothing is being held, whatever events went missing.
+for (const type of ['touchend', 'touchcancel']) document.addEventListener(type, e => {
+  if (e.touches.length) return;
+  stick.id = aimStick.id = pointer.id = null; stick.dx = stick.dy = aimStick.dx = aimStick.dy = 0; flickReady = true;
+  fingers.clear(); pinch = null; pressed.clear(); attackHeld = jumpHeld = false;
+});
 
 let attackHeld = false;
 // With auto on, pressing the cursor stick does what the action button does for the held item.
@@ -6586,6 +6598,41 @@ function doBack(i) {
   if (typeof key === 'string') { giveGear(key, n, extra); if (ench) player.gearEnch[enchantKey(key, n)] = ench; } else player.inv[key] = (player.inv[key] || 0) + n;
   sold.splice(i, 1); sfx.coin(); changed(); inspect = null; renderInv();
 }
+// ---------- Discarding ----------
+// Throwing away something that can be crafted hands back half of what goes into it.
+let tossing = null; // the discard waiting for a yes: { ref, key, take }
+function refundFor(info, take) {
+  let grid = null, make = 1;
+  if (info.gear) {
+    const [kind, id, t] = info.key.split(':');
+    const fits = r => kind === 'a' ? r.piece === id + ':' + t : kind === 'f' ? r.flight === id : kind === 'c' ? r.charm === id : r[kind] === info.n;
+    grid = kind === 'fused' ? [[VOID, FUSE_COST]] : RECIPES.find(fits)?.grid;
+  } else { // the cheapest way of making it, so that discarding never turns cheap things into dear ones
+    const cost = r => materials(r.grid) / (r.count || 1), ways = RECIPES.filter(r => r.gives === info.key).sort((a, b) => cost(a) - cost(b));
+    if (ways[0]) { grid = ways[0].grid; make = ways[0].count || 1; }
+  }
+  const total = new Map();
+  for (const c of grid || []) if (c) total.set(c[0], (total.get(c[0]) || 0) + c[1]);
+  return [...total].map(([id, n]) => [id, Math.floor(n * take / make / 2)]).filter(([, n]) => n > 0);
+}
+// What the confirmation says before anything is thrown away.
+function tossWarning(key, info, take) {
+  const back = refundFor(info, take), lines = ['Discard ' + slotName(key) + (take > 1 ? ' ×' + take : '') + '?',
+    back.length ? 'You will get back: ' + back.map(([id, n]) => counted(n, id)).join(', ') + '.' : 'You will get nothing back.'];
+  if (info.gear && /^(u|p):/.test(info.key)) lines.push('You may never find another.');
+  if (info.gear && spellOn(info)) lines.push('Its enchantment will be lost.');
+  return lines;
+}
+function discard(ref, take) {
+  const key = refKey(ref), info = key !== null && sellOf(key);
+  if (!info) return;
+  const back = refundFor(info, take);
+  if (info.gear) { delete player.gearEnch[enchantKey(info.key, info.n)]; dropGear(info.key); }
+  else player.inv[info.key] = Math.max(0, player.inv[info.key] - take);
+  for (const [id, n] of back) player.inv[id] = (player.inv[id] || 0) + n;
+  toast(back.length ? 'Recovered ' + back.map(([id, n]) => counted(n, id)).join(', ') : 'Discarded');
+  tossing = null; inspect = null; mining = null; sfx.tick(); changed(); renderInv();
+}
 function renderInfo() {
   const box = $('invInfo'), ref = inspect;
   let name, kind, lines = [], note = '', acts = [];
@@ -6624,6 +6671,18 @@ function renderInfo() {
         } else if (sell) acts.push([(confirmSell === ref ? 'Tap again to sell' : 'Sell') + ' (+' + priceFor(sell) + ')', () => doSell(ref, false)]);
       }
     }
+  }
+  const key = typeof ref === 'number' || WEAR_SPOTS.includes(ref) ? refKey(ref) : null, mine = !shopMode && key !== null && sellOf(key);
+  if (tossing && !(mine && tossing.ref === ref && tossing.key === key)) tossing = null;
+  if (mine && !tossing) {
+    const ask = take => () => { tossing = { ref, key, take }; renderInfo(); };
+    if (!mine.gear && mine.n > 1) acts.push(['Discard 1', ask(1)], ['Discard all', ask(mine.n)]);
+    else acts.push(['Discard', ask(mine.gear ? 1 : mine.n)]);
+  }
+  if (tossing) {
+    const { take } = tossing;
+    lines = tossWarning(key, mine, take); kind = ''; note = '';
+    acts = [['Yes, discard', () => discard(ref, take)], ['Keep it', () => { tossing = null; renderInfo(); }]];
   }
   if (inspect === null) {
     box.replaceChildren(el('p', { className: 'hint', textContent: shopMode ? 'Tap something to see what it is and what it costs.' : 'Tap an item to see what it is. Tap it again to put it away.' }));
@@ -6699,7 +6758,7 @@ addEventListener('pointermove', e => {
 });
 // A tap picks an item to read about; tapping it again puts it away.
 function tapSlot(from) {
-  inspect = inspect === from ? null : from; confirmSell = null;
+  inspect = inspect === from ? null : from; confirmSell = null; tossing = null;
 }
 function dropSlot(from, key, target) {
   if (!target) return;
@@ -6733,7 +6792,7 @@ function moveSlot(from, to) {
   [slots[from], slots[to]] = [slots[to], slots[from]];
   mining = null; changed();
 }
-function openInv() { saveNow(); stopInput(); inspect = null; confirmSell = null; $('inv').style.display = 'flex'; renderInv(); }
+function openInv() { saveNow(); stopInput(); inspect = null; confirmSell = null; tossing = null; $('inv').style.display = 'flex'; renderInv(); }
 function openShop() { shopMode = true; openInv(); }
 $('openInv').onclick = () => { shopMode = false; openInv(); };
 $('closeInv').onclick = () => { drag?.ghost?.remove(); drag = null; shopMode = false; $('inv').style.display = 'none'; saveNow(); };
@@ -7457,7 +7516,9 @@ const NEWS = [
   { n: 6, notes: ['Pets now turn up only after 10 quests are done, main and side together. Each one gives you a small boost, and they hit more gently.',
     'Quests that name a place now say which layer it is in.',
     'New worlds are deeper: every layer is a third bigger.',
-    'Inventory shows your total defense.'] }
+    'Inventory shows your total defense.'] },
+  { n: 7, notes: ['You can discard items: tap one in your Inventory. Crafted things give back some of their materials.',
+    'Fixed the cursor stick getting stuck when held still.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
