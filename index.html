@@ -196,6 +196,8 @@
     #boss { top: calc(env(safe-area-inset-top) + 112px); }
     #toast { top: calc(env(safe-area-inset-top) + 148px); }
   }
+  .defense { text-align: center; margin-top: 6px; }
+  .defense strong, .defense small { display: block; }
 </style>
 </head>
 <body>
@@ -314,8 +316,8 @@
 const $ = id => document.getElementById(id);
 
 // ---------- Constants ----------
-let W = 400; // older worlds are 400 wide and 200 deep; new ones are 600 by 600
-const NEW_W = 600, NEW_H = 600;
+let W = 400; // older worlds keep their size; new ones are 600 wide and 800 deep
+const NEW_W = 600, NEW_H = 800;
 let H = 200;
 const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COPPER = 4, TIN = 5, IRON = 6, TRUNK = 7, LEAVES = 8, PLANK = 9, BEDROCK = 10;
 const SILVER = 11, GOLD = 12, COBALT = 13, JADE = 14, EMBER = 15, VOID = 16, TABLE = 17, ANVIL = 18, RUNE = 19;
@@ -523,12 +525,16 @@ const CHARMS = {
 };
 // Companions. Rare finds: one follows you at a time and fights beside you. range is how far it can strike from.
 const PETS = {
-  fox: { name: 'Bramble fox', note: 'quick little bites', color: '#d8743a', damage: 6, rate: .7, range: .9, speed: 8 },
-  dew: { name: 'Dewdrop', note: 'its splashes slow enemies', color: '#5ab8e8', damage: 5, rate: 1, range: .9, speed: 7, fx: { slow: true } },
-  shell: { name: 'Mossback', note: 'heavy bashes that knock enemies back', color: '#6a9a4a', damage: 12, rate: 1.5, range: .9, speed: 6, fx: { knock: 2 } },
-  newt: { name: 'Spark newt', note: 'shoots sparks from a distance', color: '#e8c83a', damage: 7, rate: 1.3, range: 6, speed: 7, shot: '#ffe35a' },
-  drake: { name: 'Ember drakeling', note: 'breathes fire that burns', color: '#c8463a', damage: 9, rate: 1.4, range: 6.5, speed: 7, shot: '#ff8a2a', fx: { burn: true } }
+  fox: { name: 'Bramble fox', note: 'quick little bites', boost: 'fetches drops from twice as far', color: '#d8743a', damage: 3, rate: .8, range: .9, speed: 8 },
+  dew: { name: 'Dewdrop', note: 'its splashes slow enemies', boost: 'slowly heals you', color: '#5ab8e8', damage: 3, rate: 1.1, range: .9, speed: 7, fx: { slow: true } },
+  shell: { name: 'Mossback', note: 'bashes that knock enemies back', boost: 'you take 6% less damage', color: '#6a9a4a', damage: 6, rate: 1.8, range: .9, speed: 6, fx: { knock: 1.5 } },
+  newt: { name: 'Spark newt', note: 'shoots sparks from a distance', boost: 'your mana returns a third faster', color: '#e8c83a', damage: 4, rate: 1.5, range: 5, speed: 7, shot: '#ffe35a' },
+  drake: { name: 'Ember drakeling', note: 'spits fire from a distance', boost: 'lava burns you half as much', color: '#c8463a', damage: 5, rate: 1.5, range: 5.5, speed: 7, shot: '#ff8a2a' }
 };
+const petIs = key => player.pet === key;
+// No pets until this many quests are done, main and side together.
+const PET_QUESTS = 10;
+const petsOpen = () => player.questsDone >= PET_QUESTS;
 const PET_KEYS = Object.keys(PETS), PET_PRICE = 300;
 const WORN = 3;
 const wears = key => player.worn.includes(key);
@@ -617,7 +623,7 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 // ---------- State ----------
 let world, explored, surface, seed;
 const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, vigor: 0, gold: 0,
-  uniques: [], equip: '', slots: ['s:', 'pick', DIRT, STONE, PLANK], hand: 0, pieces: [], dressed: { head: 0, body: 0, feet: 0 }, fused: [], look: {}, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', charms: [], worn: [], pets: [], pet: '', gearEnch: {}, ench: { weapon: '', tool: '', body: '' },
+  uniques: [], equip: '', slots: ['s:', 'pick', DIRT, STONE, PLANK], hand: 0, pieces: [], dressed: { head: 0, body: 0, feet: 0 }, fused: [], look: {}, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', charms: [], worn: [], pets: [], pet: '', questsDone: 0, gearEnch: {}, ench: { weapon: '', tool: '', body: '' },
   mana: MAX_MANA, potionWait: 0, walked: 0, squash: 0, run: 0, early: 0, jumping: false, jumpTime: 0, dash: 0, dashWay: 0, dashRest: 0, airDash: true, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
 let mobs = [], drops = [], spawnTimer = 6, petBody = null;
 let bossDead = false, boss = null, hazards = [];
@@ -634,11 +640,11 @@ const QUESTS = [
   ['Bring the old gatekeeper 6 slime gel, 4 bat fangs and 3 brute hide for the Citadel key', () => (player.inv[GEL] || 0) >= 6 && (player.inv[FANG] || 0) >= 4 && (player.inv[HIDE] || 0) >= 3, () => !HUGE,
     () => { player.inv[GEL] -= 6; player.inv[FANG] -= 4; player.inv[HIDE] -= 3; citadelKey = true; updateHotbar(); setTimeout(() => { toast('The gatekeeper gives you the Citadel key. Find its gate'); sfx.heart(); }, 3000); }],
   ['Forge a silver or gold pickaxe (in new worlds, felling the first boss brings these ores)', () => player.pick >= 4],
-  ['Search a chest in one of the lush pockets', () => notes.some(n => n > 0 && n < 11)],
+  ['Search a chest in one of the lush pockets (layer 2 or deeper)', () => notes.some(n => n > 0 && n < 11)],
   ['Forge a cobalt or jade pickaxe (in new worlds, a keeper of the second layer brings these ores)', () => player.pick >= 6],
   ['Wear cobalt armor or better', () => (ARMOR[player.dressed.body]?.def || 0) >= .34],
-  ['Descend to the Hollow, the deepest layer', () => wardenDead || layerAt(player.y + PH / 2) === 4],
-  ['Break the Hollow Warden', () => wardenDead],
+  ['Descend to the Hollow, the deepest layer (layer 5)', () => wardenDead || layerAt(player.y + PH / 2) === 4],
+  ['Break the Hollow Warden (layer 5)', () => wardenDead],
   ['Carry the Star Seed into the open sky and end it', () => finalDead]
 ];
 function tickStory(dt) {
@@ -649,7 +655,7 @@ function tickStory(dt) {
   while (quest < QUESTS.length && QUESTS[quest][2]?.()) quest++; // quests that do not apply to this world
   if (quest >= QUESTS.length || !QUESTS[quest][1]()) return;
   const reward = 15 * (quest + 1);
-  player.gold += reward; QUESTS[quest][3]?.(); quest++; sfx.coin(); changed();
+  player.gold += reward; QUESTS[quest][3]?.(); quest++; countQuest(); sfx.coin(); changed();
   toast('Quest done: +' + reward + ' gold. ' + (quest < QUESTS.length ? 'Next is in the menu' : 'All is quiet'));
 }
 const KEY_QUEST = 2;
@@ -696,7 +702,9 @@ const CHAPTERS = [
 const mobName = k => (KINDS[k].name || k[0].toUpperCase() + k.slice(1)).toLowerCase();
 const pocketOf = at => at && pockets().find(p => p.cx === at.cx && p.cy === at.cy);
 // Quests name the place and nothing more: finding it is up to you.
-const placeHint = at => pocketOf(at)?.name || 'the Sunken Citadel';
+const inLayer = y => ' (layer ' + (layerAt(y) + 1) + ')';
+const citadelHint = () => 'the Sunken Citadel' + (citadel() ? ' (gate in layer ' + (layerAt(citadel().y0) + 1) + ')' : '');
+const placeHint = at => { const p = pocketOf(at); return p ? p.name + inLayer(p.cy) : citadelHint(); };
 function mainLine() {
   const stamp = seed + ':' + W + ':' + H;
   if (lineFor === stamp) return lineMemo;
@@ -760,7 +768,7 @@ function stillSealed(name) {
   toast(name + ' does not stir. Your quests are not yet done');
 }
 function bossName(n) {
-  if (n === 4) return 'the Hollow Warden';
+  if (n === 4) return 'the Hollow Warden' + inLayer(H - 6);
   const p = pockets().find(q => q.boss && q.layer === n);
   return p ? KEEPERS[p.key].name.replace(/^The /, 'the ') + ' in ' + placeHint(p) : 'the next keeper';
 }
@@ -777,7 +785,7 @@ function objective(q) {
   if (q.type === 'forge') return FORGE[q.want][0];
   if (q.type === 'search') return 'Search a chest in ' + placeHint(q.at);
   const foe = q.mob ? mobName(q.mob) + 's' : q.citadel ? 'guards' : 'creatures';
-  return 'Defeat ' + q.n + ' ' + foe + (q.citadel ? ' inside the Sunken Citadel' : q.at ? ' in ' + placeHint(q.at) : '');
+  return 'Defeat ' + q.n + ' ' + foe + (q.citadel ? ' inside ' + citadelHint() : q.at ? ' in ' + placeHint(q.at) : '');
 }
 const progress = (q, have) => q.type === 'hunt' ? have + ' of ' + q.n
   : q.type === 'deliver' ? needs(q).map(([id, n]) => Math.min(player.inv[id] || 0, n) + '/' + n + ' ' + TILES[id].name.toLowerCase()).join(', ') : '';
@@ -789,9 +797,12 @@ function finishMain() {
   const gold = 40 + 35 * q.act;
   player.gold += gold; player.inv[POTION] = (player.inv[POTION] || 0) + 1;
   if (q.key) citadelKey = true;
-  story.step++; story.have = 0; updateHotbar(); sfx.coin(); saveNow();
+  story.step++; story.have = 0; countQuest(); updateHotbar(); sfx.coin(); saveNow();
   const done = actOf(story.step) > q.act;
   news((q.key ? 'You have the Citadel key. ' : '') + 'Quest done: +' + gold + ' gold and a potion. ' + (done ? 'You can now wake ' + bossName(q.act + 1) : 'A new note waits in Quests'));
+}
+function countQuest() {
+  if (++player.questsDone === PET_QUESTS) setTimeout(() => toast('Pets can now be found'), 4000);
 }
 // A boss that falls leaves a note behind; picking it up opens the quests.
 function leaveNote(x, y) { if (!GATED) return; story.unread = true; updateQuestBadge(); drops.push({ x, y, vy: -10, scroll: true, age: 0 }); }
@@ -813,7 +824,7 @@ function newSide(from) {
     else { side.mob = pick(['slime', 'bat', 'brute', 'shade']); side.n = 10 + Math.floor(r() * 3) * 5; }
   } else side.at = { cx: p.cx, cy: p.cy };
   const reward = { gold: 40 + 30 * tier + Math.floor(r() * 40) }, roll = r(), petRoll = r();
-  if (petRoll < .06) { reward.gear = 'p:' + PET_KEYS[Math.floor(r() * PET_KEYS.length)]; reward.ench = ''; }
+  if (petRoll < .06 && petsOpen()) { reward.gear = 'p:' + PET_KEYS[Math.floor(r() * PET_KEYS.length)]; reward.ench = ''; }
   else if (roll < .25) reward.vigor = true;
   else if (roll < .55) { reward.gear = tame(pick(SIDE_GEAR)); reward.ench = r() < .5 ? rollEnchant(reward.gear, r) : ''; }
   else if (roll < .85) [reward.item, reward.count] = pick([[BOMB, 10], [POTION, 4], [ORE_POTION, 2], [WARD_POTION, 2], [BREATH_POTION, 2], [ARROW, 60], [ROPE, 30]]);
@@ -828,7 +839,7 @@ function rewardText(w) {
 }
 function finishSide(side) {
   const w = side.reward;
-  side.done = true; player.gold += w.gold;
+  side.done = true; player.gold += w.gold; countQuest();
   if (w.vigor) {
     if (player.vigor < VIGOR_MOST) { player.vigor += VIGOR_STEP; player.hp = maxHp(); } else player.gold += 100;
   }
@@ -842,7 +853,7 @@ const openSides = () => story.sides.filter(s => !s.done);
 // A few treasure chests, the same ones every time for a world, have a pet curled up inside.
 function petDen(x, y) {
   const key = x + ',' + y, held = chests[key];
-  if (!held?.gold || story.dens.includes(key)) return;
+  if (!petsOpen() || !held?.gold || story.dens.includes(key)) return;
   story.dens.push(key);
   const r = rng(seed + x * 1301 + y * 2909), left = PET_KEYS.filter(k => k !== 'drake' && !player.pets.includes(k));
   if (r() < .05 && left.length) held['g:p:' + left[Math.floor(r() * left.length)]] = '';
@@ -1993,8 +2004,13 @@ function unrle(text, length, max) {
 }
 const worldData = () => ({ v: 13, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
-  pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, ench: player.ench, gearEnch: player.gearEnch });
+  pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, ench: player.ench, gearEnch: player.gearEnch });
 
+function questsIn(w) {
+  if (!w) return 0;
+  const main = w.v >= 12 ? w.story?.step : w.quest, sides = w.story?.sides;
+  return (Number.isSafeInteger(main) && main > 0 ? main : 0) + (Array.isArray(sides) ? sides.filter(s => s?.done).length : 0);
+}
 // Decodes everything before changing anything, so a damaged save leaves the game as it was.
 function apply(w, p) {
   const h = w.h === undefined ? 200 : w.h, ww = w.w === undefined ? 400 : w.w;
@@ -2024,6 +2040,9 @@ function apply(w, p) {
   player.worn = Array.isArray(p?.worn) ? [...new Set(p.worn.filter(k => player.charms.includes(k)))].slice(0, WORN) : [];
   player.pets = Array.isArray(p?.pets) ? [...new Set(p.pets.filter(k => Object.hasOwn(PETS, k)))] : [];
   player.pet = player.pets.includes(p?.pet) ? p.pet : ''; petBody = null;
+  // Characters from before quests were counted get credit for what their saved worlds show.
+  player.questsDone = Number.isSafeInteger(p?.questsDone) && p.questsDone >= 0 ? p.questsDone
+    : p ? [w, ...[1, 2, 3].filter(n => n !== slot).map(n => readJson(worldKey(n)))].reduce((sum, saved) => sum + questsIn(saved), 0) : 0;
   for (const slot of Object.keys(ENCHANTS)) {
     const key = p?.ench?.[slot];
     player.ench[slot] = typeof key === 'string' && (ENCHANTS[slot].list.hasOwnProperty(key) || CURSES[key]?.[0] === slot) ? key : '';
@@ -3581,7 +3600,7 @@ function update(dt) {
     if (held && player.vy > -5) player.vy = Math.max(-5, player.vy - 80 * dt);
     player.vy = Math.max(-10, Math.min(wet === LAVA ? 2 : down ? 6 : 3, player.vy));
     player.fallTop = player.y; player.jumps = 0; player.flying = false;
-    if (wet === LAVA && !(player.ward > 0)) hurt(14, 0);
+    if (wet === LAVA && !(player.ward > 0)) hurt(petIs('drake') ? 7 : 14, 0);
   }
   breathe(dt);
   // On a rope you hang, climb with jump or the stick pushed up, and go down with the stick down.
@@ -3680,7 +3699,7 @@ function dropBossLoot(key, x, y) {
   const t = BOSS_LOOT[key];
   if (!t) return;
   t.mats.forEach(([id, lo, hi], i) => drops.push({ x: x + (i - .5) * .8, y, vy: -9, item: id, n: lo + Math.floor(Math.random() * (hi - lo + 1)), age: 0 }));
-  for (const [raw, chance] of t.gear) if (Math.random() < chance) {
+  for (const [raw, chance] of t.gear) if (Math.random() < chance && (petsOpen() || !raw.startsWith('p:'))) {
     const k = tame(raw);
     drops.push({ x: x + Math.random() * 2 - 1, y, vy: -10, gear: k, ench: Math.random() < .65 ? rollEnchant(k, Math.random) : '', age: 0 });
   }
@@ -3691,7 +3710,7 @@ function dropLoot(m) {
   const x = m.x + m.w / 2, y = m.y + m.h / 2, layer = layerAt(y), citadelKind = CITADEL_POCKET.mobs.includes(m.kind);
   for (const [id, chance, lo, hi] of t.mats) if (Math.random() < chance)
     drops.push({ x: x + (Math.random() - .5) * .6, y, vy: -7 - Math.random() * 2, item: id, n: lo + Math.floor(Math.random() * (hi - lo + 1)), age: 0 });
-  for (const [raw, chance] of t.gear) if (Math.random() < chance * (1 + layer * .2)) {
+  for (const [raw, chance] of t.gear) if (Math.random() < chance * (1 + layer * .2) && (petsOpen() || !raw.startsWith('p:'))) {
     const k = tame(raw);
     drops.push({ x, y, vy: -9, gear: k, ench: Math.random() < (citadelKind ? .4 : .22) ? rollEnchant(k, Math.random) : '', age: 0 });
   }
@@ -3919,12 +3938,14 @@ function kill(m) {
   if (Math.random() < .3) drops.push({ x: x + .3, y, vy: -8, heart: true, age: 0 });
 }
 
+// What enchantments and your pet do to the damage you take, before armor.
+const hurtScale = () => (has('guard') ? .8 : has('glass') ? 1.5 : 1) * (petIs('shell') ? .94 : 1);
 function hurt(amount, push, ignoreCooldown) {
   if (!ignoreCooldown && player.hurtFor > 0) return;
   // ignoreCooldown marks a fall
   if (ignoreCooldown && has('feather')) amount *= .6;
   const armor = ignoreCooldown ? 0 : armorDef();
-  amount = Math.max(1, Math.round(amount * (has('guard') ? .8 : has('glass') ? 1.5 : 1) * (1 - armor)));
+  amount = Math.max(1, Math.round(amount * hurtScale() * (1 - armor)));
   if (has('steady')) push = 0;
   player.asleep = player.recall = null;
   player.hp -= amount; player.hurtFor = .9; sfx.hurt(); changed();
@@ -3958,8 +3979,7 @@ function petHit(m, damage, fx) {
   number(m.x + m.w / 2, m.y, damage, '#9fd8ff');
   burst(m.x + m.w / 2, m.y + m.h / 2, m.tint, 3);
   m.kx = (Math.sign(m.x + m.w / 2 - petBody.x - PET_W / 2) || 1) * 5 * (fx.knock || 1);
-  if (fx.slow) m.slow = 2;
-  if (fx.burn) m.burn = 1.5;
+  if (fx.slow) m.slow = 1.2;
   if (m.hp <= 0) kill(m);
 }
 function updatePet(dt) {
@@ -5200,13 +5220,13 @@ function updateCombat(dt) {
   for (const a of arcs) a.life -= dt;
   arcs = arcs.filter(a => a.life > 0);
   // Mana returns after a short pause; some enchantments mend you.
-  if ((player.castWait -= dt) <= 0) player.mana = Math.min(MAX_MANA, player.mana + 12 * dt);
-  const mend = has('glass') ? 1.5 : has('mend') ? .6 : 0;
+  if ((player.castWait -= dt) <= 0) player.mana = Math.min(MAX_MANA, player.mana + (petIs('newt') ? 16 : 12) * dt);
+  const mend = (has('glass') ? 1.5 : has('mend') ? .6 : 0) + (petIs('dew') ? .4 : 0);
   if (mend && player.hp < maxHp()) player.hp = Math.min(maxHp(), player.hp + mend * dt);
   for (const d of drops) {
     d.age += dt;
     const dist = Math.hypot(px - d.x, py - d.y);
-    if (dist < (wears('jungle') && !(d.heart && player.hp >= maxHp()) ? 8 : 2.5) && d.age > .25) { d.x += (px - d.x) * 8 * dt; d.y += (py - d.y) * 8 * dt; d.vy = 0; }
+    if (dist < (d.heart && player.hp >= maxHp() ? 2.5 : wears('jungle') ? 8 : petIs('fox') ? 5 : 2.5) && d.age > .25) { d.x += (px - d.x) * 8 * dt; d.y += (py - d.y) * 8 * dt; d.vy = 0; }
     else {
       d.vy = Math.min(d.vy + GRAVITY * dt, 14);
       const ny = d.y + d.vy * dt;
@@ -6517,8 +6537,8 @@ function describe(key) {
     out.kind = 'Charm'; out.note = cap(CHARMS[key.slice(2)].note) + '.';
   } else if (key.startsWith('p:')) {
     const pet = PETS[key.slice(2)];
-    out.kind = 'Pet'; out.lines.push('Damage ' + petDamage(pet), cap(pet.note));
-    out.note = 'Put it in the pet place and it follows you and fights. It cannot be hurt.';
+    out.kind = 'Pet'; out.lines.push('Damage ' + petDamage(pet), cap(pet.note), 'Boost: ' + pet.boost);
+    out.note = 'Put it in the pet place and it follows you, helps in fights and gives its boost. It cannot be hurt.';
   }
   const ek = typeof key === 'string' ? enchantKeyOf(key) : null, spell = ek && player.gearEnch[ek];
   if (spell) { const [name, , note] = enchantInfo(enchantSlot(ek), spell); out.lines.push('Enchanted: ' + name + ' (' + note + ')'); out.name += ' ✦'; }
@@ -6612,6 +6632,14 @@ function renderInfo() {
   box.replaceChildren(el('strong', { textContent: name }), el('em', { textContent: kind }), ...lines.map(l => el('div', { textContent: l })),
     ...(note ? [el('p', { textContent: note })] : []), el('div', { className: 'acts' }, ...acts.map(([label, onclick, disabled]) => el('button', { textContent: label, onclick, disabled: !!disabled }))));
 }
+// Everything that softens a blow, added up so two outfits can be compared.
+function defenseLine() {
+  const armor = armorDef(), total = Math.round((1 - (1 - armor) * hurtScale()) * 100);
+  const parts = ['armor ' + Math.round(armor * 100) + '%', has('guard') && 'Guard enchantment 20%', has('glass') && 'Glass heart −50%', petIs('shell') && 'Mossback 6%'].filter(Boolean);
+  return el('div', { className: 'defense' },
+    el('strong', { textContent: total >= 0 ? 'Total defense: ' + total + '% less damage' : 'Total defense: ' + -total + '% more damage' }),
+    el('small', { textContent: parts.join(' · ') + ' (armor does not soften falls)' }));
+}
 function renderInv() {
   updateHotbar();
   $('invTitle').textContent = shopMode ? 'Wandering trader' : 'Inventory';
@@ -6649,7 +6677,7 @@ function renderInv() {
   $('invWorn').replaceChildren(
     el('div', { className: 'wrow' }, ...['head', 'body', 'feet', 'pet'].map(wornSlot)),
     el('div', { className: 'wrow' }, ...['wings', 'charm0', 'charm1', 'charm2'].map(wornSlot)),
-    el('small', { textContent: 'Armor takes ' + Math.round(armorDef() * 100) + '% off damage' }));
+    defenseLine());
   $('invBar').replaceChildren(...Array.from({ length: BAR }, (_, i) => place(i)));
   $('invPack').replaceChildren(...Array.from({ length: size - BAR }, (_, i) => place(BAR + i)));
   renderGear(); renderInfo();
@@ -7425,7 +7453,11 @@ const NEWS = [
   { n: 3, notes: ['Pushing down on the left joystick is easier: it counts from where your thumb lands, and the knob now moves up and down.'] },
   { n: 4, notes: ['Held sideways, or on an iPad, the joysticks and buttons now line up.'] },
   { n: 5, notes: ['Pets! Rare companions that follow you and fight. They can turn up in chests, from monsters and bosses, or as quest rewards.',
-    'There is a new Pet place in your Inventory.'] }
+    'There is a new Pet place in your Inventory.'] },
+  { n: 6, notes: ['Pets now turn up only after 10 quests are done, main and side together. Each one gives you a small boost, and they hit more gently.',
+    'Quests that name a place now say which layer it is in.',
+    'New worlds are deeper: every layer is a third bigger.',
+    'Inventory shows your total defense.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
