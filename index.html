@@ -202,6 +202,12 @@
   #update button { touch-action: manipulation; background: rgba(200,160,90,.92); color: #1a1408; font-weight: 700; padding: 9px 12px; }
   #update #updateLater { background: rgba(62,64,70,.85); color: #fff; }
   @media (max-height: 500px) { #update { bottom: calc(env(safe-area-inset-bottom) + 10px); } }
+  #intro { position: fixed; inset: 0; z-index: 5; overflow: hidden; touch-action: none; transition: opacity .6s; }
+  #intro canvas { position: absolute; }
+  #introShot { inset: 0; width: 100%; height: 100%; display: none; }
+  #introTitle { left: 50%; top: 0; width: min(90vw, 420px, 70vh); height: auto; transform: translate(-50%, -100%); filter: drop-shadow(0 4px 12px rgba(0,0,0,.55)); }
+  #intro p { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 22px); margin: 0; text-align: center; color: #fff; font-size: 13px; opacity: .75; text-shadow: 0 1px 3px #000; }
+  body.intro .hud { visibility: hidden; }
 </style>
 </head>
 <body>
@@ -222,6 +228,7 @@
   <div class="row" id="mapBar"><strong>Map · paused</strong><span><button id="mapCentre">Find me</button> <button id="closeMap">Close</button></span></div>
 </div>
 <div class="hud" id="toast"></div>
+<div id="intro" hidden><canvas id="introShot"></canvas><canvas id="introTitle" role="img" aria-label="Strataria"></canvas><p>Tap to skip</p></div>
 <div class="hud" id="update" role="status"><button id="updateNow">Update ready · Tap to refresh</button><button id="updateLater" aria-label="Not now">✕</button></div>
 <div class="hud" id="boss"><span id="bossName"></span><div id="bossTrack"><div id="bossHp"></div></div></div>
 <div class="hud" id="enchant">
@@ -2386,7 +2393,8 @@ function tileImage(id, layer, version = 0) {
 
 // ---------- Fog ----------
 // The sky and treeline are always in view; everything from the ground down must be explored.
-const open = (x, y) => inSky(x, y) || (inside(x, y) && (y < surface[x] || explored[idx(x, y)] === 1));
+let intro = null; // the opening animation, while it plays; it shows the land without its fog
+const open = (x, y) => inSky(x, y) || (inside(x, y) && (intro !== null || y < surface[x] || explored[idx(x, y)] === 1));
 const nearOpen = (x, y) => open(x - 1, y) || open(x + 1, y) || open(x, y - 1) || open(x, y + 1) || open(x - 1, y - 1) || open(x + 1, y - 1) || open(x - 1, y + 1) || open(x + 1, y + 1);
 const hidden = (x, y) => inside(x, y) && !open(x, y);
 const unseenAir = (x, y) => hidden(x, y) && seeThrough(world[idx(x, y)]);
@@ -5913,7 +5921,7 @@ function drawPools() {
   for (let y = Math.floor(camY / TS); y * TS < camY + height; y++)
     for (let x = Math.floor(camX / TS); x * TS < camX + width; x++) {
       const t = get(x, y);
-      if (!isLiquid(t) || !explored[idx(x, y)]) continue;
+      if (!isLiquid(t) || !(intro || explored[idx(x, y)])) continue;
       const lava = t === LAVA, surfaceRow = get(x, y - 1) !== t;
       const left = Math.round(x * TS - camX), wide = Math.round((x + 1) * TS - camX) - left;
       const cellTop = Math.round(y * TS - camY), bottom = Math.round((y + 1) * TS - camY), tall = bottom - cellTop;
@@ -7484,12 +7492,63 @@ function drawLogo() {
 }
 drawLogo();
 
+// ---------- Opening ----------
+// The camera starts on the sky and tilts down to the land while the title comes down to meet it.
+const INTRO_TIME = 5;
+function startIntro(done) {
+  const title = $('introTitle'), logo = $('logo');
+  title.width = logo.width; title.height = logo.height; title.getContext('2d').drawImage(logo, 0, 0);
+  intro = { start: null, done };
+  forgetArt(); stopInput();
+  document.body.classList.add('intro');
+  $('intro').hidden = false;
+}
+function drawIntro(t) {
+  followCamera(0);
+  const col = Math.max(0, Math.min(W - 1, Math.floor(player.x + PW / 2))), ground = surface[col];
+  const near = Math.abs(player.y + PH - ground) < 4; // on the surface it can end exactly where the game begins
+  const focusY = near ? focus.y : ground - 1;
+  const to = Math.min(H * TS - height / 2, focusY * TS - height / 2), from = Math.max(-height / 2 - SKY * TS, ground * TS - height * 1.35);
+  camX = Math.round(Math.max(0, Math.min(W * TS - width, (near ? focus.x : col + .5) * TS - width / 2)) * scale) / scale;
+  camY = Math.round((from + (to - from) * smooth((t - .4) / 3.9)) * scale) / scale;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  drawBackdrop();
+  if (darkness() > 0) drawNightGround(); else drawGround(ctx);
+  drawPools();
+  // the title falls, bounces once and settles a little above the middle
+  const title = $('introTitle'), tall = title.offsetHeight, rest = height * .4 - tall / 2;
+  const k = Math.max(0, Math.min(1, (t - .9) / 2.6)), c = 2.75;
+  const fall = k < 1 / c ? 7.5625 * k * k : k < 2 / c ? 7.5625 * (k - 1.5 / c) ** 2 + .75 : k < 2.5 / c ? 7.5625 * (k - 2.25 / c) ** 2 + .9375 : 7.5625 * (k - 2.625 / c) ** 2 + .984375;
+  title.style.transform = 'translate(-50%, ' + Math.round(-tall - 20 + (rest + tall + 20) * fall) + 'px)';
+}
+// A tap ends it at once; left alone, the last picture fades into the game.
+function endIntro(skipped) {
+  if (!intro) return;
+  const { done } = intro, box = $('intro'), shot = $('introShot');
+  if (!skipped) {
+    shot.width = canvas.width; shot.height = canvas.height; shot.getContext('2d').drawImage(canvas, 0, 0);
+    shot.style.display = 'block'; box.style.opacity = 0; box.style.pointerEvents = 'none';
+  }
+  intro = null; forgetArt(); // paint the fog back
+  document.body.classList.remove('intro');
+  setTimeout(() => { box.hidden = true; done(); }, skipped ? 0 : 600);
+}
+$('intro').addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+$('intro').addEventListener('pointerup', () => endIntro(true));
+addEventListener('keydown', () => endIntro(true));
+
 // ---------- Main loop ----------
 let last = 0;
 function frame(now) {
   const dt = Math.min((now - last) / 1000, .05);
   last = now;
-  if (!inMenu()) {
+  if (intro) {
+    intro.start ??= now;
+    const t = (now - intro.start) / 1000;
+    drawIntro(Math.min(t, INTRO_TIME));
+    if (t >= INTRO_TIME) endIntro(false);
+  } else if (!inMenu()) {
     updateFx(dt); followCamera(dt);
     shake = shake > .3 ? shake * Math.exp(-14 * dt) : 0;
     if (freeze > 0) freeze -= dt; // hold the picture for an instant so a hit registers
@@ -7524,7 +7583,8 @@ const NEWS = [
     'Inventory shows your total defense.'] },
   { n: 7, notes: ['You can discard items: tap one in your Inventory. Crafted things give back some of their materials.',
     'Fixed the cursor stick getting stuck when held still.'] },
-  { n: 8, notes: ['When a new version is ready while you play, a button appears so you can refresh.'] }
+  { n: 8, notes: ['When a new version is ready while you play, a button appears so you can refresh.'] },
+  { n: 9, notes: ['A short title animation plays when you open the game. Tap to skip it.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
@@ -7564,7 +7624,7 @@ resize();
 const returning = (() => { try { return !!localStorage.getItem(SAVE_PLAYER) || [1, 2, 3].some(n => localStorage.getItem(worldKey(n))); } catch (e) { return false; } })();
 load();
 enterWorld();
-showNews(returning);
+startIntro(() => showNews(returning)); // what changed is told once the opening is over
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
