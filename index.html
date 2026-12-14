@@ -196,7 +196,6 @@
     #boss { top: calc(env(safe-area-inset-top) + 112px); }
     #toast { top: calc(env(safe-area-inset-top) + 148px); }
   }
-  #invDef { color: #a9c8e8; font-weight: 600; white-space: nowrap; }
   #invGold, #questCount { white-space: nowrap; }
   #questCount { color: #f0d68a; font-weight: 600; }
   .defense { text-align: center; margin-top: 6px; }
@@ -252,7 +251,7 @@
 </div>
 <div class="hud" id="inv">
   <div id="invHead">
-    <div class="row"><strong id="invTitle">Inventory</strong><span id="invDef"></span><span id="invGold"></span><button id="closeInv">Close</button></div>
+    <div class="row"><strong id="invTitle">Inventory</strong><span id="invGold"></span><button id="closeInv">Close</button></div>
     <div id="invInfo"></div>
   </div>
   <div id="invBody">
@@ -506,6 +505,7 @@ const RECIPES = [
 // Armor is three pieces. Each takes a share of the set's protection; a full set gives all of it.
 const PARTS = { head: { label: 'Helmet', share: .3, cells: 2 }, body: { label: 'Chestplate', share: .45, cells: 3 }, feet: { label: 'Boots', share: .25, cells: 2 } };
 const PART_KEYS = Object.keys(PARTS);
+const defPoints = (t, part) => Math.round(ARMOR[t].def * PARTS[part].share * 100); // defense as shown: a point is 1% off damage
 ARMOR.slice(1).forEach((a, i) => { for (const [part, info] of Object.entries(PARTS)) {
   const c = [a.ore, a.n], grid = [0, 0, 0, 0, 0, 0, 0, 0, 0].map((_, k) => k < info.cells ? c : 0);
   RECIPES.push({ piece: part + ':' + (i + 1), at: ANVIL, grid });
@@ -6593,9 +6593,9 @@ function describe(key) {
   } else if (key.startsWith('a:')) {
     const [, part, t] = key.split(':'), tier = ARMOR[t];
     out.kind = 'Armor · ' + PARTS[part].label;
-    out.lines.push('Takes ' + Math.round(tier.def * PARTS[part].share * 100) + '% off damage', 'A full ' + tier.name.toLowerCase() + ' set takes ' + Math.round(tier.def * 100) + '%');
+    out.lines.push('Defense: ' + defPoints(Number(t), part), 'A full ' + tier.name.toLowerCase() + ' set: ' + PART_KEYS.reduce((n, k) => n + defPoints(Number(t), k), 0));
     const now = player.dressed[part];
-    if (now && now !== Number(t)) out.lines.push('Wearing: ' + pieceName(part + ':' + now) + ' (' + Math.round(ARMOR[now].def * PARTS[part].share * 100) + '%)');
+    if (now && now !== Number(t)) out.lines.push('Wearing: ' + pieceName(part + ':' + now) + ' (defense ' + defPoints(now, part) + ')');
     out.note = 'Worn, not held. Falls ignore armor.';
   } else if (key.startsWith('f:')) {
     const f = FLIGHT[key.slice(2)];
@@ -6749,19 +6749,19 @@ function renderInfo() {
     ...(note ? [el('p', { textContent: note })] : []), el('div', { className: 'acts' }, ...acts.map(([label, onclick, disabled]) => el('button', { textContent: label, onclick, disabled: !!disabled }))));
 }
 // Everything that softens a blow, added up so two outfits can be compared.
-const totalDef = () => Math.round((1 - (1 - armorDef()) * hurtScale()) * 100); // armor and enchantments together
 function defenseLine() {
-  const armor = armorDef(), total = totalDef();
-  const parts = ['armor ' + Math.round(armor * 100) + '%', has('guard') && 'Guard enchantment 20%', has('glass') && 'Glass heart −50%', petIs('shell') && 'Mossback 6%'].filter(Boolean);
+  const armor = armorDef(), points = PART_KEYS.reduce((n, k) => n + (player.dressed[k] ? defPoints(player.dressed[k], k) : 0), 0);
+  const extra = Math.round((1 - armor) * (1 - hurtScale()) * 100); // what enchantments and pets add on top of the armor
+  const from = [has('guard') && 'Guard', has('glass') && 'Glass heart', petIs('shell') && 'Mossback'].filter(Boolean).join(' and ');
+  const parts = ['armor ' + points, from && from + ' ' + (extra < 0 ? '−' + -extra : '+' + extra)].filter(Boolean);
   return el('div', { className: 'defense' },
-    el('strong', { textContent: total >= 0 ? 'Total defense: ' + total + '% less damage' : 'Total defense: ' + -total + '% more damage' }),
+    el('strong', { textContent: 'Total defense: ' + (points + extra) }),
     el('small', { textContent: parts.join(' · ') + ' (armor does not soften falls)' }));
 }
 function renderInv() {
   updateHotbar();
   $('invTitle').textContent = shopMode ? 'Wandering trader' : 'Inventory';
   $('invGold').textContent = 'Gold ' + player.gold;
-  $('invDef').textContent = 'Defense ' + totalDef() + '%';
   $('invShop').style.display = shopMode ? 'block' : 'none';
   if (shopMode) {
     const shelf = (picture, price, ref, done) => {
@@ -7094,7 +7094,7 @@ function renderBag() {
   const rows = RECIPES.filter(r => recipeName(r).toLowerCase().includes(want)).map(recipe => {
     const why = blocker(recipe);
     const gear = recipe.sword ? SWORDS[recipe.sword] : BOWS[recipe.bow] || WANDS[recipe.wand];
-    const does = recipe.piece ? Math.round(ARMOR[recipe.piece.split(':')[1]].def * PARTS[recipe.piece.split(':')[0]].share * 100) + '% less damage · ' : gear ? gear.damage + ' damage' + (gear.note ? ', ' + gear.note : '') + ' · ' : recipe.flight ? FLIGHT[recipe.flight].time + 's of flight · ' : recipe.charm ? CHARMS[recipe.charm].note + ' · ' : '';
+    const does = recipe.piece ? 'Defense ' + defPoints(recipe.piece.split(':')[1], recipe.piece.split(':')[0]) + ' · ' : gear ? gear.damage + ' damage' + (gear.note ? ', ' + gear.note : '') + ' · ' : recipe.flight ? FLIGHT[recipe.flight].time + 's of flight · ' : recipe.charm ? CHARMS[recipe.charm].note + ' · ' : '';
     const needs = does + cost(recipe).map(([id, n]) => n + ' ' + TILES[id].name.toLowerCase()).join(', ');
     return el('div', { className: 'recipe' }, recipeIcon(recipe),
       el('div', {}, recipeName(recipe), el('small', { textContent: needs }),
@@ -7638,7 +7638,8 @@ const NEWS = [
     'Your pickaxe swings as you dig.',
     'New worlds no longer have cut-off or floating trees by cave entrances.'] },
   { n: 12, notes: ['The Quests screen counts how many you have completed.',
-    'Your total defense now shows at the top of the Inventory, beside your gold.'] }
+    'Your total defense now shows at the top of the Inventory, beside your gold.'] },
+  { n: 13, notes: ['Defense is now a number: each piece of armor adds its own, and the total is under Wearing in the Inventory.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
