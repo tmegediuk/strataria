@@ -737,7 +737,7 @@ function addNote(id) {
 function openLore() {
   stopInput();
   $('loreList').replaceChildren(...(notes.length ? [...notes].sort((a, b) => a - b).flatMap(id => [el('h4', { textContent: NOTES[id][0] }), el('p', { textContent: NOTES[id][1] })])
-    : [el('p', { textContent: 'Nothing found yet. Look in the chests of the pockets, and at standing stones.' })]), ...heard());
+    : [el('p', { textContent: 'Nothing found yet. Look in the chests of the pockets.' })]), ...heard());
   $('lore').style.display = 'flex';
 }
 $('closeLore').onclick = () => { $('lore').style.display = 'none'; };
@@ -1060,10 +1060,16 @@ function generate(newSeed) {
   world = new Uint8Array(W * H);
   explored = new Uint8Array(W * H);
   surface = new Uint8Array(W);
+  const hills = bigHills();
   for (let x = 0; x < W; x++) {
-    // Mostly level, with the odd broad rise or hollow and a few broken patches.
-    const swell = (hill(x / 55, 0) - .5) * 2, rough = Math.max(0, hill(x / 41, 3) - .5) * 2;
-    surface[x] = Math.round(22 + swell * Math.abs(swell) * 10 + (hill(x / 7, 5) - .5) * rough * 5);
+    // Nearly level: long gentle swells and the odd broken patch, and in some worlds a proper hill.
+    const rough = Math.max(0, hill(x / 41, 3) - .5) * 2;
+    let level = 22 + (hill(x / 55, 0) - .5) * 4 + (hill(x / 9, 5) - .5) * rough * 2.5;
+    for (const h of hills) {
+      const d = Math.abs(x - h.x) / h.half;
+      if (d < 1) level -= h.tall * (.5 + .5 * Math.cos(Math.PI * d)) + (hill(x / 6, 11) - .5) * 3 * (1 - d);
+    }
+    surface[x] = Math.round(level);
     const soil = surface[x] + 4 + Math.floor(hill(x / 7, 9) * 5);
     for (let y = surface[x]; y < H; y++) {
       let t = y === surface[x] ? GRASS : y < soil ? DIRT : STONE;
@@ -1122,6 +1128,14 @@ function generate(newSeed) {
   openCaveMouths();
   tidyTrees(trees);
   fillPools();
+}
+
+// Half of all worlds have no big hill, most of the rest one, a few two. They stand well away from where you
+// arrive and from the first lair, on the far side of the world from the Citadel.
+function bigHills() {
+  const r = rng(seed + 613), roll = r(), many = roll < .5 ? 0 : roll < .85 ? 1 : 2;
+  const side = rng(seed + 401)() < .5 ? 1 : -1; // opposite the Citadel, which draws its side the same way
+  return Array.from({ length: many }, (_, i) => ({ x: Math.round(W / 2 + side * (135 + i * 85 + r() * 30)), half: 22 + r() * 10, tall: 9 + r() * 4 }));
 }
 
 // Caves and buildings are carved after the trees are planted. A tree that lost its footing,
@@ -1245,7 +1259,7 @@ function tame(key) {
   return key;
 }
 
-// The boss's chamber, a stair leading down to it and standing stones at the stair's mouth.
+// The boss's chamber and a stair leading down to it.
 // It depends only on the seed and the surface, so it can be added to an older world.
 function arena() {
   const side = seed % 2 ? 1 : -1, cx = W / 2 + side * 70;
@@ -1279,9 +1293,6 @@ function buildArena() {
     end = x - a.side * k;
     for (let y = foot + k; y < surface[end]; y++) set(end, y, STONE);
   }
-  const stone = end - a.side * 2;
-  for (let y = surface[stone] - 3; y < surface[stone]; y++) set(stone, y, RUNE);
-  if (!solidAt(stone, surface[stone])) set(stone, surface[stone], STONE);
 }
 // Breaks up a chamber's square outline: a vaulted, uneven roof and filled-in upper corners.
 function roughen(a, wall, set) {
@@ -2508,6 +2519,7 @@ function apply(w, p) {
   setScale(w.v);
   citadelKey = w.citadelKey === true && HUGE;
   loadStory(w.story); loadPip(w.pip); loadBruna(w.bruna); loadAldous(w.aldous); loadTold(w.told); updateQuestBadge();
+  for (let i = idx(0, H >> 1) - 1; i >= 0; i--) if (world[i] === RUNE) world[i] = AIR; // older worlds lose the stone that stood at the first lair
   if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
   if (w.v < 3) buildArena();
   if (w.v < 4) buildPockets();
@@ -5387,7 +5399,7 @@ function killBoss() {
     leaveBoss(); finalDead = true; mobs = []; player.gold += 500; addNote(12); dropBossLoot('unburied', x, y);
     sfx.roar(); saveNow(); toast('The Unburied is ended. +500 gold'); openLore(); return;
   }
-  boss = null; hazards = []; bossDead = true; gainSword('thorn');
+  boss = null; hazards = []; bossDead = true; gainSword('thorn'); addNote(0); // the diggers' warning, found among the roots
   const ores = GATED ? releaseOre(0) : '';
   dropBossLoot('root', x, y); stir(ores); leaveNote(x, y);
   for (let i = 0; i < 6; i++) drops.push({ x: x + (i - 2.5) * .5, y, vy: -9, gold: 10, age: 0 });
@@ -9467,7 +9479,9 @@ const NEWS = [
   { n: 27, notes: ['Better jetpacks are now much faster: the silver and ember packs climb quicker and fly sideways faster.'] },
   { n: 28, notes: ['Chests now open in the same screen as your inventory. Drag things in and out, including your own gear.',
     'Inventory boxes are smaller, and a new Sort button groups your backpack without touching your hotbar.'] },
-  { n: 29, notes: ['The backpack and chests are now a fixed size, with numbered pages underneath.'] }
+  { n: 29, notes: ['The backpack and chests are now a fixed size, with numbered pages underneath.'] },
+  { n: 30, notes: ['New worlds have much flatter land, and some have a big hill or two. Worlds you already have keep their shape.',
+    'The standing stone at the entrance below ground has been removed.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
