@@ -578,9 +578,9 @@ const wears = key => player.worn.includes(key);
 const healing = amount => amount * (wears('marsh') ? 1.5 : 1);
 const reachNow = () => PICKS[player.pick].reach; // how far a tap can open or use something
 const FLIGHT = {
-  patch: { name: 'Scrap jetpack', time: 1.3, speed: 5.5, color: '#b8a888', note: 'Salvaged tanks bolted to a frame. It coughs and burns out quickly.' },
-  silver: { name: 'Silver jetpack', time: 2.4, speed: 6.5, color: '#e6ecf5', note: 'Snow-cooled silver tanks hold more fuel and burn cleaner.' },
-  ember: { name: 'Ember jetpack', time: 4, speed: 8, color: '#ff7a3a', note: 'Burns ember and void together. The strongest thrust anyone has built.' }
+  patch: { name: 'Scrap jetpack', time: 1.3, speed: 6, cruise: 1, color: '#b8a888', note: 'Salvaged tanks bolted to a frame. It coughs and burns out quickly.' },
+  silver: { name: 'Silver jetpack', time: 2.4, speed: 10, cruise: 1.3, color: '#e6ecf5', note: 'Snow-cooled silver tanks hold more fuel and burn cleaner.' },
+  ember: { name: 'Ember jetpack', time: 4, speed: 15, cruise: 1.7, color: '#ff7a3a', note: 'Burns ember and void together. The strongest thrust anyone has built.' }
 };
 const ENCHANTS = {
   weapon: { label: 'Weapons', list: {
@@ -3968,7 +3968,9 @@ function update(dt) {
   if (wet && !player.wet) { sfx.splash(); burst(player.x + PW / 2, player.y + PH * .65, wet === LAVA ? '#ff9a3a' : '#a8d8ff', 10, 4); }
   player.wet = wet;
   const drag = wet === LAVA ? .45 : wet ? .65 : 1;
-  const pace = SPEED * (wears('desert') ? 1.2 : 1) * (player.pie?.kind === 'swift' ? 1.15 : 1) * drag, want = move * pace * (player.slow > 0 ? .55 : 1);
+  if (player.grounded || wet || !FLIGHT[player.flight] || onRope()) player.jetting = false;
+  const cruise = player.jetting ? FLIGHT[player.flight].cruise : 1; // a better pack also carries you sideways faster
+  const pace = SPEED * cruise * (wears('desert') ? 1.2 : 1) * (player.pie?.kind === 'swift' ? 1.15 : 1) * drag, want = move * pace * (player.slow > 0 ? .55 : 1);
   const grip = (!player.grounded ? 40 : move ? 55 : 70) * dt;
   player.run += Math.max(-grip, Math.min(grip, want - player.run));
   player.dashRest -= dt;
@@ -4006,7 +4008,7 @@ function update(dt) {
   if (player.vy >= 0) player.jumping = false;
   player.flying = !!gear && !plunge && !wasGrounded && held && player.fuel > 0 && (player.flying || player.vy > -4);
   if (player.flying) {
-    player.fuel -= dt;
+    player.fuel -= dt; player.jetting = true;
     player.vy = Math.max(-gear.speed, player.vy - 150 * dt); // the jetpack reaches climbing speed almost at once
     player.fallTop = player.y;
   } else if (gear && player.vy > 0) { // the jetpack slows the descent; hold down to drop faster
@@ -8230,7 +8232,7 @@ function describe(key) {
   } else if (key.startsWith('f:')) {
     const f = FLIGHT[key.slice(2)];
     out.kind = 'Jetpack';
-    out.lines.push(f.time + ' seconds of fuel', 'Climbs ' + f.speed + ' blocks a second');
+    out.lines.push(f.time + ' seconds of fuel', 'Climbs ' + f.speed + ' blocks a second', ...(f.cruise > 1 ? ['Flies sideways ' + Math.round((f.cruise - 1) * 100) + '% faster than you run'] : []));
     out.note = f.note + ' Hold jump in the air to fly; landing refuels it. It also lets you glide down gently, and you never take fall damage. Lean the walking stick down to plunge.';
   } else if (key.startsWith('c:')) {
     out.kind = 'Charm'; out.note = cap(CHARMS[key.slice(2)].note) + '.';
@@ -9302,7 +9304,8 @@ const NEWS = [
   { n: 24, notes: ['Every sword, bow, wand, pickaxe and suit of armour has been redrawn. Finer gear looks the part.'] },
   { n: 25, notes: ['Arrows, spells and thrown blades fly until they hit something, and pick the nearest foe unless you are aiming.',
     'Wand bolts curve toward foes they pass near.', 'The auto button has moved. While it is on, the left action button is hidden.'] },
-  { n: 26, notes: ['Each wand now has its own spell: a sputtering spark, a frost shard and a void orb. Thrown blades have new shapes too.'] }
+  { n: 26, notes: ['Each wand now has its own spell: a sputtering spark, a frost shard and a void orb. Thrown blades have new shapes too.'] },
+  { n: 27, notes: ['Better jetpacks are now much faster: the silver and ember packs climb quicker and fly sideways faster.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
