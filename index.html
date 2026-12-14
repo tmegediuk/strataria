@@ -212,7 +212,7 @@
   #intro p { position: absolute; left: 0; right: 0; bottom: 24%; margin: 0; text-align: center; color: #fff; font-size: 19px; font-weight: 700; letter-spacing: .06em; opacity: 0; transition: opacity 1.2s; text-shadow: 0 1px 3px #000, 0 0 12px rgba(0,0,0,.8); }
   #intro.ready p { opacity: 1; }
   body.intro .hud { visibility: hidden; }
-  #talk { display: none; position: fixed; z-index: 30; left: 50%; bottom: max(24%, 150px); transform: translateX(-50%); width: min(92vw, 420px); box-sizing: border-box; padding: 14px 16px; background: rgba(24,18,14,.95); border: 2px solid #c9962f; border-radius: 14px; color: #f4ecd8; font: 15px/1.4 system-ui; }
+  #talk { display: none; position: fixed; z-index: 30; left: 50%; bottom: max(24%, 150px); transform: translateX(-50%); width: min(92vw, 420px); max-height: 68vh; overflow-y: auto; box-sizing: border-box; padding: 14px 16px; background: rgba(24,18,14,.95); border: 2px solid #c9962f; border-radius: 14px; color: #f4ecd8; font: 15px/1.4 system-ui; }
   #talk strong { color: #ffd45a; }
   #talk p { margin: 8px 0; }
   #talkButtons { display: flex; gap: 8px; justify-content: flex-end; }
@@ -658,7 +658,7 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 
 // ---------- State ----------
 let world, explored, surface, seed;
-const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, vigor: 0, gold: 0,
+const player = { temper: { weapon: 0, armor: 0 }, x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, vigor: 0, gold: 0,
   uniques: [], equip: '', slots: ['s:', 'pick', DIRT, STONE, PLANK], hand: 0, pieces: [], dressed: { head: 0, body: 0, feet: 0 }, fused: [], look: {}, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', charms: [], worn: [], pets: [], pet: '', questsDone: 0, gearEnch: {}, ench: { weapon: '', tool: '', body: '' },
   mana: MAX_MANA, waits: {}, walked: 0, squash: 0, run: 0, early: 0, jumping: false, jumpTime: 0, dash: 0, dashWay: 0, dashRest: 0, airDash: true, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
 let mobs = [], drops = [], spawnTimer = 6, petBody = null;
@@ -668,7 +668,7 @@ let mark = null, bombs = []; // your waypoint, and lit bombs
 let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
 // Story progress belongs to the world, not the character.
 let felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, citadelKey = false, worldName = 'World 1', slot = 1, storyTimer = 1;
-function resetStory() { felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; }
+function resetStory() { felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; bruna = freshBruna(); smith = null; cannon = null; }
 const QUESTS = [
   ['Forge a metal pickaxe at an anvil', () => player.pick >= 1],
   ['Silence what stirs beneath the surface', () => bossDead],
@@ -966,7 +966,7 @@ function openQuests() {
   story.unread = false; updateQuestBadge(); changed();
   const open = openSides(), done = story.sides.length - open.length;
   $('questCount').textContent = 'Completed: ' + player.questsDone;
-  $('questList').replaceChildren(el('h4', { textContent: 'Travellers' }), pipCard(), el('h4', { textContent: 'Main story' }), ...mainCards(),
+  $('questList').replaceChildren(el('h4', { textContent: 'Travellers' }), pipCard(), ...[brunaCard()].filter(Boolean), el('h4', { textContent: 'Main story' }), ...mainCards(),
     el('h4', { textContent: 'Side quests' + (done ? ' · ' + done + ' done' : '') }),
     ...(open.length ? open.map(s => questCard(objective(s), [progress(s, s.have), 'Reward: ' + rewardText(s.reward)]))
       : [el('p', { className: 'hint', textContent: 'None at the moment. Notes turn up in treasure chests, and with every ' + NOTE_KILLS + ' creatures you defeat.' })]),
@@ -2074,6 +2074,7 @@ function tickTime(dt) {
   updateRaid(dt);
   updateTrader(dt);
   updatePip(dt);
+  updateBruna(dt);
 }
 
 const homeStands = () => home && get(home.x, home.y) === BED;
@@ -2381,9 +2382,9 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ pip, v: PLAN, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ pip, bruna, v: PLAN, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
-  pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, ench: player.ench, gearEnch: player.gearEnch });
+  pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
 function questsIn(w) {
   if (!w) return 0;
@@ -2409,6 +2410,8 @@ function apply(w, p) {
   player.vigor = Number.isInteger(p?.vigor) ? Math.max(0, Math.min(VIGOR_MOST, p.vigor)) : 0;
   player.hp = Number.isFinite(p?.hp) ? Math.max(1, Math.min(maxHp(), p.hp)) : maxHp();
   player.gold = Number.isSafeInteger(p?.gold) && p.gold > 0 ? p.gold : 0;
+  const tempered = v => Number.isInteger(v) && v > 0 ? Math.min(TEMPER_MOST, v) : 0;
+  player.temper = { weapon: tempered(p?.temper?.weapon), armor: tempered(p?.temper?.armor) };
   settle();
   player.bow = BOWS[p?.bow] ? p.bow : 0;
   player.wand = WANDS[p?.wand] ? p.wand : 0;
@@ -2481,7 +2484,7 @@ function apply(w, p) {
   if (Array.isArray(w.bought)) bought = w.bought.filter(i => [0, 1, 2, 3].includes(i));
   setScale(w.v);
   citadelKey = w.citadelKey === true && HUGE;
-  loadStory(w.story); loadPip(w.pip); updateQuestBadge();
+  loadStory(w.story); loadPip(w.pip); loadBruna(w.bruna); updateQuestBadge();
   if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
   if (w.v < 3) buildArena();
   if (w.v < 4) buildPockets();
@@ -3191,6 +3194,9 @@ canvas.addEventListener('pointerdown', e => {
     stick.id = e.pointerId; stick.from = e.clientY; moveStick(e);
   } else if (!pinch && !fingers.size && pipTap((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
     meetPip();
+    return;
+  } else if (!pinch && !fingers.size && smithTap((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
+    brunaTalk();
     return;
   } else if (!pinch && !fingers.size && shopTap((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
     openShop();
@@ -4153,7 +4159,7 @@ function trySpawn() {
     if (!inside(x, y) || get(x, y) !== AIR) continue;
     const outdoors = y < surface[x];
     if (outdoors !== atSurface) continue; // caves stay quiet while you're up top, and the reverse
-    if ((!bossDead && insideArena(x, y)) || (!wardenDead && insideHollow(x, y))) continue;
+    if ((!bossDead && insideArena(x, y)) || (!wardenDead && insideHollow(x, y)) || nearBruna(x, y)) continue;
     if (here && pocketAt(x, y) !== here) continue;
     const top = y + 1 - k.h - .001;
     if (hits(x + .05, top, k.w, k.h, undefined, true) || sheltered(x, y)) continue;
@@ -4311,7 +4317,7 @@ function strike(m, damage, fx = {}, repeat = false) {
   if (!(performance.now() - (m.namedAt || 0) < 2200)) { m.namedAt = performance.now(); callout(m === boss ? boss.name : KINDS[m.kind].name || m.kind[0].toUpperCase() + m.kind.slice(1), m.x + m.w / 2, m.y - .3); }
   const away = Math.sign(m.x + m.w / 2 - player.x - PW / 2) || player.face;
   if (m !== boss && !mobs.includes(m)) return;
-  damage *= (has('sharp') ? 1.25 : has('blood') ? 1.6 : 1) * (wears('tusk') ? 1.12 : 1);
+  damage *= (has('sharp') ? 1.25 : has('blood') ? 1.6 : 1) * (wears('tusk') ? 1.12 : 1) * (1 + (player.temper?.weapon || 0) * TEMPER_HIT);
   if (has('keen') && Math.random() < .2) damage *= 2;
   damage = Math.round(damage);
   m.flash = .12;
@@ -6395,10 +6401,10 @@ const PIP_LINES = {
   wait: [['Still looking? No hurry. I am very comfortably not lost.'], ['The page is marked on your map. My own map, so allow for some error.']]
 };
 
-function talk(lines, buttons) {
+function talk(lines, buttons, who = 'Pip Marlowe') {
   stopInput();
   talking = buttons || [['Right', null]];
-  $('talkName').textContent = 'Pip Marlowe';
+  $('talkName').textContent = who;
   $('talkLines').replaceChildren(...lines.map(l => el('p', { textContent: l })));
   $('talkButtons').replaceChildren(...talking.map(([label, act]) => el('button', { textContent: label, onclick: () => { $('talk').style.display = 'none'; act?.(); } })));
   $('talk').style.display = 'block';
@@ -6421,6 +6427,7 @@ function meetPip() {
 function farewell() {
   pip.step = 6; guide.leaving = 6; ambush = null;
   grantGear('c:atlas'); countQuest(); pipNews('Pip sets off due north, heading ' + compass(-pipSide())); saveNow();
+  if (bruna.step === 0) setTimeout(() => toast('Somewhere underground, something goes bang'), 4500);
 }
 
 function updatePip(dt) {
@@ -6448,8 +6455,12 @@ function updatePip(dt) {
     else if (Math.abs(g.x - home) > 1.5) g.dir = Math.sign(home - g.x);
   }
   if (g.dir) g.left = g.dir < 0; else g.left = px < g.x + .4;
+  stepWalker(g, dt, g.leaving > 0 ? 3 : Math.min(7, 2 + gap * .7));
+}
+// a traveller's feet: walk the way they are heading, hop what is in the way, and fall
+function stepWalker(g, dt, speed) {
   g.vy = Math.min(g.vy + GRAVITY * dt, 20);
-  const speed = g.leaving > 0 ? 3 : Math.min(7, 2 + gap * .7), nx = g.x + g.dir * speed * dt;
+  const nx = g.x + g.dir * speed * dt;
   if (g.dir) {
     if (!hits(nx, g.y, g.w, g.h)) g.x = nx;
     else if (g.grounded) { const lift = [.52, 1.02].find(l => !hits(nx, g.y - l, g.w, g.h)); if (lift) { g.x = nx; g.y -= lift; } else g.vy = -12; }
@@ -6553,6 +6564,218 @@ function loadPip(s) {
   pip.step = s.step; pip.holding = s.holding === true && s.step >= 1 && s.step <= 3;
   for (const k of ['camp', 'stone']) if (Number.isInteger(s[k]) && s[k] >= 8 && s[k] < W - 8) pip[k] = s[k];
   if (pip.step >= 1 && pip.step <= 3) pip.page = Number.isInteger(s.page?.x) && Number.isInteger(s.page?.y) && inside(s.page.x, s.page.y) ? { x: s.page.x, y: s.page.y } : hidePage(pip.step - 1);
+}
+
+// ---------- Bruna Coppervein, smith ----------
+// The second traveller, met once Pip has gone or the first beast has fallen. Bruna keeps a workshop in a shallow
+// cave, wants three loads of supplies and one test of a cannon, then moves in beside your bed and tempers gear.
+// step: 0 not met · 1 to 3 gathering that load · 4 ready to fire · 6 done (the test itself is step 4 running)
+const freshBruna = () => ({ step: 0, camp: null });
+let bruna = freshBruna(), smith = null, cannon = null;
+const BRUNA = 'Bruna Coppervein';
+const brunaOpen = () => bruna.step > 0 || pip.step === 6 || bossDead;
+const LOADS = [
+  { needs: [[COPPER, 8], [GEL, 5]], gold: 80 },
+  { needs: [[IRON, 8], [FANG, 4]], gold: 140 },
+  { needs: [[TIN, 10], [HIDE, 4]], gold: 200 }
+];
+const BRUNA_LINES = {
+  meet: ['Mind the scorch marks. Bruna Coppervein: smith, inventor, formerly of the guild.', 'They said "too many explosions". I say there is no such number.', 'I am building a cannon. Fetch me copper for the barrel and gel to stop the leaks.'],
+  loads: [
+    ['Lovely. Barrel done, and only slightly on fire.', 'Next, iron for the bands and fangs for the firing pin. Do not ask why fangs.'],
+    ['You met Pip? I owe that one a landmark. Long story. It was a very small test.', 'Last load: tin for the shot, and hide for something to hide behind.'],
+    ['Everything a cannon needs! Come back when you fancy standing near it.']
+  ],
+  ready: ['She is loaded. I light it, she fires, we observe.', 'She may observe back. Keep moving while the red rings are down.'],
+  home: ['Your roof is mine now. I have only scorched part of it.', 'Bring me gold and ore and I will temper your gear.'],
+  noHome: ['Splendid test! I would move in with you, but you have no bed for me to move in next to.', 'Make one and I will find it. Meanwhile my anvil is open.']
+};
+// Tempering: a lasting improvement to every weapon, or to whatever you wear.
+const TEMPER_MOST = 3, TEMPER = [{ gold: 150, ore: IRON, n: 8 }, { gold: 400, ore: SILVER, n: 8 }, { gold: 900, ore: COBALT, n: 8 }];
+const TEMPER_HIT = .06, TEMPER_GUARD = 2; // damage share and defense points for each level
+function temper(kind) {
+  const level = player.temper[kind], t = TEMPER[level];
+  if (!t || player.gold < t.gold || (player.inv[t.ore] || 0) < t.n) return;
+  player.gold -= t.gold; player.inv[t.ore] -= t.n; player.temper[kind]++;
+  sfx.coin(); sfx.hit(); updateHotbar(); changed(); saveNow();
+  toast(kind === 'weapon' ? 'Weapons tempered: +' + Math.round(player.temper.weapon * TEMPER_HIT * 100) + '% damage' : 'Armor tempered: +' + player.temper.armor * TEMPER_GUARD + ' defense');
+  forge();
+}
+function forge(greeting) {
+  const offer = kind => {
+    const level = player.temper[kind], t = TEMPER[level], label = kind === 'weapon' ? 'Weapons' : 'Armor';
+    if (!t) return { line: label + ': as good as they get.' };
+    const short = player.gold < t.gold || (player.inv[t.ore] || 0) < t.n;
+    return { line: label + ' ' + (level + 1) + ' of ' + TEMPER_MOST + ': ' + t.gold + ' gold and ' + counted(t.n, t.ore) + (short ? ' (not enough yet)' : '') + ', for ' + (kind === 'weapon' ? '+' + TEMPER_HIT * 100 + '% damage' : '+' + TEMPER_GUARD + ' defense'),
+      button: short ? null : ['Temper ' + label.toLowerCase(), () => temper(kind)] };
+  };
+  const offers = ['weapon', 'armor'].map(offer);
+  talk([...(greeting || ['What are we improving?']), ...offers.map(o => o.line)], [...offers.filter(o => o.button).map(o => o.button), ['Close', null]], BRUNA);
+}
+
+// A natural cave floor, five wide with headroom, not far below the surface. If the world has none, one is dug out.
+function brunaCamp() {
+  if (bruna.camp) return bruna.camp;
+  const r = rng(seed + 7321), side = -pipSide();
+  const open = (x, y) => {
+    for (let d = -3; d <= 3; d++) {
+      if (!TILES[world[idx(x + d, y + 1)]]?.solid) return false;
+      for (let up = 0; up < 3; up++) if (world[idx(x + d, y - up)] !== AIR) return false;
+    }
+    return true;
+  };
+  for (let i = 0; i < 40000; i++) {
+    const x = Math.floor(W / 2 + (i < 20000 ? side : -side) * (20 + r() * 100)), y = Math.floor(H * (.1 + r() * .09));
+    if (x < 10 || x > W - 11 || y < surface[x] + 12 || (HUGE && inCitadel(x, y)) || !open(x, y)) continue;
+    return bruna.camp = { x, y: y + 1 };
+  }
+  const x = Math.floor(W / 2 + side * 60), y = Math.floor(H * .13);
+  for (let d = -4; d <= 4; d++) {
+    for (let up = 0; up < 5; up++) world[idx(x + d, y - up)] = AIR;
+    world[idx(x + d, y + 1)] = STONE;
+    for (let up = -1; up < 5; up++) invalidate(x + d, y - up);
+  }
+  return bruna.camp = { x, y: y + 1 };
+}
+const nearBruna = (x, y) => brunaOpen() && !!bruna.camp && Math.hypot(x - bruna.camp.x, y - bruna.camp.y) < 12;
+// where Bruna stands: beside your bed once moved in, otherwise at the workshop
+function brunaPlace() {
+  if (bruna.step === 6 && homeStands()) {
+    for (const dx of [2, -2, 3, -3, 1, -1, 0]) {
+      const x = home.x + dx + .1, y = home.y + 1 - 1.61;
+      if (!hits(x, y, .8, 1.6) && hits(x, y + .1, .8, 1.6)) return { x, y };
+    }
+    return { x: home.x + .1, y: home.y - .61 };
+  }
+  const c = brunaCamp();
+  return { x: c.x - 1.5, y: c.y - 1.61 };
+}
+
+function brunaTalk() {
+  const step = bruna.step;
+  if (cannon) return;
+  if (step === 0) { bruna.step = 1; pipNews('New quest: Bruna’s cannon'); saveNow(); talk(BRUNA_LINES.meet, [['Copper and gel. Right.', null]], BRUNA); return; }
+  if (step <= 3) {
+    const load = LOADS[step - 1], have = load.needs.every(([id, n]) => (player.inv[id] || 0) >= n);
+    const list = load.needs.map(([id, n]) => counted(n, id) + ' (' + Math.min(n, player.inv[id] || 0) + '/' + n + ')').join(', ');
+    if (!have) { talk(['Still waiting on ' + list + '.'], null, BRUNA); return; }
+    talk(['Is that for me? ' + list + '.'], [['Hand it over', () => {
+      for (const [id, n] of load.needs) player.inv[id] -= n;
+      player.gold += load.gold; bruna.step++; countQuest(); updateHotbar(); sfx.coin(); pipNews('Supplies delivered: +' + load.gold + ' gold'); saveNow();
+      talk(BRUNA_LINES.loads[step - 1], null, BRUNA);
+    }], ['Not yet', null]], BRUNA);
+    return;
+  }
+  if (step === 4) talk(BRUNA_LINES.ready, [['Light it', () => { cannon = { t: 0, next: 1.5, shots: [], hits: 0 }; sfx.spit(); toast('The fuse is lit. Keep moving!'); }], ['Not yet', null]], BRUNA);
+  else forge();
+}
+// The test: the cannon drops shot all around you, each marked before it lands. It can singe but never kills.
+const CANNON_TIME = 12, BLAST = 1.8;
+function updateCannon(dt) {
+  if (!cannon) return;
+  const c = brunaCamp(), px = player.x + PW / 2, py = player.y + PH / 2;
+  if (Math.hypot(px - c.x, py - c.y) > 22) { cannon = null; toast('Bruna: “Where are you going? We were observing!”'); return; }
+  cannon.t += dt;
+  if (cannon.t >= cannon.next && cannon.t < CANNON_TIME) {
+    cannon.next += .85;
+    cannon.shots.push({ x: px + (Math.random() - .5) * 2.4, y: player.y + PH, fuse: 1.15, max: 1.15, flash: 0 });
+    sfx.tick();
+  }
+  for (const b of cannon.shots) {
+    if (b.flash > 0) { b.flash -= dt; continue; }
+    if ((b.fuse -= dt) > 0) continue;
+    b.flash = .25; burst(b.x, b.y - .6, '#ffb04a', 18, 7); sfx.slam();
+    if (Math.hypot(px - b.x, py - (b.y - .8)) < BLAST) { player.hp = Math.max(1, player.hp - Math.ceil(maxHp() * .04)); cannon.hits++; sfx.hurt(); changed(); }
+  }
+  cannon.shots = cannon.shots.filter(b => b.fuse > 0 || b.flash > 0);
+  if (cannon.t >= CANNON_TIME + 1.5 && !cannon.shots.length) {
+    const hits = cannon.hits; cannon = null; bruna.step = 6; countQuest(); pipNews('Bruna can now temper your gear'); saveNow(); smith = null;
+    const verdict = hits ? 'A triumph! You were only hit ' + (hits === 1 ? 'once' : hits + ' times') + '. Eyebrows grow back.' : 'A triumph! Not a scratch on you. Were you even trying?';
+    forge([verdict, ...(homeStands() ? BRUNA_LINES.home : BRUNA_LINES.noHome)]);
+  }
+}
+function updateBruna(dt) {
+  if (!brunaOpen()) { smith = null; return; }
+  const want = brunaPlace();
+  if (!smith || Math.hypot(smith.x - want.x, smith.y - want.y) > 12) smith = { x: want.x, y: want.y, w: .8, h: 1.6, vy: 0, dir: 0, left: false, grounded: true };
+  smith.dir = Math.abs(want.x - smith.x) > .4 ? Math.sign(want.x - smith.x) : 0;
+  smith.left = smith.dir ? smith.dir < 0 : player.x + PW / 2 < smith.x + .4;
+  stepWalker(smith, dt, 2.5);
+  updateCannon(dt);
+}
+const onSmith = (x, y) => smith && x > smith.x - .9 && x < smith.x + smith.w + .9 && y > smith.y - 1.2 && y < smith.y + smith.h + .6
+  && Math.hypot(smith.x - player.x, smith.y - player.y) < 9;
+function smithTap(x, y) {
+  if (!onSmith(x, y)) return false;
+  const body = x > smith.x && x < smith.x + smith.w && y > smith.y && y < smith.y + smith.h;
+  return body || !(mode() === 'place' && inReach(Math.floor(x), Math.floor(y)) && canPlace(Math.floor(x), Math.floor(y)));
+}
+function paintSmith(now) {
+  const walking = smith.dir !== 0 && smith.grounded;
+  const { box, oval, line, curve, poly } = art;
+  person({ walk: walking ? Math.floor(Math.abs(smith.x) * 1.6) % 4 : undefined, breathe: Math.floor(now / 750) % 2, skin: '#b87850', hair: '#a83a28', shirt: '#4a5568', pants: '#3a2a24', boot: '#1f1610', legs: 3, torso: 6, head: 5, wide: 8,
+    clothe: ({ neck, crown, hip }) => {
+      blobPath([[-3.6, crown + .6], [-5.6, crown + 3], [-5, neck + 4], [-3.2, neck + 1]], '#a83a28'); oval(-5, neck + 4.2, .8, .8, '#e0b050'); // long braid
+      box(-2.6, neck + 1, 5.6, hip - neck + 1, .8, lit('#8a5a30', -3, neck, 6, 8)); line([[-2.4, neck + 1], [-1.4, neck - .6]], '#5a3a1e', .8); line([[2.6, neck + 1], [1.8, neck - .6]], '#5a3a1e', .8); // leather apron
+      box(-1.4, neck + 3.4, 2.8, 1.8, .4, '#6a4222');
+      box(-3.2, crown + .5, 6.6, 1.7, .7, '#c8a050'); for (const x of [-.2, 2.2]) { oval(x, crown + 1.3, 1.1, 1.1, '#8a6a30'); oval(x, crown + 1.3, .7, .7, '#8fd8ff'); } // goggles pushed up
+      P('rgba(30,20,15,.55)', 2.2, snap(crown + 3.8), 1.2, .9); // soot
+      line([[3.6, hip - 3], [5.6, hip + 1]], '#6a4b29', 1); box(4.4, hip + .4, 3, 2, .5, '#8f97a8'); // hammer
+    } });
+}
+function drawBruna() {
+  if (!brunaOpen()) return;
+  const now = performance.now(), known = (x, y) => inside(x, y) && explored[idx(x, y)], u = TS / 8;
+  const poly = (color, ...pts) => { ctx.fillStyle = color; ctx.beginPath(); pts.forEach(([a, b], i) => ctx[i ? 'lineTo' : 'moveTo'](a, b)); ctx.closePath(); ctx.fill(); };
+  const c = bruna.camp;
+  if (c && known(c.x, c.y - 1)) {
+    const x = (c.x + .5) * TS - camX, y = c.y * TS - camY;
+    // forge, anvil and the cannon itself
+    ctx.fillStyle = '#4a3a34'; ctx.fillRect(x - 26 * u, y - 10 * u, 11 * u, 10 * u); ctx.fillStyle = '#1a100c'; ctx.fillRect(x - 24 * u, y - 7 * u, 7 * u, 5 * u);
+    poly('#ff7a2a', [x - 23.5 * u, y - 2 * u], [x - 21 * u + Math.sin(now / 80) * u, y - 7 * u], [x - 17.5 * u, y - 2 * u]); poly('#ffd060', [x - 22 * u, y - 2 * u], [x - 20.5 * u, y - 4.6 * u], [x - 19 * u, y - 2 * u]);
+    poly('#565c6e', [x - 4 * u, y - 7 * u], [x + 8 * u, y - 7 * u], [x + 5 * u, y - 4.5 * u], [x + 3 * u, y - 4.5 * u], [x + 4 * u, y], [x - 2 * u, y], [x - u, y - 4.5 * u]);
+    if (bruna.step >= 2 && bruna.step < 6) {
+      const shake = cannon ? Math.sin(now / 25) * u : 0;
+      poly('#6a4a2a', [x + 14 * u, y - 4 * u], [x + 26 * u, y - 4 * u], [x + 26 * u, y - 2 * u], [x + 14 * u, y - 2 * u]);
+      poly(bruna.step >= 3 ? '#b8743a' : '#7a5a40', [x + 13 * u + shake, y - 8 * u], [x + 27 * u + shake, y - 15 * u], [x + 30 * u + shake, y - 10 * u], [x + 17 * u + shake, y - 4 * u]);
+      for (const wx of [16, 24]) { ctx.fillStyle = '#2a1d12'; ctx.beginPath(); ctx.arc(x + wx * u, y - 2.6 * u, 2.8 * u, 0, 7); ctx.fill(); ctx.fillStyle = '#8a6236'; ctx.beginPath(); ctx.arc(x + wx * u, y - 2.6 * u, u, 0, 7); ctx.fill(); }
+      if (cannon && Math.random() < .5) burst(c.x + .5 + 3.4, c.y - 1.8, '#c8c8c8', 1, 2);
+    }
+  }
+  for (const b of cannon?.shots || []) {
+    const x = b.x * TS - camX, y = b.y * TS - camY;
+    if (b.flash > 0) { ctx.fillStyle = `rgba(255,190,90,${(b.flash * 2.6).toFixed(2)})`; ctx.beginPath(); ctx.arc(x, y - TS * .6, BLAST * TS * .8, 0, 7); ctx.fill(); continue; }
+    const near = 1 - b.fuse / b.max;
+    ctx.strokeStyle = '#ff4a3a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y, BLAST * TS * .8, TS * .35, 0, 0, 7); ctx.stroke();
+    ctx.fillStyle = `rgba(255,70,50,${(.2 + .4 * near).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(x, y, BLAST * TS * .8 * near, TS * .35 * near, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(x, y - TS * (1 - near) * 6 - TS * .3, TS * .28, 0, 7); ctx.fill();
+  }
+  if (smith && known(Math.floor(smith.x + .4), Math.floor(smith.y + .8))) {
+    const x = smith.x * TS - camX, y = smith.y * TS - camY, w = smith.w * TS, h = smith.h * TS;
+    stamp(() => paintSmith(now), x + w / 2, y + h, smith.left);
+    const want = bruna.step === 0 || bruna.step === 4 || (bruna.step <= 3 && LOADS[bruna.step - 1].needs.every(([id, n]) => (player.inv[id] || 0) >= n));
+    ctx.fillStyle = want ? '#ffd45a' : '#fff'; ctx.font = want ? 'bold 13px system-ui' : '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(want ? 'Bruna  !' : 'Bruna', x + w / 2, y - TS * .55);
+  }
+}
+function brunaMarks() {
+  if (!brunaOpen()) return [];
+  if (bruna.step === 6 && homeStands()) return [[home.x + 2, home.y, 'Bruna']];
+  const c = brunaCamp();
+  return [[c.x, c.y - 1, bruna.step ? 'Bruna’s workshop' : 'Hammering']];
+}
+function brunaCard() {
+  if (!brunaOpen()) return null;
+  if (bruna.step === 0) return questCard('Bangs below', ['Someone is hammering in a cave not far down. It is marked on your map.']);
+  if (bruna.step === 6) return el('div', { className: 'done', textContent: '✓ Bruna’s cannon · tap Bruna ' + (homeStands() ? 'at home' : 'at the workshop') + ' to temper gear' });
+  if (bruna.step === 4) return questCard('A small test', ['Talk to Bruna at the workshop when you are ready.']);
+  const load = LOADS[bruna.step - 1];
+  return questCard('Bruna’s cannon (' + bruna.step + ' of 3)', ['Take to the workshop: ' + load.needs.map(([id, n]) => Math.min(n, player.inv[id] || 0) + '/' + n + ' ' + TILES[id].name.toLowerCase()).join(', ')]);
+}
+function loadBruna(s) {
+  bruna = freshBruna(); smith = null; cannon = null;
+  if (!s || ![0, 1, 2, 3, 4, 6].includes(s.step)) return;
+  bruna.step = s.step;
+  if (Number.isInteger(s.camp?.x) && Number.isInteger(s.camp?.y) && inside(s.camp.x, s.camp.y)) bruna.camp = { x: s.camp.x, y: s.camp.y };
 }
 
 // ---------- Jetpacks ----------
@@ -6697,6 +6920,7 @@ function draw() {
   if (darkness() > 0) drawNightGround(); else drawGround(ctx);
   drawPerches();
   drawPip();
+  drawBruna();
   if (trader) {
     const x = trader.x * TS - camX, y = trader.y * TS - camY, w = trader.w * TS, h = trader.h * TS;
     if (explored[idx(Math.floor(trader.x + .4), Math.floor(trader.y + .8))]) {
@@ -7068,7 +7292,7 @@ function el(tag, props, ...children) {
 // Every item has a place: the first ten places are the hotbar, the rest the backpack.
 // A key is a block or material id, 's:' plus a sword, 'bow' or 'wand'.
 const BAR = 10;
-const armorDef = () => PART_KEYS.reduce((n, k) => n + (player.dressed[k] ? ARMOR[player.dressed[k]].def * PARTS[k].share : 0), 0);
+const armorDef = () => PART_KEYS.reduce((n, k) => n + (player.dressed[k] ? ARMOR[player.dressed[k]].def * PARTS[k].share : 0), 0) + (player.temper?.armor || 0) * TEMPER_GUARD / 100;
 const wornPiece = part => player.dressed[part] ? ARMOR[player.dressed[part]] : undefined;
 // Gear that is being worn sits in its own place, not in the bags.
 function owned() {
@@ -7424,10 +7648,11 @@ function renderInfo() {
 function defenseLine() {
   const armor = armorDef(), points = PART_KEYS.reduce((n, k) => n + (player.dressed[k] ? defPoints(player.dressed[k], k) : 0), 0);
   const extra = Math.round((1 - armor) * (1 - hurtScale()) * 100); // what enchantments and pets add on top of the armor
+  const forged = (player.temper?.armor || 0) * TEMPER_GUARD;
   const from = [has('guard') && 'Guard', has('glass') && 'Glass heart', petIs('shell') && 'Mossback'].filter(Boolean).join(' and ');
-  const parts = ['armor ' + points, from && from + ' ' + (extra < 0 ? '−' + -extra : '+' + extra)].filter(Boolean);
+  const parts = ['armor ' + points, forged && 'tempering +' + forged, from && from + ' ' + (extra < 0 ? '−' + -extra : '+' + extra)].filter(Boolean);
   return el('div', { className: 'defense' },
-    el('strong', { textContent: 'Total defense: ' + (points + extra) }),
+    el('strong', { textContent: 'Total defense: ' + (points + forged + extra) }),
     el('small', { textContent: parts.join(' · ') + ' (armor does not soften falls)' }));
 }
 function renderInv() {
@@ -8009,7 +8234,7 @@ function drawMinimap() {
   if (homeStands()) dot(home.x, home.y, '#ff6a6a');
   if (mark) dot(Math.floor(mark.x), Math.floor(mark.y), '#7dffc8');
   if (trader) dot(Math.floor(trader.x + trader.w / 2), Math.floor(trader.y + trader.h / 2), '#c8a0ff');
-  for (const [x, y] of pipMarks()) dot(x, y, '#ffd45a');
+  for (const [x, y] of [...pipMarks(), ...brunaMarks()]) dot(x, y, '#ffd45a');
   dot(Math.floor(px), Math.floor(py), '#fff');
 }
 
@@ -8027,7 +8252,7 @@ function mapMarkers() {
   if (homeStands()) marks.push([home.x, home.y, 'Home', '#ff8a8a', true]);
   if (mark) marks.push([mark.x, mark.y, 'Waypoint', '#7dffc8', true]);
   if (trader) marks.push([trader.x, trader.y, 'Trader', '#c8a0ff', true]);
-  for (const [x, y, name] of pipMarks()) marks.push([x, y, name, '#ffd45a', true]);
+  for (const [x, y, name] of [...pipMarks(), ...brunaMarks()]) marks.push([x, y, name, '#ffd45a', true]);
   marks.push([player.x + PW / 2, player.y + PH / 2, 'You', '#fff', true]);
   return marks;
 }
@@ -8332,7 +8557,9 @@ const NEWS = [
   { n: 18, notes: ['Deeper creatures are calmer: a little slower, quicker to give up the chase and less often leaping.',
     'Beating a boss strengthens them by the same amount as it used to.'] },
   { n: 19, notes: ['A traveller has made camp on the surface: Pip Marlowe, mapmaker, who could use a hand.',
-    'Look for Pip in your Quests. Works in the world you already have.'] }
+    'Look for Pip in your Quests. Works in the world you already have.'] },
+  { n: 20, notes: ['A second traveller, Bruna Coppervein the smith, turns up once Pip has moved on or a first great beast has fallen.',
+    'See Bruna’s job through and your weapons and armor can be tempered.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
