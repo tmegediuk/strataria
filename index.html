@@ -147,7 +147,7 @@
   .slot canvas { width: 28px; height: 28px; image-rendering: pixelated; }
   .slot .cool { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.62); border-radius: inherit; font-size: 18px; color: #fff; pointer-events: none; }
   .slot span { position: absolute; right: 3px; bottom: 1px; font-size: 11px; text-shadow: 0 1px 2px #000; }
-  #auto { right: calc(var(--sr) + 4px); bottom: 94px; width: 38px; height: 38px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+  #auto { right: calc(var(--sr) + 140px); bottom: 149px; width: 42px; height: 42px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
   #auto svg { width: 22px; height: 22px; opacity: .6; }
   #auto.on { background: rgba(200,160,90,.75); }
   #auto.on svg { opacity: 1; }
@@ -532,7 +532,8 @@ ARMOR.slice(1).forEach((a, i) => { for (const [part, info] of Object.entries(PAR
 const pieceName = piece => { const [part, t] = piece.split(':'); return ARMOR[t].name.replace(' armor', '') + ' ' + PARTS[part].label.toLowerCase(); };
 const FUSE_COST = 6; // void ore, plus three unique swords
 const maxHp = () => MAX_HP + (player.vigor || 0) + (player.pie?.kind === 'hearty' ? 25 : 0);
-const MAX_HP = 100, SWORD_RANGE = 2.3, SHOT_RANGE = 11, MAX_MANA = 100;
+const MAX_HP = 100, SWORD_RANGE = 2.3, SHOT_RANGE = 18, MAX_MANA = 100;
+const SHOT_LIFE = 6, HOMING_REACH = 4.5, HOMING_TURN = 7; // shots fly until they meet something
 // Index 0 means none. As with pickaxes, saves store the position and the best one made is used.
 const BOWS = [null,
   { name: 'Wooden bow', damage: 8, color: '#8a6439' },
@@ -3195,7 +3196,7 @@ canvas.addEventListener('pointerdown', e => {
   if (player.asleep) { wakeUp(); return; }
   const c = stickCentre(), a = aimCentre();
   if (!pinch && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 70) {
-    aimStick.id = e.pointerId; aimStick.next = 0; if (autoUse) use(); aimStick.from = { x: e.clientX, y: e.clientY }; aimStick.base = { ox: cursor.ox, oy: cursor.oy }; aimStick.rx = aimStick.ry = 0; moveAim(e);
+    aimStick.id = e.pointerId; aimStick.next = 0; aimStick.moved = false; aimStick.rx = aimStick.ry = 0; if (autoUse) use(); aimStick.from = { x: e.clientX, y: e.clientY }; aimStick.base = { ox: cursor.ox, oy: cursor.oy }; aimStick.rx = aimStick.ry = 0; moveAim(e);
   } else if (!pinch && Math.hypot(e.clientX - c.x, e.clientY - c.y) < 88) {
     stick.id = e.pointerId; stick.from = e.clientY; moveStick(e);
   } else if (!pinch && !fingers.size && pipTap((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
@@ -3233,6 +3234,8 @@ function steerAim() {
   if (aimStick.id === null || !aimStick.base || Math.hypot(aimStick.rx, aimStick.ry) < 4) return;
   const k = 7 / 40; // tiles of travel for each pixel the thumb moves
   setCursor(aimStick.base.ox + aimStick.rx * k, aimStick.base.oy + aimStick.ry * k);
+  // steerAim runs every frame, so note only real movement of the thumb
+  if (aimStick.rx !== aimStick.was?.[0] || aimStick.ry !== aimStick.was?.[1]) { aimStick.moved = true; aimed.moved = performance.now(); aimStick.was = [aimStick.rx, aimStick.ry]; }
   // Pushing past the edge of the box is forgotten, so the cursor moves the moment you pull back.
   aimStick.base = { ox: cursor.ox - aimStick.rx * k, oy: cursor.oy - aimStick.ry * k };
   if (mode() === 'shoot' || mode() === 'melee') aimed.until = performance.now() + 3000;
@@ -3344,9 +3347,11 @@ let attackHeld = false;
 let autoUse = false;
 try { autoUse = localStorage.getItem('strataria.auto') === '1'; } catch (e) {}
 const firing = () => attackHeld || keys.has('KeyJ') || (aimStick.id !== null && (autoUse || mode() === 'melee'));
-$('auto').classList.toggle('on', autoUse);
+// With auto on the cursor stick does the acting, so the left action button is not needed.
+const showAuto = () => { $('auto').classList.toggle('on', autoUse); $('attack2').style.display = autoUse ? 'none' : ''; };
+showAuto();
 $('auto').addEventListener('pointerdown', e => {
-  e.preventDefault(); autoUse = !autoUse; $('auto').classList.toggle('on', autoUse);
+  e.preventDefault(); autoUse = !autoUse; showAuto();
   try { localStorage.setItem('strataria.auto', autoUse ? '1' : '0'); } catch (err) {}
   toast(autoUse ? 'Cursor stick uses the held item' : 'Auto use off');
 });
@@ -4284,6 +4289,27 @@ function pointed() {
   aimed.until = performance.now() + 3000; player.aim = aimed.angle; player.face = Math.cos(aimed.angle) < 0 ? -1 : 1;
   return true;
 }
+// Bows, wands and thrown blades follow your aim only while you are steering it. Otherwise they pick the
+// nearest foe in clear view, and keep to the + only when there is none.
+// A wand's bolt bends toward whatever foe is nearest to it, once close enough and in the open.
+function curve(b, dt) {
+  let near = null, best = HOMING_REACH;
+  for (const m of foes()) {
+    if (b.struck.includes(m)) continue;
+    const d = Math.hypot(Math.max(m.x - b.x, 0, b.x - m.x - m.w), Math.max(m.y - b.y, 0, b.y - m.y - m.h));
+    if (d < best && clearLine(b.x, b.y, m.x + m.w / 2, m.y + m.h / 2)) { near = m; best = d; }
+  }
+  if (!near) return;
+  const way = Math.atan2(b.vy, b.vx), want = Math.atan2(near.y + near.h / 2 - b.y, near.x + near.w / 2 - b.x);
+  const turn = Math.max(-HOMING_TURN * dt, Math.min(HOMING_TURN * dt, Math.atan2(Math.sin(want - way), Math.cos(want - way))));
+  const speed = Math.hypot(b.vx, b.vy);
+  b.vx = Math.cos(way + turn) * speed; b.vy = Math.sin(way + turn) * speed;
+}
+function takeAim() {
+  const steering = (aimStick.id !== null && aimStick.moved) || performance.now() - (aimed.moved || 0) < 900;
+  if (!steering && aim(SHOT_RANGE)) return true;
+  return pointed();
+}
 function loose(speed, extra) {
   shots.push({ x: player.x + PW / 2, y: player.y + PH / 2, vx: Math.cos(player.aim) * speed, vy: Math.sin(player.aim) * speed, struck: [], ...extra });
 }
@@ -4292,20 +4318,20 @@ function attack() {
   if (inMenu() || player.cooldown > 0 || !player.weapon) return;
   if (player.weapon === 'bow' && player.bow) {
     // Arrows and mana are only spent when there is something to aim at.
-    if (!pointed() && !aim(SHOT_RANGE)) return;
+    if (!takeAim()) return;
     player.cooldown = .5;
     if (!(player.inv[ARROW] > 0)) { toast('Out of arrows'); return; }
     player.inv[ARROW]--; player.swing = .18; sfx.swing(); changed(); updateHotbar();
-    loose(20, { damage: BOWS[player.bow].damage, life: .65, arrow: true, bounces: has('ricochet') ? 3 : 0 });
+    loose(20, { damage: BOWS[player.bow].damage, life: SHOT_LIFE, arrow: true, bounces: has('ricochet') ? 3 : 0 });
     return;
   }
   if (player.weapon === 'wand' && player.wand) {
     const wand = WANDS[player.wand];
-    if (!pointed() && !aim(SHOT_RANGE)) return;
+    if (!takeAim()) return;
     player.cooldown = .45;
     if (player.mana < wand.cost) { toast('Not enough mana'); return; }
     player.mana -= wand.cost; player.castWait = 1; player.swing = .18; sfx.bolt();
-    loose(15, { damage: wand.damage, life: .8, color: wand.color, slow: wand.slow, pierce: wand.pierce });
+    loose(15, { damage: wand.damage, life: SHOT_LIFE, homing: true, color: wand.color, slow: wand.slow, pierce: wand.pierce });
     return;
   }
   player.cooldown = .38; player.swing = .18; sfx.swing();
@@ -4318,7 +4344,8 @@ function attack() {
     for (const m of struck) strike(m, blade.damage, blade);
     if (blade.heals) player.hp = Math.min(maxHp(), player.hp + blade.heals);
   }
-  if (blade.bolt) loose(14, { damage: Math.ceil(blade.damage * .5), life: .5, pierce: blade.pierce, color: blade.pierce ? '#b46cff' : undefined });
+  if (blade.bolt && !target) takeAim(); // with nothing in reach, the thrown blade looks further
+  if (blade.bolt) loose(14, { damage: Math.ceil(blade.damage * .5), life: SHOT_LIFE, pierce: blade.pierce, color: blade.pierce ? '#b46cff' : undefined });
 }
 
 // fx are the weapon's own effects; enchantments apply to every weapon. A repeat adds no further repeats.
@@ -5630,14 +5657,16 @@ function updateCombat(dt) {
   }
   updatePet(dt);
   for (const b of shots) {
+    if (b.homing) curve(b, dt);
     b.life -= dt; b.x += b.vx * dt; b.y += b.vy * dt;
+    if (b.x < 0 || b.x > W || b.y < -20 || b.y > H) b.life = 0;
     if (hits(b.x - .05, b.y - .05, .1, .1, undefined, true)) {
       if (b.bounces > 0) { // glance off: back out of the wall and turn whichever way hit it
         const wasX = b.x - b.vx * dt, wasY = b.y - b.vy * dt;
         if (!hits(wasX - .05, b.y - .05, .1, .1, undefined, true)) b.vx = -b.vx;
         else if (!hits(b.x - .05, wasY - .05, .1, .1, undefined, true)) b.vy = -b.vy;
         else { b.vx = -b.vx; b.vy = -b.vy; }
-        b.x = wasX; b.y = wasY; b.bounces--; b.life = .65; sfx.tick();
+        b.x = wasX; b.y = wasY; b.bounces--; b.life = SHOT_LIFE; sfx.tick();
       } else b.life = 0;
     }
     const hit = b.life > 0 && foes().find(m => !b.struck.includes(m) && b.x > m.x && b.x < m.x + m.w && b.y > m.y && b.y < m.y + m.h);
@@ -5648,7 +5677,7 @@ function updateCombat(dt) {
       if (b.bounces > 0) { // carry on toward the nearest foe it hasn't touched
         const far = m => Math.hypot(m.x + m.w / 2 - b.x, m.y + m.h / 2 - b.y);
         const next = foes().filter(m => !b.struck.includes(m) && far(m) < 9 && clearLine(b.x, b.y, m.x + m.w / 2, m.y + m.h / 2)).sort((p, q) => far(p) - far(q))[0];
-        if (next) { const d = far(next) || 1, speed = Math.hypot(b.vx, b.vy); b.vx = (next.x + next.w / 2 - b.x) / d * speed; b.vy = (next.y + next.h / 2 - b.y) / d * speed; b.bounces--; b.life = .65; }
+        if (next) { const d = far(next) || 1, speed = Math.hypot(b.vx, b.vy); b.vx = (next.x + next.w / 2 - b.x) / d * speed; b.vy = (next.y + next.h / 2 - b.y) / d * speed; b.bounces--; b.life = SHOT_LIFE; }
         else b.life = 0;
       } else if (!b.pierce) b.life = 0;
     }
@@ -9143,7 +9172,9 @@ const NEWS = [
   { n: 22, notes: ['The travellers and the trader now have more to say each time a great beast falls. A “!” means someone is waiting.',
     'New traveller stories open one at a time. Conversations you have heard are kept in Lore notes.'] },
   { n: 23, notes: ['The story has its ending. Travellers whose tales you finish will stand with you in the last fight.'] },
-  { n: 24, notes: ['Every sword, bow, wand, pickaxe and suit of armour has been redrawn. Finer gear looks the part.'] }
+  { n: 24, notes: ['Every sword, bow, wand, pickaxe and suit of armour has been redrawn. Finer gear looks the part.'] },
+  { n: 25, notes: ['Arrows, spells and thrown blades fly until they hit something, and pick the nearest foe unless you are aiming.',
+    'Wand bolts curve toward foes they pass near.', 'The auto button has moved. While it is on, the left action button is hidden.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
