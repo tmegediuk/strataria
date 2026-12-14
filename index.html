@@ -4046,7 +4046,16 @@ const KINDS = {
 };
 // Every boss felled for the first time makes everything that lives in the world a little tougher.
 const bossesDown = () => (bossDead ? 1 : 0) + felled.length + (wardenDead ? 1 : 0) + (finalDead ? 1 : 0);
-const toughness = () => 1 + .08 * bossesDown();
+const toughness = () => 1 + .12 * bossesDown();
+// Creatures come in three ranks by depth. Higher ranks are quicker, notice you from further off, hold the chase
+// longer and strike more often; the deepest also leap at you. Every fallen boss adds a little speed and reach.
+const RANK = [0, 1, 1, 2, 2];
+const FIERCE = [
+  { speed: 1, reach: 0, memory: 0, rest: 1 },
+  { speed: 1.1, reach: 3, memory: 3, rest: .82 },
+  { speed: 1.2, reach: 6, memory: 7, rest: .65 }
+];
+const darker = (hex, f) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - f)).toString(16).padStart(2, '0')).join('');
 const stir = ores => setTimeout(() => toast(ores ? 'The earth shifts. New ore has formed below: ' + ores : 'The world grows darker. Its creatures are stronger now.'), 3700);
 // What each creature may drop: materials as [item, chance, least, most] and finds as [gear, chance]. Rarer creatures give rarer things.
 const LOOT = {
@@ -4105,8 +4114,11 @@ function makeMob(kind, x, y, surfaceMob) {
   const topside = (kind === 'raider' ? 1 + Math.min(1, day * .08) : isNight() ? 1.6 : 1), rare = k.tint ? 1.1 : 1;
   const grown = by => (surfaceMob ? topside : by[layer] * rare) * toughness();
   const hp = Math.round(k.hp * grown(VIGOR));
-  return { kind, x, y, w: k.w, h: k.h, vx: 0, vy: 0, kx: 0, hp, maxHp: hp,
-    damage: Math.round(k.damage * grown(BITE)), gold: Math.round(k.gold * grown(PURSE)), tint: k.tint || TINTS[surfaceMob ? 0 : layer], poison: 0, tick: 0, slow: 0,
+  // the Citadel's guard are never of the lowest rank
+  const rank = k.ai === 'still' ? 0 : surfaceMob ? 0 : Math.max(RANK[layer], ['sentinel', 'crossbow', 'mage'].includes(kind) ? 1 : 0);
+  const tint = k.tint || TINTS[surfaceMob ? 0 : layer];
+  return { rank, quick: FIERCE[rank].speed * (1 + Math.min(.14, .02 * bossesDown())), alert: 0, leap: 0, leapRest: 1 + Math.random() * 2, kind, x, y, w: k.w, h: k.h, vx: 0, vy: 0, kx: 0, hp, maxHp: hp,
+    damage: Math.round(k.damage * grown(BITE)), gold: Math.round(k.gold * grown(PURSE)), tint: rank === 2 ? darker(tint, .18) : tint, poison: 0, tick: 0, slow: 0,
     grounded: false, wait: Math.random(), flash: 0 };
 }
 
@@ -4143,7 +4155,10 @@ function moveMob(m, dt) {
   // Raiders head for your home unless you are close by.
   const raiding = m.kind === 'raider' && home && Math.hypot(dx, dy) > 6;
   const goal = raiding ? home.x + .5 - (m.x + m.w / 2) : dx;
-  const dist = Math.hypot(dx, dy), near = raiding || m.kind === 'raider' || dist < (k.shoot ? 16 : 11), speed = k.speed * (m.slow > 0 ? .4 : 1);
+  const dist = Math.hypot(dx, dy), fierce = FIERCE[m.rank || 0], reach = (k.shoot ? 16 : 11) + fierce.reach + Math.min(3, .4 * bossesDown());
+  // once it has seen you, a fiercer creature keeps after you for a while even when you pull away
+  m.alert = dist < reach ? fierce.memory : Math.max(0, m.alert - dt);
+  const near = raiding || m.kind === 'raider' || dist < reach || m.alert > 0, speed = k.speed * (m.quick || 1) * (m.slow > 0 ? .4 : 1);
   m.slow = Math.max(0, m.slow - dt);
   if (k.ghost) { // drifts through the walls toward you
     const d = dist || 1;
@@ -4157,7 +4172,7 @@ function moveMob(m, dt) {
     const mx = m.x + m.w / 2, my = m.y + m.h * .4, px = player.x + PW / 2, py = player.y + PH / 2;
     m.shotWait = (m.shotWait ?? 1 + Math.random()) - dt;
     if (near && dist < k.shoot.range && m.shotWait <= 0 && clearLine(mx, my, px, py)) {
-      m.shotWait = k.shoot.rate;
+      m.shotWait = k.shoot.rate * fierce.rest;
       const base = Math.atan2(py - my, px - mx), n = k.shoot.spread || 1;
       for (let i = 0; i < n; i++) fireBolt(mx, my, base + (i - (n - 1) / 2) * .28, k.shoot.speed, Math.round(m.damage * (n > 1 ? .75 : 1)), k.shoot.color, { slow: k.shoot.slow });
       sfx.spit();
@@ -4174,8 +4189,18 @@ function moveMob(m, dt) {
     m.wait -= dt;
     if (k.ai === 'hop') {
       if (m.grounded) m.vx = 0;
-      if (m.grounded && near && m.wait <= 0) { m.vy = -9; m.vx = Math.sign(dx) * speed; m.wait = .8 + Math.random() * .6; }
-    } else m.vx = near && Math.abs(want) > .3 ? Math.sign(want) * speed : 0;
+      if (m.grounded && near && m.wait <= 0) { m.vy = -9; m.vx = Math.sign(dx) * speed; m.wait = (.8 + Math.random() * .6) * fierce.rest; }
+    } else {
+      m.vx = near && Math.abs(want) > .3 ? Math.sign(want) * speed : 0;
+      // the deepest walkers crouch and spring the last few steps
+      if (m.rank === 2 && !k.shoot) {
+        m.leapRest -= dt;
+        if (m.grounded && near && m.leapRest <= 0 && Math.abs(dx) > 2 && Math.abs(dx) < 6 && dy > -3 && dy < 2 && clearLine(m.x + m.w / 2, m.y + m.h / 2, player.x + PW / 2, player.y + PH / 2)) {
+          m.vy = -9; m.leap = Math.sign(dx); m.leapRest = 2.5 + Math.random() * 1.5; m.grounded = false;
+        } else if (m.grounded) m.leap = 0;
+        if (m.leap) m.vx = m.leap * Math.min(8, speed * 1.6);
+      }
+    }
   }
   const nx = m.x + (m.vx + m.kx) * dt;
   m.kx *= Math.max(0, 1 - 7 * dt);
@@ -6085,10 +6110,87 @@ const CRITTERS = {
 };
 function critter(kind, tint, pose) { CRITTERS[kind](tint, pose); }
 
+// What the higher ranks wear over their ordinary shapes: horns, spikes and plate, then far more of it and eyes that burn.
+const MOB_BONE = '#e8dfcc', MOB_IRON = '#8f97a8', MOB_CLAW = '#2a1d22';
+function thorn(x, y, dx, dy, w = 1.1, color = MOB_BONE) { // a spike from (x, y) pointing along (dx, dy)
+  const d = Math.hypot(dx, dy) || 1, px = -dy / d * w / 2, py = dx / d * w / 2;
+  art.poly([[x + px, y + py], [x + dx, y + dy], [x - px, y - py]], color);
+}
+function ember(x, y, now) {
+  const pulse = .3 + .12 * Math.sin(now / 160);
+  art.oval(x, y, 1.15, 1.15, 'rgba(255,70,40,' + pulse.toFixed(2) + ')'); art.oval(x, y, .6, .6, '#ff5a2a'); P('#ffe27a', snap(x - .2), snap(y - .2), .5, .5);
+}
+function horn(x, y, side, size, color) { // curving up and out
+  const tip = [x + side * size * .9, y - size * 1.15];
+  blobPath([[x - .75, y + .3], [x + side * size * .35, y - size * .55], tip, tip, [x + side * size * .8, y - size * .35], [x + .75, y + .3]], color);
+}
+// for the two-legged, hung from the neck and crown so it moves with them
+function outfit(rank, neck, crown, eyes, now) {
+  const deep = rank === 2, metal = deep ? '#4a4652' : '#a8683a', /* rusty scraps */ bone = deep ? '#d8cbb0' : MOB_BONE;
+  horn(-1.8, crown + .4, -1, deep ? 3.6 : 3, bone); horn(2.2, crown + .4, 1, deep ? 3.2 : 2.6, bone);
+  art.oval(-3, neck + 1.2, deep ? 2.5 : 1.9, deep ? 1.9 : 1.5, metal); thorn(-3.6, neck + .4, -1.2, deep ? -3 : -2.6, 1.1, bone);
+  if (deep) {
+    thorn(-2.2, neck, -.2, -2.6, 1, bone); thorn(-4.6, neck + 1.4, -2.4, -.8, 1, bone);
+    art.oval(2.8, neck + 1.2, 1.5, 1.3, metal); thorn(3.2, neck + .4, .9, -2, .9, bone);
+    art.line([[-2.4, neck + 3.4], [2.4, neck + 4.2]], metal, 1.2);
+    for (const e of eyes) ember(e[0], e[1], now);
+  }
+}
+// the rest each have their own places for it
+function bristle(m, now) {
+  const deep = m.rank === 2, bone = deep ? '#d8cbb0' : MOB_BONE, size = deep ? 1.5 : 1, t = now / 1000;
+  const spikes = list => list.forEach(([x, y, dx, dy], i) => { if (deep || i % 2 === 0) thorn(x, y, dx * size, dy * size, deep ? 1.4 : 1.1, bone); });
+  const eyes = list => { if (deep) for (const [x, y] of list) ember(x, y, now); };
+  const bob = rate => Math.sin(now / rate + m.wait * 7);
+  if (m.kind === 'slime') {
+    const pose = !m.grounded ? 2 : m.wait < .18 || Math.floor(now / 550 + m.wait * 9) % 2 ? 1 : 0, [w, h] = [[4, 6], [4.6, 5], [3, 7.2]][pose];
+    spikes([[-w * .55, -h * .9, -1.2, -1.8], [-w * .95, -h * .45, -2, -.6], [0, -h * .97, 0, -2.4], [w * .55, -h * .9, 1.2, -1.8]]);
+    if (deep) art.oval(-w * .2, -h * .3, 1.3, 1.1, 'rgba(20,10,20,.55)'); // something it swallowed
+    eyes([[.6, -h * .47], [2.7, -h * .47]]);
+  } else if (m.kind === 'toad') {
+    const up = m.grounded ? 0 : -1.2;
+    spikes([[-3.4, -4.2 + up, -1.6, -1.6], [-1.8, -5.1 + up, -.8, -2], [0, -5.5 + up, 0, -2.2], [1.4, -5.4 + up, .4, -1.8]]);
+    horn(3.4, -6.6 + up, 1, deep ? 2.4 : 1.4, bone); eyes([[3.45, -5.7 + up]]);
+  } else if (m.kind === 'bat') {
+    const flap = Math.floor(now / 110) % 2 ? 1 : -1;
+    for (const d of [-1, 1]) { horn(d * 1.2, -6, d, deep ? 2.6 : 1.5, bone); thorn(d * 5.6, -4 + flap * 2.5, d * 1.6 * size, -1 * size, 1, bone); if (deep) thorn(d * 3.4, -5 + flap * 1.6, d * .6, -2, .9, bone); }
+    eyes([[-.55, -3.7], [.95, -3.7]]);
+  } else if (m.kind === 'stinger') {
+    spikes([[-3.8, -3.8, -1.4, -1.6], [-4.8, -2.4, -2, -.4], [-2.4, -4.2, -.4, -1.9], [-3.6, -1, -1.2, 1]]);
+    thorn(-5.2, -1.8, -2.2 * size, .5, 1, MOB_CLAW); thorn(3.8, -2.2, 1.5 * size, .9, .8, MOB_CLAW); eyes([[3.2, -3.1]]);
+  } else if (m.kind === 'scarab') {
+    spikes([[-3.8, -4.4, -1.5, -1.6], [-1.6, -5.8, -.5, -2], [.6, -5.7, .3, -2], [-4.6, -2.4, -2, -.4]]);
+    horn(4, -3.6, 1, deep ? 3.2 : 1.8, bone); eyes([[4.2, -2.8]]);
+  } else if (m.kind === 'hound') {
+    spikes([[-3.2, -4.8, -1.1, -2], [-.9, -4.9, -.5, -2.3], [1.3, -4.9, -.2, -2.1], [-4.6, -3.6, -1.9, -.9]]);
+    art.line([[2.4, -4.4], [3.4, -2.8]], deep ? '#4a4652' : MOB_IRON, 1.3); thorn(2.8, -3.4, -.6, 1.6, .8, bone);
+    horn(4, -6, 1, deep ? 2.2 : 1.3, bone); eyes([[4.5, -5]]);
+  } else if (m.kind === 'shade') {
+    const b = bob(260);
+    horn(-.6, -11.6 + b, -1, deep ? 3.6 : 2.2, bone); horn(2.4, -11 + b, 1, deep ? 3 : 1.8, bone);
+    spikes([[-3.6, -6 + b, -2.2, -1], [3.4, -7 + b, 2, -1], [-4, -3.6 + b, -2, .2]]); eyes([[.1, -9 + b], [2, -9 + b]]);
+  } else if (m.kind === 'mage') {
+    const b = bob(300);
+    horn(-2, -15 + b, -1, deep ? 3.4 : 2.2, bone); horn(1.8, -15.4 + b, 1, deep ? 3 : 2, bone);
+    spikes([[-3, -10.4 + b, -2, -1.4], [-3.6, -8 + b, -2.2, -.4]]); eyes([[.2, -12.9 + b], [2, -12.9 + b]]);
+    if (deep) for (let i = 0; i < 3; i++) { const a = t * 2 + i * 2.1; art.oval(4.6 + Math.cos(a) * 2.6, -16.4 + b + Math.sin(a) * 1.6, .5, .5, '#e0a8ff'); }
+  } else if (m.kind === 'specter') {
+    const b = bob(400);
+    for (const [x, h] of [[-2.2, 2.6], [0, 3.6], [2.2, 2.4]]) thorn(x, -11 + b, x * .25, -h * size, 1.2, 'rgba(225,240,255,.95)');
+    if (deep) for (const d of [-1, 1]) { art.line([[d * 3.6, -6 + b], [d * 6.6, -4 + b]], 'rgba(172,202,236,.9)', 1.1); for (const dy of [-.8, .2, 1.2]) art.line([[d * 6.6, -4 + b], [d * 8, -3.4 + dy + b]], '#e8f4ff', .4); }
+    eyes([[-.2, -8.2 + b], [2.5, -8.2 + b]]);
+  }
+}
+
 function paintMob(m, now) {
   const tint = m.tint, moving = Math.abs(m.vx) > .2, walk = moving && m.grounded ? Math.floor(Math.abs(m.x) * 3.5) % 4 : undefined;
   const air = !m.grounded && !KINDS[m.kind].flies ? (m.vy < 0 ? -1 : 1) : 0, breathe = Math.floor(now / 550 + m.wait * 9) % 2;
-  const body = o => person({ walk, air, breathe, ...o });
+  const EYES = { brute: [1.6, 2.3], raider: [1.6, 2.3], frostling: [1.6, 2.9], sentinel: [2.4, 2.45], crossbow: [1.6, 2.3], knight: [2.4, 2.35] };
+  const body = o => person({ walk, air, breathe, ...o, clothe: parts => {
+    o.clothe?.(parts);
+    const e = EYES[m.kind];
+    if (m.rank && e) outfit(m.rank, parts.neck, parts.crown, [[e[0], parts.crown + e[1]]], now);
+  } });
   const { box, oval, line, curve, poly } = art;
   const spike = (x, y, color = '#e8dfcc', h = 1.6, w = .9) => poly([[x - w / 2, y], [x, y - h], [x + w / 2, y]], color);
   if (m.kind === 'slime') critter('slime', tint, air ? 2 : m.wait < .18 || breathe ? 1 : 0);
@@ -6416,7 +6518,7 @@ function draw() {
       // face the way you're going, or toward the player when standing
       if (Math.abs(m.vx) > .2) m.left = m.vx < 0;
       else m.left = player.x + PW / 2 < m.x + m.w / 2;
-      stamp(() => paintMob(m, performance.now()), x + w / 2, y + h, m.left, m.flash > 0);
+      stamp(() => { paintMob(m, performance.now()); if (m.rank) bristle(m, performance.now()); }, x + w / 2, y + h, m.left, m.flash > 0, ctx, TS / 8 * (m.rank === 2 ? 1.18 : 1)); // the deepest stand larger
     }
     if (m.hp < m.maxHp) {
       ctx.fillStyle = '#3a1d18'; ctx.fillRect(x, y - TS * .6, w, 3);
@@ -7980,7 +8082,9 @@ const NEWS = [
   { n: 14, notes: ['Food and potions now have a 20 second cooldown for each kind of effect. Healing items share one.'] },
   { n: 15, notes: ['New worlds: biomes are now winding cave systems, and the Keep and Citadel are great castles of long corridors.'] },
   { n: 16, notes: ['New worlds: the Keep and Citadel are winding dungeons of thick-walled halls, zigzag stairs and hanging vaults.',
-    'Underground biomes now grow out of the natural caves instead of sitting apart.'] }
+    'Underground biomes now grow out of the natural caves instead of sitting apart.'] },
+  { n: 17, notes: ['Creatures look meaner the deeper you go, and are quicker and keener to come after you.',
+    'Each boss you beat for the first time now makes them noticeably stronger.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
