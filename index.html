@@ -196,6 +196,9 @@
     #boss { top: calc(env(safe-area-inset-top) + 112px); }
     #toast { top: calc(env(safe-area-inset-top) + 148px); }
   }
+  #invDef { color: #a9c8e8; font-weight: 600; white-space: nowrap; }
+  #invGold, #questCount { white-space: nowrap; }
+  #questCount { color: #f0d68a; font-weight: 600; }
   .defense { text-align: center; margin-top: 6px; }
   .defense strong, .defense small { display: block; }
   #update { left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 250px); display: none; gap: 4px; z-index: 1; white-space: nowrap; }
@@ -249,7 +252,7 @@
 </div>
 <div class="hud" id="inv">
   <div id="invHead">
-    <div class="row"><strong id="invTitle">Inventory</strong><span id="invGold"></span><button id="closeInv">Close</button></div>
+    <div class="row"><strong id="invTitle">Inventory</strong><span id="invDef"></span><span id="invGold"></span><button id="closeInv">Close</button></div>
     <div id="invInfo"></div>
   </div>
   <div id="invBody">
@@ -316,7 +319,7 @@
   <button id="closeNews">Got it</button>
 </div></div>
 <div class="hud" id="quests">
-  <div class="row"><strong>Quests</strong><button id="closeQuests">Close</button></div>
+  <div class="row"><strong>Quests</strong><span id="questCount"></span><button id="closeQuests">Close</button></div>
   <div id="questList"></div>
 </div>
 <div class="hud" id="lore">
@@ -942,6 +945,7 @@ function openQuests() {
   stopInput();
   story.unread = false; updateQuestBadge(); changed();
   const open = openSides(), done = story.sides.length - open.length;
+  $('questCount').textContent = 'Completed: ' + player.questsDone;
   $('questList').replaceChildren(el('h4', { textContent: 'Main story' }), ...mainCards(),
     el('h4', { textContent: 'Side quests' + (done ? ' · ' + done + ' done' : '') }),
     ...(open.length ? open.map(s => questCard(objective(s), [progress(s, s.have), 'Reward: ' + rewardText(s.reward)]))
@@ -6745,8 +6749,9 @@ function renderInfo() {
     ...(note ? [el('p', { textContent: note })] : []), el('div', { className: 'acts' }, ...acts.map(([label, onclick, disabled]) => el('button', { textContent: label, onclick, disabled: !!disabled }))));
 }
 // Everything that softens a blow, added up so two outfits can be compared.
+const totalDef = () => Math.round((1 - (1 - armorDef()) * hurtScale()) * 100); // armor and enchantments together
 function defenseLine() {
-  const armor = armorDef(), total = Math.round((1 - (1 - armor) * hurtScale()) * 100);
+  const armor = armorDef(), total = totalDef();
   const parts = ['armor ' + Math.round(armor * 100) + '%', has('guard') && 'Guard enchantment 20%', has('glass') && 'Glass heart −50%', petIs('shell') && 'Mossback 6%'].filter(Boolean);
   return el('div', { className: 'defense' },
     el('strong', { textContent: total >= 0 ? 'Total defense: ' + total + '% less damage' : 'Total defense: ' + -total + '% more damage' }),
@@ -6756,6 +6761,7 @@ function renderInv() {
   updateHotbar();
   $('invTitle').textContent = shopMode ? 'Wandering trader' : 'Inventory';
   $('invGold').textContent = 'Gold ' + player.gold;
+  $('invDef').textContent = 'Defense ' + totalDef() + '%';
   $('invShop').style.display = shopMode ? 'block' : 'none';
   if (shopMode) {
     const shelf = (picture, price, ref, done) => {
@@ -7630,7 +7636,9 @@ const NEWS = [
   { n: 10, notes: ['The title animation no longer has writing under it. A tap still skips it.'] },
   { n: 11, notes: ['The title screen now waits for you: tap to start.',
     'Your pickaxe swings as you dig.',
-    'New worlds no longer have cut-off or floating trees by cave entrances.'] }
+    'New worlds no longer have cut-off or floating trees by cave entrances.'] },
+  { n: 12, notes: ['The Quests screen counts how many you have completed.',
+    'Your total defense now shows at the top of the Inventory, beside your gold.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
