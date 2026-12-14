@@ -42,11 +42,6 @@
   #enchantList div { display: flex; flex-wrap: wrap; gap: 6px; }
   #manaBar { width: 110px; height: 5px; background: #1b2140; border-radius: 3px; overflow: hidden; margin-top: 2px; display: none; }
   #mana { height: 100%; background: #5a7fe8; }
-  #chest { inset: 0; display: none; flex-direction: column; z-index: 2; background: #17140f; box-sizing: border-box;
-    padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); overflow: auto; }
-  #chest button { touch-action: manipulation; }
-  #chest button.chip { background: #2a241a; }
-  #chestItems, #chestMine { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; min-height: 40px; }
   #items button.chip { touch-action: manipulation; }
   #items button.chip.on { outline: 2px solid #e8b66a; }
   #boss { top: calc(env(safe-area-inset-top) + 250px); left: 50%; transform: translateX(-50%); width: min(260px, 70vw);
@@ -112,11 +107,11 @@
   #inv > * { flex: none; }
   #inv > #invBody { flex: 1 1 auto; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
   #invGold { color: #ffd27a; font-size: 13px; margin-left: auto; margin-right: 10px; }
-  #invInfo { margin: 8px 0 2px; padding: 8px 10px; min-height: 104px; box-sizing: border-box; background: #221d15; border: 1px solid #3a3122; border-radius: 10px; font-size: 13px; }
+  #invInfo { margin: 8px 0 2px; padding: 8px 10px; min-height: 96px; box-sizing: border-box; background: #221d15; border: 1px solid #3a3122; border-radius: 10px; font-size: 13px; }
   #invInfo strong { font-size: 15px; }
   #invInfo em { display: block; font-style: normal; font-size: 11px; color: #a89c82; margin-bottom: 4px; }
   #invInfo p { margin: 4px 0 0; color: #cfc5ad; }
-  #invInfo p.hint { margin-top: 28px; text-align: center; }
+  #invInfo p.hint { margin-top: 24px; text-align: center; }
   #invInfo .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   #invInfo .acts button { padding: 7px 12px; }
   .shelf { display: flex; flex-wrap: wrap; gap: 8px; min-height: 30px; }
@@ -126,16 +121,33 @@
   #inv button { touch-action: manipulation; }
   #inv h4 { margin: 10px 0 5px; font-size: 13px; color: #a89c82; }
   #inv .hint { margin: 4px 0 0; font-size: 12px; color: #a89c82; }
-  .slots { display: grid; grid-template-columns: repeat(5, 50px); gap: 6px; justify-content: center; }
-  #inv .slots .slot { width: 50px; height: 50px; background: #2a241a; touch-action: none; }
-  #inv .slots .slot.on { border-color: #e8b66a; }
-  #inv .slots .slot.held { border-color: #d4523f; }
+  .slots { display: grid; grid-template-columns: repeat(7, 42px); gap: 4px; justify-content: center; }
+  #invBar { grid-template-columns: repeat(5, 42px); }
+  #inv .slot { width: 42px; height: 42px; background: #2a241a; }
+  #inv .slot canvas { width: 26px; height: 26px; }
+  #inv .slots .slot, #inv #invWorn .slot { touch-action: none; }
+  #inv .slots .slot.empty, #inv #invWorn .slot.empty { touch-action: pan-y; } /* empty places can be swiped to scroll */
+  #inv .slot.on { border-color: #e8b66a; }
+  #inv .slot.held { border-color: #d4523f; }
+  #invBody { display: flex; flex-direction: column; }
+  #invBody > * { flex: none; }
+  #inv.trade #invGear { order: 1; } /* at a chest or a trader, what you wear sits below your bags */
+  #invChest { display: none; }
+  .headRow { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 5px; }
+  #inv .headRow h4 { margin: 0; }
+  .headRow button { padding: 6px 14px; font-size: 13px; }
+  #toast { z-index: 4; }
+  @media (min-width: 600px) { .slots, #invBar { grid-template-columns: repeat(10, 42px); } }
+  @media (max-height: 500px) and (min-width: 640px) { /* sideways: what is selected sits beside your bags */
+    #inv { flex-direction: row; gap: 10px; }
+    #inv > #invHead { width: 210px; overflow: auto; }
+  }
   #invWorn { display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; }
   #invWorn .wrow { display: flex; gap: 10px; }
   #invWorn small { display: block; font-size: 10px; color: #a89c82; }
   .slot b { font-size: 24px; color: #ffd27a; }
   #invBar { background: #221d15; border-radius: 10px; padding: 6px 0; }
-  .slot.ghost { position: fixed; z-index: 5; width: 50px; height: 50px; pointer-events: none; transform: translate(-50%, -80%) scale(1.15); background: #4a3f2a; }
+  .slot.ghost { position: fixed; z-index: 5; width: 42px; height: 42px; pointer-events: none; transform: translate(-50%, -80%) scale(1.15); background: #4a3f2a; }
   #minimap { top: calc(env(safe-area-inset-top) + 56px); right: calc(env(safe-area-inset-right) + 10px); width: 84px; height: 84px; image-rendering: pixelated;
     border: 2px solid #6b5330; border-radius: 8px; background: #0d0b09; touch-action: none; }
   #map { inset: 0; display: none; z-index: 3; background: #0d0b09; }
@@ -246,21 +258,17 @@
   <p>One enchantment each for your weapons, pickaxe and body. A new one replaces the old.</p>
   <div id="enchantList"></div>
 </div>
-<div class="hud" id="chest">
-  <div class="row"><strong id="chestName">Chest</strong><button id="closeChest">Close</button></div>
-  <p id="chestNote"></p>
-  <p>In the chest. Tap to take.</p>
-  <div id="chestItems"></div>
-  <button id="takeAll">Take all</button>
-  <p>Your items. Tap to store.</p>
-  <div id="chestMine"></div>
-</div>
 <div class="hud" id="inv">
   <div id="invHead">
     <div class="row"><strong id="invTitle">Inventory</strong><span id="invGold"></span><button id="closeInv">Close</button></div>
     <div id="invInfo"></div>
   </div>
   <div id="invBody">
+    <div id="invChest">
+      <p id="chestNote"></p>
+      <div class="headRow"><h4 id="chestName">Chest</h4><button id="takeAll">Take all</button></div>
+      <div class="slots" id="chestGrid"></div>
+    </div>
     <div id="invShop">
       <div id="shopQuests"></div>
       <h4>Today's goods</h4>
@@ -268,11 +276,13 @@
       <h4>You sold (buy back)</h4>
       <div class="shelf" id="shopSold"></div>
     </div>
-    <h4>Wearing</h4>
-    <div id="invWorn"></div>
+    <div id="invGear">
+      <h4>Wearing</h4>
+      <div id="invWorn"></div>
+    </div>
     <h4>Hotbar</h4>
     <div class="slots" id="invBar"></div>
-    <h4>Backpack</h4>
+    <div class="headRow"><h4>Backpack</h4><button id="sortPack">Sort</button></div>
     <div class="slots" id="invPack"></div>
     <div id="items"></div>
     <div id="fusion"></div>
@@ -2469,7 +2479,7 @@ function apply(w, p) {
     const clean = {};
     for (const [id, n] of Object.entries(held || {}))
       if ((id === 'gold' || ITEMS.includes(Number(id))) && Number.isSafeInteger(n) && n > 0) clean[id] = n;
-      else if (id.startsWith('g:') && validGear(id.slice(2)) && typeof n === 'string' && (n === '' || (enchantSlot(id.slice(2)) && ENCHANTS[enchantSlot(id.slice(2))].list.hasOwnProperty(n)))) clean[id] = n;
+      else if (/^[gm]:/.test(id) && validGear(id.slice(2)) && typeof n === 'string' && (n === '' || (enchantSlot(id.slice(2)) && ENCHANTS[enchantSlot(id.slice(2))].list.hasOwnProperty(n)))) clean[id] = n;
     if (UNIQUES.hasOwnProperty(held?.sword)) clean.sword = held.sword;
     chests[key] = clean;
   }
@@ -3189,7 +3199,7 @@ const mode = () => {
   return key === 'pick' ? 'dig' : key === 'bow' || key === 'wand' ? 'shoot' : player.weapon === 'sword' ? 'melee' : PLACEABLE.includes(key) && player.inv[key] > 0 ? 'place' : null;
 };
 const keys = new Set();
-const inMenu = () => ['news', 'menu', 'looks', 'inv', 'bag', 'chest', 'enchant', 'lore', 'quests', 'map', 'talk'].some(id => ['flex', 'block'].includes($(id).style.display));
+const inMenu = () => ['news', 'menu', 'looks', 'inv', 'bag', 'enchant', 'lore', 'quests', 'map', 'talk'].some(id => ['flex', 'block'].includes($(id).style.display));
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
@@ -8074,7 +8084,7 @@ function slotIcon(key) {
 }
 function slotButton(key) {
   const b = el('button', { className: 'slot' });
-  if (key === null) return b;
+  if (key === null) { b.classList.add('empty'); return b; }
   b.append(slotIcon(key));
   if (typeof key === 'number') {
     const n = player.inv[key] || 0;
@@ -8146,7 +8156,7 @@ function takeOff(spot) {
 
 // ---------- Inventory screen ----------
 // The same screen is the trader's: goods to buy are shelved above, and anything you own can be sold from it.
-let drag = null, inspect = null, shopMode = false, confirmSell = null;
+let drag = null, inspect = null, shopMode = false, chestMode = false, confirmSell = null;
 const ITEM_NOTES = {
   [GEL]: 'Sticky and slightly sweet. Mixes into potions.', [FANG]: 'A sharp little fang. Makes arrows by the double handful.',
   [HIDE]: 'Thick, scarred hide. Armor can be made of it.', [ESSENCE]: 'A cold wisp that was a shade. Traders pay well for it.',
@@ -8341,12 +8351,20 @@ function renderInfo() {
       name = gear ? gearInfo(key, n, extra).name : TILES[key].name + (n > 1 ? ' ×' + n : ''); kind = 'Sold to the trader';
       lines = [have ? 'You already have one as good' : 'Buy back for ' + price + ' gold']; acts = [['Buy back for ' + price, () => doBack(i), have || player.gold < price]];
     }
+  } else if (inChest(ref)) {
+    const id = ref.slice(6);
+    if (!(id in held())) inspect = null;
+    else {
+      ({ name, kind, lines, note } = chestAbout(id));
+      acts = [['Take', () => { takeTo(id); inspect = null; renderInv(); }]];
+    }
   } else if (ref !== null) {
     const key = refKey(ref);
     if (key === null) inspect = null;
     else {
       const d = describe(key); ({ name, kind, lines, note } = d);
       const worn = typeof ref === 'string';
+      if (chestMode) acts.push(['Store', () => { if (store(ref)) inspect = null; renderInv(); }, !canStore(key)]);
       if (worn) acts.push(['Take off', () => { takeOff(ref); inspect = null; renderInv(); }]);
       else if (wearable(key)) acts.push(['Wear', () => { wear(key); inspect = null; renderInv(); }]);
       else if (ref < BAR) acts.push(['Hold', () => { selectSlot(ref); renderInv(); }, ref === player.hand]);
@@ -8374,7 +8392,7 @@ function renderInfo() {
     acts = [['Yes, discard', () => discard(ref, take)], ['Keep it', () => { tossing = null; renderInfo(); }]];
   }
   if (inspect === null) {
-    box.replaceChildren(el('p', { className: 'hint', textContent: shopMode ? 'Tap something to see what it is and what it costs.' : 'Tap an item to see what it is. Tap it again to put it away.' }));
+    box.replaceChildren(el('p', { className: 'hint', textContent: shopMode ? 'Tap something to see what it is and what it costs.' : chestMode ? 'Drag things in or out, or tap something twice to move it.' : 'Tap an item to see what it is. Tap it again to put it away.' }));
     return;
   }
   box.replaceChildren(el('strong', { textContent: name }), el('em', { textContent: kind }), ...lines.map(l => el('div', { textContent: l })),
@@ -8393,7 +8411,11 @@ function defenseLine() {
 }
 function renderInv() {
   updateHotbar();
-  $('invTitle').textContent = shopMode ? 'Wandering trader' : 'Inventory';
+  $('invTitle').textContent = shopMode ? 'Wandering trader' : chestMode ? 'Chest' : 'Inventory';
+  $('inv').classList.toggle('trade', shopMode || chestMode);
+  $('invChest').style.display = chestMode ? 'block' : 'none';
+  $('items').style.display = $('fusion').style.display = chestMode ? 'none' : '';
+  if (chestMode) renderChest();
   $('invGold').textContent = 'Gold ' + player.gold;
   $('invShop').style.display = shopMode ? 'block' : 'none';
   if (shopMode) {
@@ -8409,7 +8431,7 @@ function renderInv() {
     $('shopSold').replaceChildren(...(sold.length ? sold.map(([key, n, extra], i) => shelf(typeof key === 'string' ? gearInfo(key, n, extra).icon() : icon(key), backPrice(sold[i]) + 'g', 'back:' + i, false)) : [el('small', { textContent: 'Nothing yet' })]));
   }
   // a row or so of empty places is always there to drag into
-  const size = BAR + Math.ceil((Math.max(0, player.slots.length - BAR) + 3) / 5) * 5;
+  const size = BAR + Math.ceil((Math.max(0, player.slots.length - BAR) + 3) / gridCols()) * gridCols();
   const place = i => {
     const b = slotButton(player.slots[i] ?? null);
     b.dataset.slot = i;
@@ -8436,7 +8458,7 @@ function renderInv() {
 // from is a bag place (a number) or the name of a worn place.
 function startDrag(e, from) {
   e.preventDefault(); unlockAudio();
-  const key = typeof from === 'number' ? player.slots[from] ?? null : wornAt(from);
+  const key = inChest(from) ? from : typeof from === 'number' ? player.slots[from] ?? null : wornAt(from);
   if (key === null || drag) return;
   drag = { from, key, id: e.pointerId, x: e.clientX, y: e.clientY, ghost: null };
 }
@@ -8444,18 +8466,26 @@ addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
   if (!drag.ghost) {
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
-    drag.ghost = slotButton(drag.key); drag.ghost.classList.add('ghost'); document.body.append(drag.ghost);
+    drag.ghost = inChest(drag.key) ? chestButton(drag.key.slice(6)) : slotButton(drag.key); drag.ghost.classList.add('ghost'); document.body.append(drag.ghost);
   }
   drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
 });
 // A tap picks an item to read about; tapping it again puts it away.
 function tapSlot(from) {
-  inspect = inspect === from ? null : from; confirmSell = null; tossing = null;
+  confirmSell = null; tossing = null;
+  if (chestMode && inspect === from) { // the second tap sends it across
+    if (inChest(from)) takeTo(from.slice(6)); else store(from);
+    inspect = null; return;
+  }
+  inspect = inspect === from ? null : from;
 }
 function dropSlot(from, key, target) {
   if (!target) return;
-  const spot = target.dataset.worn, to = Number(target.dataset.slot);
-  if (spot) {
+  const spot = target.dataset.worn, to = Number(target.dataset.slot), chest = !!target.closest('#invChest');
+  if (inChest(from)) {
+    if (!chest) takeTo(from.slice(6), spot || to);
+  } else if (chest) store(from);
+  else if (spot) {
     if (typeof from !== 'number') return;
     if (spotFits(spot, key)) wear(key, spot); else toast('That does not go there');
   } else if (typeof from === 'number') moveSlot(from, to);
@@ -8473,7 +8503,7 @@ function endDrag(e) {
   drag = null; ghost?.remove();
   if (e.type !== 'pointerup') return;
   if (!ghost) tapSlot(from);
-  else dropSlot(from, key, document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-slot], [data-worn]'));
+  else dropSlot(from, key, document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-slot], [data-worn], #invChest'));
   renderInv();
 }
 addEventListener('pointerup', endDrag);
@@ -8485,9 +8515,39 @@ function moveSlot(from, to) {
   mining = null; changed();
 }
 function openInv() { saveNow(); stopInput(); inspect = null; confirmSell = null; tossing = null; $('inv').style.display = 'flex'; renderInv(); }
-function openShop() { shopMode = true; openInv(); }
-$('openInv').onclick = () => { shopMode = false; openInv(); };
-$('closeInv').onclick = () => { drag?.ghost?.remove(); drag = null; shopMode = false; $('inv').style.display = 'none'; saveNow(); };
+function openShop() { shopMode = true; chestMode = false; openInv(); }
+$('openInv').onclick = () => { shopMode = chestMode = false; openInv(); };
+$('closeInv').onclick = () => { drag?.ghost?.remove(); drag = null; shopMode = chestMode = false; $('inv').style.display = 'none'; saveNow(); };
+$('sortPack').onclick = () => { tidyPack(); inspect = null; confirmSell = null; tossing = null; sfx.tick(); renderInv(); };
+
+// ---------- Putting the backpack in order ----------
+// Like sits with like, the best first. The hotbar is left exactly as you set it.
+const TOOLS = [RECALL, WAYSTONE, COMPASS, BUCKET, WATER_BUCKET, LAVA_BUCKET, BOMB, ROPE];
+const FOODS = [FRUIT, POTION, ORE_POTION, WARD_POTION, BREATH_POTION];
+const ORES = [COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID];
+function sortRank(key) {
+  if (typeof key === 'number') {
+    const at = ITEMS.indexOf(key);
+    const group = TOOLS.includes(key) ? 3 : key === ARROW ? 4 : FOODS.includes(key) ? 9 : ORES.includes(key) ? 10 : MATS.includes(key) ? 11
+      : PIECES.includes(key) || CHESTS.includes(key) || [TABLE, ANVIL, ENCHANTER].includes(key) ? 13 : 12;
+    return [group, at];
+  }
+  if (key.startsWith('s:')) return [0, -swordFor(key.slice(2)).damage];
+  if (key === 'bow' || key === 'wand') return [1, key === 'bow' ? 0 : 1];
+  if (key === 'pick') return [2, 0];
+  if (key.startsWith('a:')) { const [, part, t] = key.split(':'); return [5, PART_KEYS.indexOf(part) * 100 - Number(t)]; }
+  if (key.startsWith('f:')) return [6, -Object.keys(FLIGHT).indexOf(key.slice(2))];
+  if (key.startsWith('c:')) return [7, Object.keys(CHARMS).indexOf(key.slice(2))];
+  if (key.startsWith('p:')) return [8, Object.keys(PETS).indexOf(key.slice(2))];
+  return [14, 0];
+}
+const byRank = (a, b) => { const x = sortRank(a), y = sortRank(b); return x[0] - y[0] || x[1] - y[1]; };
+function tidyPack() {
+  sortSlots();
+  const pack = player.slots.slice(BAR).filter(key => key !== null).sort(byRank);
+  player.slots.splice(BAR, player.slots.length, ...pack);
+  mining = null; changed();
+}
 
 function eat() {
   if (!(player.inv[FRUIT] > 0)) return;
@@ -8584,41 +8644,112 @@ function openChest(x, y) {
     delete held[k];
   }
   chestNote(x, y); questSearch(x, y);
-  saveNow(); stopInput();
   $('chestName').textContent = TILES[get(x, y)].name;
-  $('chest').style.display = 'flex'; renderChest(); sfx.place();
+  shopMode = false; chestMode = true; openInv(); sfx.place();
   // A pocket's own chests have notes tucked in them: one in the western half, one in the eastern.
   const p = pocketAt(x, y), found = p && p.lore && get(x, y) === p.chest ? 1 + POCKETS.findIndex(q => q.key === p.key) * 2 + (x < p.cx ? 0 : 1) : 0;
   $('chestNote').textContent = found && addNote(found) ? NOTES[found][0] + ': “' + NOTES[found][1] + '”' : '';
   if (found && !player.charms.includes(p.key)) {
     giveCharm(p.key);
-    toast('You find the ' + CHARMS[p.key].name + (wears(p.key) ? ', and put it on' : ' (wear it from Inventory)')); sfx.heart(); changed(); saveNow();
+    toast('You find the ' + CHARMS[p.key].name + (wears(p.key) ? ', and put it on' : ' (it is in your backpack)')); sfx.heart(); changed(); saveNow(); renderInv();
   }
 }
+// A chest holds stacks by item number, gold, a found sword, gear lying in it ('g:…') and gear you put there yourself ('m:…').
+const inChest = ref => typeof ref === 'string' && ref.startsWith('chest:');
+const gridCols = () => matchMedia('(min-width: 600px)').matches ? 10 : 7;
+const goldIcon = () => iconOf(g => { const b = brush(g); b.oval(16, 17, 12, 12, '#8a5a18'); b.oval(16, 16, 11, 11, '#f0c040'); b.oval(16, 16, 7, 7, '#ffdc6a'); b.oval(12, 12, 3, 3, '#fff3c0'); });
+const gearOf = id => /^[gm]:/.test(id) ? gearParts(id.slice(2)) : null;
 function take(key) {
   const box = held(), n = box[key];
   if (n === undefined) return;
   if (key.startsWith('g:')) grantGear(key.slice(2), n);
-  else if (key === 'sword') { gainSword(n); toast(UNIQUES[n].name + ': ' + UNIQUES[n].note); }
+  else if (key.startsWith('m:')) { // your own gear comes back as it was, and is never traded for gold
+    const [gear, level] = gearOf(key);
+    if (alreadyHave(gear, level)) { toast('You already carry one as good'); return; }
+    giveGear(gear, level);
+    if (gear.startsWith('f:') && !player.flight) player.flight = gear.slice(2);
+    if (n) player.gearEnch[enchantKey(gear, level)] = n;
+    sfx.place();
+  } else if (key === 'sword') { gainSword(n); toast(UNIQUES[n].name + ': ' + UNIQUES[n].note); }
   else if (key === 'gold') { player.gold += n; sfx.coin(); }
   else player.inv[key] = (player.inv[key] || 0) + n;
   delete box[key];
 }
-function renderChest() {
-  const chip = (picture, label, onclick) => el('button', { className: 'chip', onclick }, picture, label);
-  const after = () => { changed(); updateHotbar(); renderChest(); };
-  const contents = Object.entries(held()).map(([key, n]) => {
-    const gear = key.startsWith('g:') ? gearInfo(...gearParts(key.slice(2))) : null;
-    const picture = gear ? gear.icon() : key === 'sword' ? swordIcon(UNIQUES[n]) : key === 'gold' ? '' : icon(Number(key));
-    const label = gear ? gear.name + (n ? ' ✦ ' + enchantName(key.slice(2), n) : '') : key === 'sword' ? UNIQUES[n].name : key === 'gold' ? n + ' gold' : TILES[key].name + ' ' + n;
-    return chip(picture, label, () => { take(key); after(); });
-  });
-  $('chestItems').replaceChildren(...(contents.length ? contents : ['Empty']));
-  $('chestMine').replaceChildren(...ITEMS.filter(id => player.inv[id] > 0).map(id =>
-    chip(icon(id), TILES[id].name + ' ' + player.inv[id], () => { held()[id] = (held()[id] || 0) + player.inv[id]; player.inv[id] = 0; after(); })));
+// Takes something out, and puts it where it was dropped: a bag place, or a place you wear things.
+function takeTo(id, to) {
+  const before = owned();
+  take(id); changed(); updateHotbar();
+  const fresh = owned().find(key => !before.includes(key));
+  if (typeof to === 'string') { if (fresh && spotFits(to, fresh)) wear(fresh, to); return; }
+  const at = fresh === undefined ? -1 : player.slots.indexOf(fresh);
+  if (to !== undefined && at >= 0 && at !== to) { moveSlot(at, to); updateHotbar(); }
 }
-$('takeAll').onclick = () => { for (const key of Object.keys(held())) take(key); changed(); updateHotbar(); renderChest(); };
-$('closeChest').onclick = () => { $('chest').style.display = 'none'; saveNow(); };
+// The first pickaxe and sword stay with you, and a fused blade is too unstable to leave lying about.
+function canStore(key) {
+  if (typeof key === 'number') return (player.inv[key] || 0) > 0;
+  const info = sellOf(key);
+  return !!info && info.key !== 'pick' && info.key !== 'fused';
+}
+function store(ref) {
+  const key = refKey(ref), box = held();
+  if (key === null) return false;
+  if (!canStore(key)) { toast('That stays with you'); return false; }
+  if (typeof key === 'number') { box[key] = (box[key] || 0) + player.inv[key]; player.inv[key] = 0; }
+  else {
+    const info = sellOf(key), gear = ['sword', 'bow', 'wand'].includes(info.key) ? info.key + ':' + info.n : info.key;
+    if (box['m:' + gear] !== undefined) { toast('There is already one in this chest'); return false; }
+    box['m:' + gear] = spellOn(info);
+    delete player.gearEnch[enchantKey(info.key, info.n)];
+    dropGear(info.key);
+  }
+  mining = null; sfx.place(); changed(); updateHotbar();
+  return true;
+}
+function chestButton(id) {
+  const n = held()[id], gear = gearOf(id), b = el('button', { className: 'slot' });
+  b.append(gear ? gearInfo(...gear).icon() : id === 'sword' ? swordIcon(UNIQUES[n]) : id === 'gold' ? goldIcon() : icon(Number(id)));
+  if (!gear && id !== 'sword') b.append(el('span', { textContent: n }));
+  b.setAttribute('aria-label', chestAbout(id).name);
+  return b;
+}
+function chestAbout(id) {
+  const n = held()[id], gear = gearOf(id);
+  if (id === 'gold') return { name: n + ' gold', kind: 'Coins', lines: [], note: '' };
+  if (id === 'sword') return describe('s:' + n);
+  if (!gear) { const d = describe(Number(id)); return { ...d, lines: ['In the chest: ' + n, ...d.lines.filter(l => !l.startsWith('You have '))] }; }
+  const [key, level] = gear, [kind, piece] = key.split(':');
+  const table = { sword: SWORDS, bow: BOWS, wand: WANDS }[kind];
+  const d = table ? { name: gearInfo(key, level).name, kind: cap(kind), lines: ['Damage ' + table[level].damage], note: '' } : describe(kind === 'u' ? 's:' + piece : key);
+  // the enchantment is the one on this piece, not on any like it that you carry
+  d.lines = d.lines.filter(l => !l.startsWith('Enchanted: ')); d.name = d.name.replace(' ✦', '');
+  if (n) { d.lines.push('Enchanted: ' + enchantName(id.slice(2), n)); d.name += ' ✦'; }
+  return d;
+}
+function chestRank(id) {
+  if (id === 'gold') return [-1, 0];
+  if (id === 'sword') return [0, -UNIQUES[held()[id]].damage];
+  const gear = gearOf(id);
+  if (!gear) return sortRank(Number(id));
+  const [key, level] = gear, [kind, piece] = key.split(':');
+  if (kind === 'sword') return [0, -SWORDS[level].damage];
+  if (kind === 'u') return [0, -UNIQUES[piece].damage];
+  return sortRank(kind === 'bow' || kind === 'wand' ? kind : key);
+}
+function renderChest() {
+  const ids = Object.keys(held()).sort((a, b) => { const x = chestRank(a), y = chestRank(b); return x[0] - y[0] || x[1] - y[1]; });
+  const size = Math.ceil((ids.length + 1) / gridCols()) * gridCols();
+  $('chestGrid').replaceChildren(...Array.from({ length: size }, (_, i) => {
+    const id = ids[i];
+    if (id === undefined) return el('button', { className: 'slot empty' });
+    const b = chestButton(id), ref = 'chest:' + id;
+    b.dataset.chest = id;
+    if (inspect === ref) b.classList.add('on');
+    b.addEventListener('pointerdown', e => startDrag(e, ref));
+    return b;
+  }));
+  $('takeAll').disabled = !ids.length;
+}
+$('takeAll').onclick = () => { for (const key of Object.keys(held())) take(key); inspect = null; changed(); renderInv(); };
 
 // ---------- Enchanting ----------
 function openEnchant() { saveNow(); stopInput(); $('enchant').style.display = 'flex'; renderEnchant(); sfx.heart(); }
@@ -9305,7 +9436,9 @@ const NEWS = [
   { n: 25, notes: ['Arrows, spells and thrown blades fly until they hit something, and pick the nearest foe unless you are aiming.',
     'Wand bolts curve toward foes they pass near.', 'The auto button has moved. While it is on, the left action button is hidden.'] },
   { n: 26, notes: ['Each wand now has its own spell: a sputtering spark, a frost shard and a void orb. Thrown blades have new shapes too.'] },
-  { n: 27, notes: ['Better jetpacks are now much faster: the silver and ember packs climb quicker and fly sideways faster.'] }
+  { n: 27, notes: ['Better jetpacks are now much faster: the silver and ember packs climb quicker and fly sideways faster.'] },
+  { n: 28, notes: ['Chests now open in the same screen as your inventory. Drag things in and out, including your own gear.',
+    'Inventory boxes are smaller, and a new Sort button groups your backpack without touching your hotbar.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
