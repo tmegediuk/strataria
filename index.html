@@ -145,6 +145,7 @@
   .slot { width: 46px; height: 46px; padding: 0; position: relative; background: rgba(0,0,0,.55); border: 2px solid transparent; }
   .slot.on { border-color: #e8b66a; }
   .slot canvas { width: 28px; height: 28px; image-rendering: pixelated; }
+  .slot .cool { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.62); border-radius: inherit; font-size: 18px; color: #fff; pointer-events: none; }
   .slot span { position: absolute; right: 3px; bottom: 1px; font-size: 11px; text-shadow: 0 1px 2px #000; }
   #auto { right: calc(var(--sr) + 4px); bottom: 94px; width: 38px; height: 38px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
   #auto svg { width: 22px; height: 22px; opacity: .6; }
@@ -344,7 +345,7 @@ const GEL = 61, FANG = 62, HIDE = 63, ESSENCE = 64, SAC = 65, SHELL = 66, GLAND 
 // Pools lie still: they never flow, and a block placed into one takes its place.
 const isLiquid = t => t === WATER || t === LAVA;
 // A potion heals far more than fruit, but you can't gulp them one after another.
-const POTION_HEAL = 60, POTION_WAIT = 20;
+const POTION_HEAL = 60;
 const TILES = [
   null,
   { name: 'Grass', solid: true, time: .45, gives: DIRT },
@@ -422,6 +423,14 @@ const PIECES = [WOOD_WALL, STONE_WALL, PLATFORM, DOOR, STAIR_R, ROOF_R, BED];
 const CHESTS = [CHEST, VINE_CHEST, SUN_CHEST, MIRE_CHEST, FROST_CHEST, IRON_CHEST, CCHEST];
 const MATS = [GEL, FANG, HIDE, ESSENCE, SAC, SHELL, GLAND, SHARD, PLATE, CREST, STEEL];
 const FRUIT_HEAL = 25;
+// Using something puts everything with the same effect on hold; other effects are unaffected.
+const USE_WAIT = 20, EFFECT = { [FRUIT]: 'heal', [POTION]: 'heal', [ORE_POTION]: 'oreSight', [WARD_POTION]: 'ward', [BREATH_POTION]: 'gills' };
+const waitFor = key => EFFECT[key] ? Math.ceil(player.waits[EFFECT[key]] || 0) : 0;
+function cooling(key) {
+  const left = waitFor(key);
+  if (left) toast(EFFECT[key] === 'heal' ? 'Wait ' + left + 's before healing again' : 'Wait ' + left + 's before another of those');
+  return left > 0;
+}
 const ORE_COLORS = { [COPPER]: '#d4804a', [TIN]: '#cfd8d6', [IRON]: '#c9a58c' };
 for (let id = SILVER; id <= VOID; id++) ORE_COLORS[id] = TILES[id].color;
 const ITEMS = [FRUIT, POTION, RECALL, WAYSTONE, COMPASS, ROPE, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET, ORE_POTION, WARD_POTION, BREATH_POTION, ARROW, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS];
@@ -640,7 +649,7 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 let world, explored, surface, seed;
 const player = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, vigor: 0, gold: 0,
   uniques: [], equip: '', slots: ['s:', 'pick', DIRT, STONE, PLANK], hand: 0, pieces: [], dressed: { head: 0, body: 0, feet: 0 }, fused: [], look: {}, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', charms: [], worn: [], pets: [], pet: '', questsDone: 0, gearEnch: {}, ench: { weapon: '', tool: '', body: '' },
-  mana: MAX_MANA, potionWait: 0, walked: 0, squash: 0, run: 0, early: 0, jumping: false, jumpTime: 0, dash: 0, dashWay: 0, dashRest: 0, airDash: true, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
+  mana: MAX_MANA, waits: {}, walked: 0, squash: 0, run: 0, early: 0, jumping: false, jumpTime: 0, dash: 0, dashWay: 0, dashRest: 0, airDash: true, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
 let mobs = [], drops = [], spawnTimer = 6, petBody = null;
 let bossDead = false, boss = null, hazards = [];
 let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
@@ -1016,7 +1025,7 @@ function noise2(s) {
 }
 
 function generate(newSeed) {
-  seed = newSeed; W = NEW_W; H = NEW_H; setScale(13);
+  seed = newSeed; W = NEW_W; H = NEW_H; setScale(14);
   const rand = rng(seed), hill = noise2(seed), cave = noise2(seed + 1), big = noise2(seed + 2);
   world = new Uint8Array(W * H);
   explored = new Uint8Array(W * H);
@@ -1267,8 +1276,8 @@ const POCKETS = [
 ];
 // Worlds from before v8 keep their small pockets and arenas; new ones are far larger.
 // v8 worlds are 400 by 400 with big pockets; v9 are 600 by 600 with many huge biomes and the Citadel.
-let BIG = true, HUGE = true, AMOEBA = true, RUINS = true, GATED = true, RX = 56, RY = 22, HALL = 24, HH = 7;
-function setScale(v) { GATED = v >= 12; RUINS = v >= 11; AMOEBA = v >= 10; HUGE = v >= 9; BIG = v >= 8; RX = HUGE ? 56 : BIG ? 42 : 22; RY = HUGE ? 22 : BIG ? 17 : 9; HALL = BIG ? 24 : 13; HH = BIG ? 7 : 4; }
+let BIG = true, HUGE = true, AMOEBA = true, RUINS = true, GATED = true, MAZE = true, RX = 56, RY = 22, HALL = 24, HH = 7;
+function setScale(v) { MAZE = v >= 14; GATED = v >= 12; RUINS = v >= 11; AMOEBA = v >= 10; HUGE = v >= 9; BIG = v >= 8; RX = HUGE ? 56 : BIG ? 42 : 22; RY = HUGE ? 22 : BIG ? 17 : 9; HALL = BIG ? 24 : 13; HH = BIG ? 7 : 4; }
 let pocketPlaces = [], pocketSeed = null, pocketH = 0, pocketW = 0, pocketBlob = false;
 function pockets() {
   if (pocketSeed !== seed || pocketH !== H || pocketW !== W || pocketBlob !== AMOEBA) {
@@ -1466,6 +1475,66 @@ function ruinPlan({ r, x0, y0, x1, y1, pitchX, pitchY, fits, start, extra }) {
   return plan;
 }
 
+// A connected maze: a grid of passages with thick walls, every one reachable from every other, with a few
+// wide halls. Floors are six apart and every drop has ledges three apart, so all of it can be climbed.
+function mazePlan({ r, x0, y0, x1, y1, fits, start, extra }) {
+  const grid = new Map(), lefts = [x0];
+  while (lefts.at(-1) + 8 <= x1) lefts.push(lefts.at(-1) + 8 + Math.floor(r() * 5));
+  if (lefts.at(-1) > x1) lefts.pop();
+  for (let j = 0; y0 + (j + 1) * 6 + 1 <= y1; j++) for (let i = 0; i + 1 < lefts.length; i++) {
+    const left = lefts[i] + 2, right = lefts[i + 1] - 1, x = (left + right) >> 1, y = y0 + j * 6 + 5;
+    if (fits(x, y)) grid.set(i + ',' + j, { i, j, x, y, left, right, w: right - left + 1, h: 4, links: 0 });
+  }
+  const air = new Set(), ledges = new Set();
+  const plan = { air, ledges, rooms: [], shell: new Set(), start: null };
+  if (!grid.size) return plan;
+  const near = n => Math.hypot(n.x - start[0], n.y - start[1]);
+  plan.start = [...grid.values()].reduce((a, b) => near(b) < near(a) ? b : a);
+  const at = (i, j) => grid.get(i + ',' + j);
+  const around = n => [at(n.i - 1, n.j), at(n.i + 1, n.j), at(n.i, n.j - 1), at(n.i, n.j + 1)].filter(Boolean);
+  const reached = new Set([plan.start]), stack = [plan.start], ways = [], joined = new Set();
+  const key = (a, b) => a.i + ',' + a.j + ':' + b.i + ',' + b.j;
+  const join = (a, b) => { ways.push([a, b]); a.links++; b.links++; joined.add(key(a, b)); joined.add(key(b, a)); };
+  while (stack.length) {
+    const n = stack[stack.length - 1], opts = around(n).filter(m => !reached.has(m));
+    if (!opts.length) { stack.pop(); continue; }
+    // sideways twice as often as up or down, so passages run long
+    const weighted = opts.flatMap(m => m.j === n.j ? [m, m] : [m]), m = weighted[Math.floor(r() * weighted.length)];
+    join(n, m); reached.add(m); stack.push(m);
+  }
+  for (const n of reached) for (const m of around(n)) if (reached.has(m) && !joined.has(key(n, m)) && r() < .08) join(n, m);
+  plan.rooms = [...reached];
+  const put = (x, y) => { if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && inside(x, y)) air.add(idx(x, y)); };
+  const ledge = (x, y) => { if (air.has(idx(x, y))) ledges.add(idx(x, y)); };
+  const clear = (ax, ay, bx, by) => { for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) put(x, y); };
+  for (const n of plan.rooms) clear(n.left, n.y - 3, n.right, n.y);
+  for (const [a, b] of ways) {
+    if (a.j === b.j) { const [l, rt] = a.i < b.i ? [a, b] : [b, a]; clear(l.right, l.y - 2, rt.left, l.y); continue; }
+    const [hi, lo] = a.j < b.j ? [a, b] : [b, a], sx = hi.left + Math.floor(r() * (hi.w - 2));
+    clear(sx, hi.y + 1, sx + 2, lo.y - 4);
+    for (let dx = 0; dx < 3; dx++) { ledge(sx + dx, hi.y + 1); ledge(sx + dx, lo.y - 2); }
+  }
+  // Now and then four cells open into one hall, with balconies fixed to its side walls.
+  const used = new Set();
+  let halls = Math.max(1, Math.round(plan.rooms.length / 14));
+  for (const n of plan.rooms.slice().sort(() => r() - .5)) {
+    if (!halls) break;
+    const b = at(n.i + 1, n.j), c = at(n.i, n.j + 1), d = at(n.i + 1, n.j + 1), block = [n, b, c, d];
+    if (!block.every(m => m && reached.has(m) && !used.has(m))) continue;
+    if ([n, b].some(m => at(m.i, m.j - 1) && joined.has(key(m, at(m.i, m.j - 1))))) continue; // no shaft ending in mid air
+    for (const m of block) used.add(m);
+    halls--;
+    clear(n.left, n.y - 3, b.right, c.y);
+    for (const y of [n.y + 1, c.y - 2]) for (let k = 0; k < 4; k++) { ledge(n.left + k, y); ledge(b.right - k, y); }
+  }
+  extra?.(put, ledge, plan.start);
+  for (const i of air) {
+    const x = i % W, y = (i - x) / W;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (inside(x + dx, y + dy) && !air.has(idx(x + dx, y + dy))) plan.shell.add(idx(x + dx, y + dy));
+  }
+  return plan;
+}
+
 // An open hall in the middle of each keeper's pocket, where it sleeps. Things you built are left alone.
 function carveHall(p) {
   const keep = t => t === TABLE || t === ANVIL || t === ENCHANTER || t === BED || t === BED_END || (t >= WOOD_WALL && t <= BED) || t === PLANK || TILES[t]?.chest;
@@ -1498,11 +1567,19 @@ function buildPockets() {
     const r = rng(seed + 31 + n), bumps = noise2(seed + 50 + n);
     const castle = p.key === 'dungeon' && !RUINS, ruin = p.key === 'dungeon' && RUINS, blob = AMOEBA && !castle && !ruin;
     const [wide, tall] = blob || ruin ? spanOf(p) : [RX, RY];
-    const plan = ruin && ruinPlan({ r: rng(seed + 211 + n), x0: Math.max(3, p.cx - wide), y0: p.cy - tall, x1: Math.min(W - 4, p.cx + wide), y1: Math.min(H - 6, p.cy + tall),
+    const maze = MAZE && blob, laid = ruin || maze; // laid out room by room, not hollowed out
+    const plan = laid && (MAZE ? mazePlan : ruinPlan)({ r: rng(seed + 211 + n), x0: Math.max(3, p.cx - wide), y0: p.cy - tall, x1: Math.min(W - 4, p.cx + wide), y1: Math.min(H - 6, p.cy + tall),
       pitchX: 11, pitchY: 8, fits: (x, y) => inShape(p, x, y) && inShape(p, x, y - 3), start: [p.cx, p.cy],
       extra: put => { if (p.boss) for (let x = p.cx - HALL; x <= p.cx + HALL; x++) for (let y = p.cy - HH + 1; y < p.cy + HH; y++) put(x, y); } });
-    const within = (x, y) => ruin ? plan.air.has(idx(x, y)) : !blob || inShape(p, x, y);
-    if (ruin) {
+    const within = (x, y) => laid ? plan.air.has(idx(x, y)) : !blob || inShape(p, x, y);
+    if (MAZE && laid) {
+      // solid ground, or brick for the keep, with the maze cut into it
+      const wall = ruin ? BRICK : p.ground;
+      for (let y = p.cy - tall; y <= p.cy + tall; y++) for (let x = p.cx - wide; x <= p.cx + wide; x++) if (inShape(p, x, y)) set(x, y, wall);
+      for (const i of plan.shell) set(i % W, Math.floor(i / W), wall);
+      for (const i of plan.air) set(i % W, Math.floor(i / W), plan.ledges.has(i) ? PLATFORM : AIR);
+    }
+    else if (ruin) {
       // brick lines the ways through; where they cross a cave the wall has fallen in
       for (const i of plan.shell) if (raw[i] !== AIR) set(i % W, Math.floor(i / W), BRICK);
       for (const i of plan.air) set(i % W, Math.floor(i / W), plan.ledges.has(i) ? PLATFORM : AIR);
@@ -1539,27 +1616,29 @@ function buildPockets() {
         }
       }
     // Ledges to climb on
-    if (!castle && !ruin) for (let i = 0; i < (BIG ? 14 : 5); i++) {
+    if (!castle && !laid) for (let i = 0; i < (BIG ? 14 : 5); i++) {
       const x = p.cx - RX + 8 + Math.floor(r() * (RX * 2 - 18)), y = p.cy - 2 + Math.floor(r() * 3);
       for (let k = 0; k < 4; k++) if (within(x + k, y)) set(x + k, y, p.ground);
     }
     // more footholds through the arms
-    if (blob) for (let i = 0; i < 90; i++) {
+    if (blob && !maze) for (let i = 0; i < 90; i++) {
       const x = p.cx - wide + Math.floor(r() * wide * 2), y = p.cy - tall + Math.floor(r() * tall * 2);
       let clear = true;
       for (let k = 0; k < 4 && clear; k++) for (let j = -2; j <= 2; j++) if (!inShape(p, x + k, y + j) || get(x + k, y + j) !== AIR) { clear = false; break; }
       if (clear) for (let k = 0; k < 4; k++) set(x + k, y, PLATFORM);
     }
     if (p.boss) carveHall(p);
-    if (AMOEBA) openMouths(p, raw, set, ruin && plan.rooms);
+    // hatches in the hall's floor, so it does not seal off the ways down beneath it
+    if (p.boss && MAZE && laid) for (const at of [-16, 0, 16]) for (let x = p.cx + at - 1; x <= p.cx + at + 1; x++) if (plan.air.has(idx(x, p.cy + HH + 1))) set(x, p.cy + HH, PLATFORM);
+    if (AMOEBA) openMouths(p, raw, set, laid && plan.rooms);
     // Plants and fittings
     for (let y = p.cy - tall + 1; y < p.cy + tall; y++)
       for (let x = p.cx - wide + 2; x < p.cx + wide - 1; x++) {
         if (!within(x, y) || get(x, y) !== AIR) continue;
         const floor = solidAt(x, y + 1), roof = solidAt(x, y - 1), roll = r();
         const hanging = p.deco === VINE || p.deco === ICICLE;
-        if (floor && roll < .06) set(x, y, BUSH);
-        else if (hanging ? roof && roll < .35 : floor && roll < (castle ? .12 : .3)) {
+        if (floor && roll < (maze ? .03 : .06)) set(x, y, BUSH);
+        else if (hanging ? roof && roll < (maze ? .18 : .35) : floor && roll < (castle || maze ? .12 : .3)) {
           set(x, y, p.deco);
           if (hanging && r() < .5 && get(x, y + 1) === AIR && !solidAt(x, y + 2)) set(x, y + 1, p.deco);
         }
@@ -1608,7 +1687,7 @@ const CITADEL_POCKET = { key: 'citadel', name: 'The Sunken Citadel', ground: CBR
 let citadelMemo = null, citadelFor = [0, 0, 0];
 function citadel() {
   if (!HUGE) return null;
-  if (citadelMemo && citadelFor[0] === seed && citadelFor[1] === W && citadelFor[2] === H) return citadelMemo;
+  if (citadelMemo && citadelFor[0] === seed && citadelFor[1] === W && citadelFor[2] === H && citadelFor[3] === MAZE) return citadelMemo;
   const r = rng(seed + 401), pitchX = CIT.cellW + CIT.wall, pitchY = CIT.cellH + CIT.wall, width = CIT.wall + CIT.cols * pitchX;
   const side = r() < .5 ? -1 : 1;
   const cx = Math.round(Math.max(width / 2 + 16, Math.min(W - width / 2 - 16, W / 2 + side * (170 + r() * 70))));
@@ -1617,7 +1696,7 @@ function citadel() {
   for (let x = x0 - 8; x < x0 + width + 8; x++) top = Math.max(top, surface[x]);
   const y0 = top + 18, rows = Math.floor((Math.floor(H * .78) - y0 - CIT.wall) / pitchY), entry = 1 + Math.floor(r() * (CIT.cols - 2));
   const gateX = x0 + CIT.wall + entry * pitchX + 2;
-  citadelFor = [seed, W, H];
+  citadelFor = [seed, W, H, MAZE];
   return citadelMemo = { x0, y0, x1: x0 + width - 1, y1: y0 + CIT.wall + rows * pitchY - 1, cols: CIT.cols, rows, pitchX, pitchY, entry, gateX };
 }
 let citadelRuin = null, citadelRuinFor = null;
@@ -1626,7 +1705,7 @@ function citadelPlan() {
   const c = citadel();
   if (citadelRuinFor !== c) {
     const wander = noise2(seed + 403);
-    citadelRuin = ruinPlan({ r: rng(seed + 402), x0: c.x0 + 2, y0: c.y0 + 2, x1: c.x1 - 2, y1: c.y1 - 2, pitchX: 11, pitchY: 9,
+    citadelRuin = (MAZE ? mazePlan : ruinPlan)({ r: rng(seed + 402), x0: c.x0 + 2, y0: c.y0 + 2, x1: c.x1 - 2, y1: c.y1 - 2, pitchX: 11, pitchY: 9,
       fits: (x, y) => Math.abs(x - c.gateX) < 16 || (x > c.x0 + wander(y / 26, 1.5) * 44 - 6 && x < c.x1 - wander(y / 26, 9.5) * 44 + 6),
       start: [c.gateX + 1, c.y0 + 12],
       extra: (put, ledge, first) => { // the way down from the gate
@@ -1668,7 +1747,7 @@ function buildCitadel() {
   const open = (x, y) => get(x, y) === AIR;
   for (const n of plan.rooms) {
     if (n === plan.start || n.w < 7) continue;
-    const side = r() < .5 ? -1 : 1, roll = r(), x = n.x + side * 2;
+    const side = r() < .5 ? -1 : 1, roll = r() * (MAZE ? 1.6 : 1), x = n.x + side * 2; // a maze has many more rooms, so fewer of each are trapped
     if (roll < .2) for (let k = 0; k < 2; k++) { if (open(x + side * k, n.y) && get(x + side * k, n.y + 1) === CBRICK) set(x + side * k, n.y, SPIKES); }
     else if (roll < .42) { // a dart trap in a side wall, aimed along the room
       let wx = n.x; while (Math.abs(wx - n.x) < 16 && open(wx, n.y - 1)) wx += side;
@@ -2042,7 +2121,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ v: 13, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ v: MAZE ? 14 : 13, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -3187,10 +3266,10 @@ function useBucket(at = bucketTarget()) {
 // Ore-sight and lava ward last a minute, water breathing three.
 const LASTS = { oreSight: 60, ward: 60, gills: 180 };
 function quaff(key) {
-  if (!(player.inv[key] > 0)) return;
+  if (!(player.inv[key] > 0) || cooling(key)) return;
   const which = key === ORE_POTION ? 'oreSight' : key === WARD_POTION ? 'ward' : 'gills';
   if (player[which] > 5) { toast('Still working'); return; }
-  player.inv[key]--; player[which] = LASTS[which];
+  player.inv[key]--; player[which] = LASTS[which]; player.waits[EFFECT[key]] = USE_WAIT;
   toast(key === ORE_POTION ? 'Ore shines through the dark' : key === WARD_POTION ? 'Lava cannot burn you' : 'You can breathe underwater');
   burst(player.x + PW / 2, player.y + PH / 2, key === ORE_POTION ? '#e8c84a' : key === WARD_POTION ? '#ff7a2a' : '#38c8e8', 12, 3);
   sfx.heart(); changed(); updateHotbar();
@@ -5208,7 +5287,7 @@ function tryGate() {
 
 function updateCombat(dt) {
   player.hurtFor = Math.max(0, player.hurtFor - dt);
-  if (player.potionWait > 0) { player.potionWait -= dt; updatePotion(); }
+  for (const k in player.waits) if (player.waits[k] > 0) player.waits[k] -= dt;
   player.slow = Math.max(0, player.slow - dt);
   const here = pocketAt(Math.floor(player.x + PW / 2), Math.floor(player.y + PH / 2)) || null;
   if (here && here !== inPocket) toast(here.name);
@@ -6534,7 +6613,7 @@ const ITEM_NOTES = {
   [ORE_POTION]: 'For a minute, ore nearby shines even through rock you have not seen.',
   [WARD_POTION]: 'For a minute, lava cannot burn you.',
   [BREATH_POTION]: 'For three minutes, you can breathe underwater.',
-  [POTION]: 'A bitter brew that closes wounds fast. You cannot drink another for a while.',
+  [POTION]: 'A bitter brew that closes wounds fast.',
   [ARROW]: 'Fletched shafts for a bow. Every shot uses one.',
   [DIRT]: 'Soft earth. Fill gaps, build up, or wall things in.',
   [STONE]: 'Hard grey rock, the bones of the underground. Makes strong walls.',
@@ -6566,8 +6645,9 @@ function describe(key) {
     out.kind = [RECALL, WAYSTONE, COMPASS, BUCKET, WATER_BUCKET, LAVA_BUCKET, BOMB, ROPE].includes(key) ? 'Tool' : key === ORE_POTION || key === WARD_POTION || key === BREATH_POTION ? 'Potion' : key === FRUIT ? 'Food' : key === POTION ? 'Potion' : key === ARROW ? 'Ammo' : ORE_COLORS[key] ? 'Ore'
       : TILES[key].chest || [TABLE, ANVIL, ENCHANTER, BED].includes(key) ? 'Furniture' : 'Block';
     if (![RECALL, WAYSTONE, COMPASS].includes(key)) out.lines.push('You have ' + (player.inv[key] || 0));
+    if (EFFECT[key]) out.lines.push(EFFECT[key] === 'heal' ? 'Healing food and potions share a ' + USE_WAIT + ' second cooldown' : USE_WAIT + ' second cooldown');
     if (key === FRUIT) out.lines.push('Heals ' + Math.round(healing(FRUIT_HEAL)) + ' health');
-    if (key === POTION) out.lines.push('Heals ' + Math.round(healing(POTION_HEAL)) + ' health', POTION_WAIT + ' seconds between potions');
+    if (key === POTION) out.lines.push('Heals ' + Math.round(healing(POTION_HEAL)) + ' health');
     if (TILES[key].tier) out.lines.push('Needs ' + NEEDS[TILES[key].tier] + ' to mine');
     const uses = [...new Set(RECIPES.filter(r => r.grid.some(c => c && c[0] === key)).map(recipeName))];
     if (uses.length) out.lines.push('Used for: ' + uses.slice(0, 4).join(', ') + (uses.length > 4 ? ' and ' + (uses.length - 4) + ' more' : ''));
@@ -6859,16 +6939,17 @@ $('closeInv').onclick = () => { drag?.ghost?.remove(); drag = null; shopMode = f
 function eat() {
   if (!(player.inv[FRUIT] > 0)) return;
   if (player.hp >= maxHp()) { toast('Your health is full'); return; }
-  player.inv[FRUIT]--; player.hp = Math.min(maxHp(), player.hp + healing(FRUIT_HEAL));
+  if (cooling(FRUIT)) return;
+  player.inv[FRUIT]--; player.hp = Math.min(maxHp(), player.hp + healing(FRUIT_HEAL)); player.waits.heal = USE_WAIT;
   sfx.heart(); changed(); updateHotbar();
 }
 
 function drink() {
   if (!(player.inv[POTION] > 0)) return;
   if (player.hp >= maxHp()) { toast('Your health is full'); return; }
-  if (player.potionWait > 0) { toast('Wait ' + Math.ceil(player.potionWait) + 's before another potion'); return; }
+  if (cooling(POTION)) return;
   const healed = Math.min(healing(POTION_HEAL), maxHp() - player.hp);
-  player.inv[POTION]--; player.hp += healed; player.potionWait = POTION_WAIT;
+  player.inv[POTION]--; player.hp += healed; player.waits.heal = USE_WAIT;
   number(player.x + PW / 2, player.y, '+' + Math.round(healed), '#7ee08a');
   burst(player.x + PW / 2, player.y + PH / 2, '#ff8a96', 10, 3);
   sfx.heart(); changed(); updateHotbar(); updatePotion();
@@ -6883,6 +6964,7 @@ function useLabel() {
   if (key === 'star') return 'Use seed';
   if (wearable(key)) return key[0] === 'p' ? 'Call' : 'Wear';
   if (typeof key !== 'number') return 'Attack';
+  if (waitFor(key)) return 'Wait ' + waitFor(key) + 's';
   if (key === FRUIT) return 'Eat';
   if (key === RECALL) return 'Go home';
   if (key === WAYSTONE) return 'Waypoint';
@@ -6891,13 +6973,20 @@ function useLabel() {
   if (key === BUCKET) return 'Scoop';
   if (key === WATER_BUCKET || key === LAVA_BUCKET) return 'Pour';
   if (key === ORE_POTION || key === WARD_POTION || key === BREATH_POTION) return 'Drink';
-  if (key === POTION) return player.potionWait > 0 ? 'Wait ' + Math.ceil(player.potionWait) + 's' : 'Drink';
+  if (key === POTION) return 'Drink';
   return PLACEABLE.includes(key) ? 'Place' : 'Use';
 }
 // The action button shows the item in your hand; what it does is up to you to read from the item.
 let useSig = '';
 function updatePotion() {
-  const key = handKey(), wait = key === POTION && player.potionWait > 0 ? Math.ceil(player.potionWait) : 0;
+  const key = handKey(), wait = waitFor(key);
+  // hotbar places holding something on hold count down too
+  [...$('hotbar').children].forEach((b, i) => {
+    const left = waitFor(player.slots[i]), mark = b.querySelector('.cool');
+    if (!left) mark?.remove();
+    else if (!mark) b.append(el('b', { className: 'cool', textContent: left }));
+    else if (mark.textContent !== String(left)) mark.textContent = left;
+  });
   const near = nearItem(), item = near ? get(...near) : null, shown = item === BED_END ? BED : item;
   const sig = [key, player.pick, player.bow, player.wand, player.dressed.body, wait, shown].join('|');
   if (sig === useSig) return;
@@ -7639,7 +7728,9 @@ const NEWS = [
     'New worlds no longer have cut-off or floating trees by cave entrances.'] },
   { n: 12, notes: ['The Quests screen counts how many you have completed.',
     'Your total defense now shows at the top of the Inventory, beside your gold.'] },
-  { n: 13, notes: ['Defense is now a number: each piece of armor adds its own, and the total is under Wearing in the Inventory.'] }
+  { n: 13, notes: ['Defense is now a number: each piece of armor adds its own, and the total is under Wearing in the Inventory.'] },
+  { n: 14, notes: ['Food and potions now have a 20 second cooldown for each kind of effect. Healing items share one.',
+    'In newly generated worlds, biomes, the Keep and the Citadel are connected mazes with a few open halls.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
