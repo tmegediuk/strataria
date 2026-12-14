@@ -212,6 +212,11 @@
   #intro p { position: absolute; left: 0; right: 0; bottom: 24%; margin: 0; text-align: center; color: #fff; font-size: 19px; font-weight: 700; letter-spacing: .06em; opacity: 0; transition: opacity 1.2s; text-shadow: 0 1px 3px #000, 0 0 12px rgba(0,0,0,.8); }
   #intro.ready p { opacity: 1; }
   body.intro .hud { visibility: hidden; }
+  #talk { display: none; position: fixed; z-index: 30; left: 50%; bottom: max(24%, 150px); transform: translateX(-50%); width: min(92vw, 420px); box-sizing: border-box; padding: 14px 16px; background: rgba(24,18,14,.95); border: 2px solid #c9962f; border-radius: 14px; color: #f4ecd8; font: 15px/1.4 system-ui; }
+  #talk strong { color: #ffd45a; }
+  #talk p { margin: 8px 0; }
+  #talkButtons { display: flex; gap: 8px; justify-content: flex-end; }
+  #talkButtons button { padding: 9px 18px; border-radius: 9px; border: 0; background: #c9962f; color: #1a1208; font: 600 14px system-ui; }
 </style>
 </head>
 <body>
@@ -321,6 +326,11 @@
 <div class="hud" id="quests">
   <div class="row"><strong>Quests</strong><span id="questCount"></span><button id="closeQuests">Close</button></div>
   <div id="questList"></div>
+</div>
+<div id="talk">
+  <strong id="talkName"></strong>
+  <div id="talkLines"></div>
+  <div id="talkButtons"></div>
 </div>
 <div class="hud" id="lore">
   <div class="row"><strong>Lore notes</strong><button id="closeLore">Close</button></div>
@@ -546,6 +556,7 @@ const CHARMS = {
   tooth: { name: 'Leech tooth', note: 'every kill heals 4 health', color: '#e8dfcc' },
   tusk: { name: 'Boar tusk', note: 'strike 12% harder', color: '#c8a070' },
   // Made at a crafting table.
+  atlas: { name: 'Marlowe’s map charm', note: 'you see far further around you', color: '#e8c060' },
   pearl: { name: 'River pearl', note: 'hold your breath 12 seconds longer', color: '#cfe8ff' }
 };
 // Companions. Rare finds: one follows you at a time and fights beside you. range is how far it can strike from.
@@ -657,7 +668,7 @@ let mark = null, bombs = []; // your waypoint, and lit bombs
 let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
 // Story progress belongs to the world, not the character.
 let felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, citadelKey = false, worldName = 'World 1', slot = 1, storyTimer = 1;
-function resetStory() { felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); }
+function resetStory() { felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; }
 const QUESTS = [
   ['Forge a metal pickaxe at an anvil', () => player.pick >= 1],
   ['Silence what stirs beneath the surface', () => bossDead],
@@ -955,7 +966,7 @@ function openQuests() {
   story.unread = false; updateQuestBadge(); changed();
   const open = openSides(), done = story.sides.length - open.length;
   $('questCount').textContent = 'Completed: ' + player.questsDone;
-  $('questList').replaceChildren(el('h4', { textContent: 'Main story' }), ...mainCards(),
+  $('questList').replaceChildren(el('h4', { textContent: 'Travellers' }), pipCard(), el('h4', { textContent: 'Main story' }), ...mainCards(),
     el('h4', { textContent: 'Side quests' + (done ? ' · ' + done + ' done' : '') }),
     ...(open.length ? open.map(s => questCard(objective(s), [progress(s, s.have), 'Reward: ' + rewardText(s.reward)]))
       : [el('p', { className: 'hint', textContent: 'None at the moment. Notes turn up in treasure chests, and with every ' + NOTE_KILLS + ' creatures you defeat.' })]),
@@ -2062,6 +2073,7 @@ function tickTime(dt) {
   if (!was && isNight()) { trader = null; toast('Night falls'); maybeRaid(); }
   updateRaid(dt);
   updateTrader(dt);
+  updatePip(dt);
 }
 
 const homeStands = () => home && get(home.x, home.y) === BED;
@@ -2369,7 +2381,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ v: PLAN, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ pip, v: PLAN, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -2469,7 +2481,7 @@ function apply(w, p) {
   if (Array.isArray(w.bought)) bought = w.bought.filter(i => [0, 1, 2, 3].includes(i));
   setScale(w.v);
   citadelKey = w.citadelKey === true && HUGE;
-  loadStory(w.story); updateQuestBadge();
+  loadStory(w.story); loadPip(w.pip); updateQuestBadge();
   if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
   if (w.v < 3) buildArena();
   if (w.v < 4) buildPockets();
@@ -2981,7 +2993,7 @@ function reveal() {
   const px = Math.floor(player.x + PW / 2), py = Math.floor(player.y + PH / 2);
   if (seenAt === px + ',' + py) return;
   seenAt = px + ',' + py;
-  const keen = has('sight') ? 3 : 0, sight = SIGHT + keen, far = AIR_SIGHT + keen * 2;
+  const keen = (has('sight') ? 3 : 0) + (wears('atlas') ? 5 : 0), sight = SIGHT + keen, far = AIR_SIGHT + keen * 2;
   const fresh = (x, y) => {
     if (explored[idx(x, y)]) return;
     explored[idx(x, y)] = 1; changed(); stirLiquid(x, y); plot(x, y);
@@ -3167,7 +3179,7 @@ const mode = () => {
   return key === 'pick' ? 'dig' : key === 'bow' || key === 'wand' ? 'shoot' : player.weapon === 'sword' ? 'melee' : PLACEABLE.includes(key) && player.inv[key] > 0 ? 'place' : null;
 };
 const keys = new Set();
-const inMenu = () => ['news', 'menu', 'looks', 'inv', 'bag', 'chest', 'enchant', 'lore', 'quests', 'map'].some(id => ['flex', 'block'].includes($(id).style.display));
+const inMenu = () => ['news', 'menu', 'looks', 'inv', 'bag', 'chest', 'enchant', 'lore', 'quests', 'map', 'talk'].some(id => ['flex', 'block'].includes($(id).style.display));
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
@@ -3177,6 +3189,9 @@ canvas.addEventListener('pointerdown', e => {
     aimStick.id = e.pointerId; aimStick.next = 0; if (autoUse) use(); aimStick.from = { x: e.clientX, y: e.clientY }; aimStick.base = { ox: cursor.ox, oy: cursor.oy }; aimStick.rx = aimStick.ry = 0; moveAim(e);
   } else if (!pinch && Math.hypot(e.clientX - c.x, e.clientY - c.y) < 88) {
     stick.id = e.pointerId; stick.from = e.clientY; moveStick(e);
+  } else if (!pinch && !fingers.size && pipTap((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
+    meetPip();
+    return;
   } else if (!pinch && !fingers.size && shopTap((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
     openShop();
     return;
@@ -6314,6 +6329,232 @@ function paintTrader(now) {
     } });
 }
 
+// ---------- Pip Marlowe, mapmaker ----------
+// The first of the travellers. Pip camps on the surface, sends you after three lost map pages, then asks to be
+// walked to the Leaning Stone. Nothing here changes the world's tiles, so it works in worlds made before Pip.
+// step: 0 not met · 1 to 3 seeking that page · 4 ready to set off · 5 walking · 6 gone on their way
+const freshPip = () => ({ step: 0, holding: false, page: null, camp: 0, stone: 0 });
+let pip = freshPip(), guide = null, ambush = null, talking = null;
+const PIP_BANDS = [[.1, .18], [.2, .28], [.29, .37]], PAGE_GOLD = 40;
+const pipSide = () => rng(seed + 4111)() < .5 ? -1 : 1; // which side of the start the camp is on
+const compass = side => side < 0 ? 'west' : 'east';
+// the top of the ground in a column, as it stands now
+function groundAt(x) {
+  let y = Math.max(1, surface[x] - 8);
+  while (y < H - 3 && !TILES[get(x, y)]?.solid) y++;
+  return y;
+}
+// A dry, level, grassy place near a wanted column. Chosen once for a world and kept with it, so the camp
+// stays put however the hills are dug about later.
+function pipSites() {
+  if (pip.camp && pip.stone) return pip;
+  const level = want => {
+    let best = want, score = Infinity;
+    for (let x = want - 40; x <= want + 40; x++) {
+      if (x < 8 || x > W - 9) continue;
+      const here = groundAt(x);
+      let rough = Math.abs(x - want) * .08;
+      for (let d = -4; d <= 4; d++) {
+        const top = groundAt(x + d);
+        rough += Math.abs(top - here) * 3 + (get(x + d, top) === GRASS ? 0 : 1.5) + (isLiquid(get(x + d, top - 1)) ? 20 : 0);
+        for (let k = 1; k < 4; k++) if (!TILES[get(x + d, top + k)]?.solid) rough += 4; // no thin crusts over a cave
+      }
+      // and open country all round: no cliff or pit within a short walk
+      for (let d = -16; d <= 16; d++) { const drop = Math.abs(groundAt(x + d) - here); if (drop > 2) rough += 2 + drop; }
+      if (rough < score) { score = rough; best = x; }
+    }
+    return best;
+  };
+  const far = Math.min(75, Math.floor(W / 2) - 40), side = pipSide();
+  pip.camp = level(Math.floor(W / 2) + side * far); pip.stone = level(Math.floor(W / 2) - side * Math.min(90, Math.floor(W / 2) - 30));
+  return pip;
+}
+const campSpot = () => { const x = pipSites().camp; return { x, y: groundAt(x) }; };
+const stoneSpot = () => { const x = pipSites().stone; return { x, y: groundAt(x) }; };
+
+// Somewhere to lose a page: a ledge of open cave at about the right depth, within reach of the camp.
+function hidePage(n) {
+  const r = rng(seed + 977 + n * 131), [from, to] = PIP_BANDS[n], cx = pipSites().camp;
+  for (let i = 0; i < 6000; i++) {
+    const x = Math.max(8, Math.min(W - 9, cx + Math.floor((r() - .5) * 240))), y = Math.floor(H * (from + r() * (to - from)));
+    if (y < surface[x] + 14 || world[idx(x, y)] !== AIR || world[idx(x, y - 1)] !== AIR || !TILES[world[idx(x, y + 1)]]?.solid || (HUGE && inCitadel(x, y))) continue;
+    return { x, y };
+  }
+  return { x: cx, y: Math.floor(H * from) };
+}
+
+const PIP_LINES = {
+  meet: ['Oh, splendid, a person! Pip Marlowe, finest mapmaker of this or any parish.', 'I am not lost. My maps are. Three pages of them, to be exact.', 'I have marked the first spot on your map. I have certainly never been there.'],
+  pages: [
+    ['My page! Down there? Impossible, I never set foot... ah. That is my sandwich wrapper stuck to it.', 'Page two will be somewhere north. Which way is north? Never mind, I have marked it.'],
+    ['Marvellous. This one shows the Leaning Stone, the finest landmark there is.', 'Odd. Someone has scribbled "sorry" across it and signed it B. Coppervein.', 'One page left. It is deeper than I care to admit having wandered.'],
+    ['All three, and they line up! The Leaning Stone is the one fixed point of my whole career.', 'Come and see me again and we will walk there together.']
+  ],
+  go: ['Walk me to the Leaning Stone? I know the way perfectly.', 'Which is exactly why you should go first.'],
+  arrive: ['There it is! It is... in several pieces. So that is what Coppervein was sorry about.', 'With no landmark left, a mapmaker can only do one thing: head due north.', 'Take my lucky map charm. You will get far more use from it than I did.'],
+  wait: [['Still looking? No hurry. I am very comfortably not lost.'], ['The page is marked on your map. My own map, so allow for some error.']]
+};
+
+function talk(lines, buttons) {
+  stopInput();
+  talking = buttons || [['Right', null]];
+  $('talkName').textContent = 'Pip Marlowe';
+  $('talkLines').replaceChildren(...lines.map(l => el('p', { textContent: l })));
+  $('talkButtons').replaceChildren(...talking.map(([label, act]) => el('button', { textContent: label, onclick: () => { $('talk').style.display = 'none'; act?.(); } })));
+  $('talk').style.display = 'block';
+}
+const pipNews = text => { story.unread = true; toast(text); updateQuestBadge(); changed(); };
+function meetPip() {
+  const stage = pip.step;
+  if (stage === 0) { pip.step = 1; pip.page = hidePage(0); pipNews('New quest: Pip’s lost pages'); saveNow(); talk(PIP_LINES.meet, [['I’ll find it', null]]); return; }
+  if (stage <= 3) {
+    if (!pip.holding) { talk(PIP_LINES.wait[Math.floor(Math.random() * 2)]); return; }
+    player.gold += PAGE_GOLD * stage; player.inv[POTION] = (player.inv[POTION] || 0) + 1;
+    pip.holding = false; pip.step++; pip.page = pip.step <= 3 ? hidePage(pip.step - 1) : null;
+    countQuest(); updateHotbar(); sfx.coin(); pipNews('Page returned: +' + PAGE_GOLD * stage + ' gold and a potion'); saveNow();
+    talk(PIP_LINES.pages[stage - 1]);
+    return;
+  }
+  if (stage === 4) talk(PIP_LINES.go, [['Let’s go', () => { pip.step = 5; pipNews('Walk Pip to the Leaning Stone'); saveNow(); }], ['Not yet', null]]);
+  else if (stage === 5) talk(['Lead on! I am right behind you, give or take.']);
+}
+function farewell() {
+  pip.step = 6; guide.leaving = 6; ambush = null;
+  grantGear('c:atlas'); countQuest(); pipNews('Pip sets off due north, heading ' + compass(-pipSide())); saveNow();
+}
+
+function updatePip(dt) {
+  if (pip.step === 6 && !(guide?.leaving > 0)) { guide = null; return; }
+  const camp = campSpot(), px = player.x + PW / 2, py = player.y + PH / 2;
+  if (!guide) guide = { x: camp.x + 1.1, y: camp.y - 1.61, w: .8, h: 1.6, vy: 0, dir: 0, left: false, stuck: 0, grounded: true };
+  const g = guide, gap = Math.hypot(px - g.x - .4, py - g.y - .8);
+  if (pip.page && !pip.holding && Math.hypot(px - pip.page.x - .5, py - pip.page.y) < 1.7) {
+    pip.holding = true; sfx.heart(); pipNews('You found a map page. Take it back to Pip'); saveNow();
+  }
+  g.dir = 0;
+  if (g.leaving > 0) { g.leaving -= dt; g.dir = -pipSide(); }
+  else if (pip.step === 5) {
+    // Follows you. Left far behind, Pip goes back to camp; merely stuck, Pip turns up beside you.
+    if (gap > 45) { g.x = camp.x + 1.1; g.y = camp.y - 1.61; g.vy = 0; g.stuck = 0; }
+    else if (gap > 2.4) {
+      g.dir = Math.sign(px - g.x - .4);
+      g.stuck = gap > 8 ? g.stuck + dt : 0;
+      if ((g.stuck > 2.5 || gap > 18) && player.grounded && !hits(player.x, player.y + PH - 1.61, .8, 1.6)) { g.x = player.x; g.y = player.y + PH - 1.61; g.vy = 0; g.stuck = 0; }
+    }
+    updateAmbush();
+  } else { // at camp
+    const home = camp.x + 1.1;
+    if (Math.abs(g.x - home) > 30 || Math.abs(g.y - camp.y) > 20) { g.x = home; g.y = camp.y - 1.61; g.vy = 0; }
+    else if (Math.abs(g.x - home) > 1.5) g.dir = Math.sign(home - g.x);
+  }
+  if (g.dir) g.left = g.dir < 0; else g.left = px < g.x + .4;
+  g.vy = Math.min(g.vy + GRAVITY * dt, 20);
+  const speed = g.leaving > 0 ? 3 : Math.min(7, 2 + gap * .7), nx = g.x + g.dir * speed * dt;
+  if (g.dir) {
+    if (!hits(nx, g.y, g.w, g.h)) g.x = nx;
+    else if (g.grounded) { const lift = [.52, 1.02].find(l => !hits(nx, g.y - l, g.w, g.h)); if (lift) { g.x = nx; g.y -= lift; } else g.vy = -12; }
+    else if (g.vy < 0 && !hits(nx, g.y - .2, g.w, g.h)) { g.x = nx; g.y -= .2; }
+  }
+  const ny = g.y + g.vy * dt, feet = g.vy > 0 ? g.y + g.h : undefined, blocked = v => hits(g.x, v, g.w, g.h, feet);
+  g.grounded = false;
+  if (!blocked(ny)) g.y = ny;
+  else { g.grounded = g.vy > 0; g.y = slide(g.y, ny, blocked); g.vy = 0; }
+}
+// Something lives in the rubble. See it off and Pip has arrived.
+function updateAmbush() {
+  const stone = stoneSpot(), px = player.x + PW / 2, py = player.y + PH / 2;
+  const off = Math.hypot(px - stone.x, py - stone.y);
+  if (off > 40) { ambush = null; return; }
+  if (!ambush) {
+    if (off > 9 || Math.hypot(guide.x - stone.x, guide.y - stone.y) > 16) return;
+    ambush = [-7, -4, 5, 8].map((d, i) => makeMob(i === 3 ? 'shade' : 'slime', stone.x + d, groundAt(stone.x + d) - 2, true));
+    mobs.push(...ambush); toast('Something stirs in the rubble!'); sfx.spit();
+  } else if (!ambush.some(m => mobs.includes(m)) && off < 14) talk(PIP_LINES.arrive, [['Safe travels', farewell]]);
+}
+const onPip = (x, y) => guide && pip.step < 6 && x > guide.x - .9 && x < guide.x + guide.w + .9 && y > guide.y - 1.2 && y < guide.y + guide.h + .6
+  && Math.hypot(guide.x - player.x, guide.y - player.y) < 9;
+function pipTap(x, y) {
+  if (!onPip(x, y)) return false;
+  const body = x > guide.x && x < guide.x + guide.w && y > guide.y && y < guide.y + guide.h;
+  return body || !(mode() === 'place' && inReach(Math.floor(x), Math.floor(y)) && canPlace(Math.floor(x), Math.floor(y)));
+}
+
+function paintPip(now) {
+  const g = guide, walking = g.dir !== 0 && g.grounded;
+  const { box, oval, line, curve, poly } = art;
+  person({ walk: walking ? Math.floor(Math.abs(g.x) * 1.6) % 4 : undefined, breathe: Math.floor(now / 650) % 2, skin: '#e8b088', hair: '#b85a24', shirt: '#2f8a86', pants: '#6a5238', boot: '#3a2618', legs: 4, torso: 5, head: 5,
+    clothe: ({ neck, crown, hip }) => {
+      box(-6.4, neck - 1.6, 2, 7, .8, '#e8dcb8'); box(-4.8, neck - 2.6, 1.8, 7.4, .8, '#f4ecd0'); line([[-6.4, neck + 1.6], [-3, neck + 1.6]], '#b0402a', .7); // rolled maps
+      line([[-2.8, neck + .4], [2.2, hip - 1]], '#3a2a1c', .8); box(.8, hip - 2, 2.6, 2.4, .6, '#8a6236');
+      box(-.6, neck - .4, 3.6, 1.5, .6, '#e0b050'); // scarf
+      for (const x of [.5, 2.6]) { oval(x, crown + 2.9, 1, 1, '#3a2a1c'); oval(x, crown + 2.9, .65, .65, '#d8f2ff'); P('#1a1310', snap(x), snap(crown + 2.7), .5, .5); }
+      oval(-.2, crown + .5, 5.4, 1.2, '#8a6a3a'); blobPath([[-2.8, crown + .5], [-2.4, crown - 2.4], [.2, crown - 3.2], [2.8, crown + .4]], lit('#a8844a', -3, crown - 3, 6, 4));
+      poly([[-1.8, crown - 1.4], [-4.2, crown - 4.8], [-.4, crown - 2.2]], '#d8503a'); // feather
+    } });
+}
+// camp, landmark and lost page
+function drawPip() {
+  const now = performance.now(), known = (x, y) => inside(x, y) && explored[idx(x, y)];
+  const at = (x, y) => [x * TS - camX, y * TS - camY];
+  const poly = (color, ...pts) => { ctx.fillStyle = color; ctx.beginPath(); pts.forEach(([a, b], i) => ctx[i ? 'lineTo' : 'moveTo'](a, b)); ctx.closePath(); ctx.fill(); };
+  const camp = campSpot();
+  if (pip.step < 6 && known(camp.x, camp.y - 1)) {
+    const [x, y] = at(camp.x, camp.y), u = TS / 8;
+    ctx.strokeStyle = '#2a1d12'; ctx.lineWidth = u * .7;
+    poly('#b8603a', [x - 22 * u, y], [x - 12 * u, y - 17 * u], [x - 2 * u, y]); poly('#8a4428', [x - 12 * u, y - 17 * u], [x - 2 * u, y], [x - 8 * u, y]);
+    poly('#24140c', [x - 15 * u, y], [x - 12 * u, y - 9 * u], [x - 9 * u, y]);
+    ctx.beginPath(); ctx.moveTo(x - 12 * u, y - 17 * u); ctx.lineTo(x - 12 * u, y - 22 * u); ctx.stroke();
+    poly('#e0b050', [x - 12 * u, y - 22 * u], [x - 5 * u, y - 20 * u], [x - 12 * u, y - 18 * u]);
+    const fx = x + 22 * u, flick = Math.sin(now / 90) * u;
+    ctx.fillStyle = '#4a3020'; ctx.fillRect(fx - 4 * u, y - 1.6 * u, 8 * u, 1.6 * u);
+    poly('#ff7a2a', [fx - 3 * u, y - u], [fx + flick, y - 8 * u], [fx + 3 * u, y - u]); poly('#ffd060', [fx - 1.6 * u, y - u], [fx - flick * .5, y - 5 * u], [fx + 1.6 * u, y - u]);
+    for (let i = 0; i < 3; i++) { const k = (now / 2200 + i / 3) % 1; ctx.fillStyle = `rgba(200,200,205,${(.4 * (1 - k)).toFixed(2)})`; ctx.beginPath(); ctx.arc(fx + Math.sin(k * 6) * 3 * u, y - (10 + k * 40) * u, (1.5 + k * 3) * u, 0, 7); ctx.fill(); }
+  }
+  const stone = stoneSpot();
+  if (known(stone.x, stone.y - 1)) {
+    const [x, y] = at(stone.x + .5, stone.y), u = TS / 8;
+    poly('#3a2c22', [x - 20 * u, y], [x - 6 * u, y - 2.5 * u], [x + 8 * u, y - 2.5 * u], [x + 22 * u, y]);
+    poly('#8a8578', [x - 6 * u, y], [x - 7 * u, y - 13 * u], [x - 3 * u, y - 10 * u], [x + u, y - 15 * u], [x + 4 * u, y - 7 * u], [x + 5 * u, y]);
+    poly('#6a665c', [x + u, y - 15 * u], [x + 4 * u, y - 7 * u], [x + 5 * u, y], [x + u, y]);
+    poly('#9a958a', [x + 9 * u, y], [x + 11 * u, y - 5 * u], [x + 18 * u, y - 4 * u], [x + 19 * u, y]);
+    poly('#7a766c', [x - 18 * u, y], [x - 16 * u, y - 4 * u], [x - 11 * u, y - 3 * u], [x - 10 * u, y]);
+  }
+  if (pip.page && !pip.holding) {
+    const [x, y] = at(pip.page.x + .5, pip.page.y + .45 + Math.sin(now / 350) * .12), u = TS / 8;
+    ctx.fillStyle = `rgba(255,220,120,${(.22 + .1 * Math.sin(now / 200)).toFixed(2)})`; ctx.beginPath(); ctx.arc(x, y, 7 * u, 0, 7); ctx.fill();
+    ctx.fillStyle = '#2a1d12'; ctx.fillRect(x - 3.4 * u, y - 4.2 * u, 6.8 * u, 8.4 * u); ctx.fillStyle = '#f4ecd0'; ctx.fillRect(x - 2.8 * u, y - 3.6 * u, 5.6 * u, 7.2 * u);
+    ctx.fillStyle = '#8a6236'; for (const dy of [-2, 0, 2]) ctx.fillRect(x - 1.8 * u, y + dy * u, 3.6 * u, .7 * u); ctx.fillStyle = '#c23a30'; ctx.fillRect(x + .6 * u, y - 3 * u, 1.4 * u, 1.4 * u);
+  }
+  if (guide && known(Math.floor(guide.x + .4), Math.floor(guide.y + .8))) {
+    const x = guide.x * TS - camX, y = guide.y * TS - camY, w = guide.w * TS, h = guide.h * TS;
+    stamp(() => paintPip(now), x + w / 2, y + h, guide.left);
+    const news = pip.step === 0 || pip.holding || pip.step === 4;
+    ctx.fillStyle = news ? '#ffd45a' : '#fff'; ctx.font = news ? 'bold 13px system-ui' : '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(news ? 'Pip  !' : 'Pip', x + w / 2, y - TS * .55);
+  }
+}
+// where Pip's business takes you, for the maps: [x, y, name]
+function pipMarks() {
+  const list = [];
+  if (pip.step < 6) { const c = campSpot(); list.push([c.x, c.y - 1, pip.step ? 'Pip’s camp' : 'Smoke']); }
+  if (pip.page && !pip.holding) list.push([pip.page.x, pip.page.y, 'Map page']);
+  if (pip.step === 5) { const t = stoneSpot(); list.push([t.x, t.y - 1, 'Leaning Stone']); }
+  return list;
+}
+function pipCard() {
+  if (pip.step === 0) return questCard('A stranger', ['Someone has made camp to the ' + compass(pipSide()) + '. Go and say hello.']);
+  if (pip.step === 6) return el('div', { className: 'done', textContent: '✓ Pip’s lost pages' });
+  if (pip.step === 4) return questCard('The Leaning Stone', ['Talk to Pip at camp when you are ready to set off.']);
+  if (pip.step === 5) return questCard('The Leaning Stone', ['Walk Pip there. It is marked on your map.']);
+  return questCard('Pip’s lost pages (' + pip.step + ' of 3)', [pip.holding ? 'Take the page back to Pip at camp.' : 'Find the page. It is marked on your map.']);
+}
+function loadPip(s) {
+  pip = freshPip(); guide = null; ambush = null;
+  if (!s || !Number.isInteger(s.step) || s.step < 0 || s.step > 6) return;
+  pip.step = s.step; pip.holding = s.holding === true && s.step >= 1 && s.step <= 3;
+  for (const k of ['camp', 'stone']) if (Number.isInteger(s[k]) && s[k] >= 8 && s[k] < W - 8) pip[k] = s[k];
+  if (pip.step >= 1 && pip.step <= 3) pip.page = Number.isInteger(s.page?.x) && Number.isInteger(s.page?.y) && inside(s.page.x, s.page.y) ? { x: s.page.x, y: s.page.y } : hidePage(pip.step - 1);
+}
+
 // ---------- Jetpacks ----------
 // A pack on the back: tanks, a frame and nozzles, with a flame while it burns and a small blue one while you drift down.
 const PACK = { patch: { w: .52, tanks: 1, trim: '#6a5a40', rivets: true }, silver: { w: .64, tanks: 2, trim: '#8a96a8', glow: '#aee0ff' }, ember: { w: .74, tanks: 2, trim: '#5a2410', glow: '#ffb04a', fins: true } };
@@ -6455,6 +6696,7 @@ function draw() {
 
   if (darkness() > 0) drawNightGround(); else drawGround(ctx);
   drawPerches();
+  drawPip();
   if (trader) {
     const x = trader.x * TS - camX, y = trader.y * TS - camY, w = trader.w * TS, h = trader.h * TS;
     if (explored[idx(Math.floor(trader.x + .4), Math.floor(trader.y + .8))]) {
@@ -7767,6 +8009,7 @@ function drawMinimap() {
   if (homeStands()) dot(home.x, home.y, '#ff6a6a');
   if (mark) dot(Math.floor(mark.x), Math.floor(mark.y), '#7dffc8');
   if (trader) dot(Math.floor(trader.x + trader.w / 2), Math.floor(trader.y + trader.h / 2), '#c8a0ff');
+  for (const [x, y] of pipMarks()) dot(x, y, '#ffd45a');
   dot(Math.floor(px), Math.floor(py), '#fff');
 }
 
@@ -7784,6 +8027,7 @@ function mapMarkers() {
   if (homeStands()) marks.push([home.x, home.y, 'Home', '#ff8a8a', true]);
   if (mark) marks.push([mark.x, mark.y, 'Waypoint', '#7dffc8', true]);
   if (trader) marks.push([trader.x, trader.y, 'Trader', '#c8a0ff', true]);
+  for (const [x, y, name] of pipMarks()) marks.push([x, y, name, '#ffd45a', true]);
   marks.push([player.x + PW / 2, player.y + PH / 2, 'You', '#fff', true]);
   return marks;
 }
@@ -8086,7 +8330,9 @@ const NEWS = [
   { n: 17, notes: ['Creatures look meaner the deeper you go, and are quicker and keener to come after you.',
     'Each boss you beat for the first time now makes them noticeably stronger.'] },
   { n: 18, notes: ['Deeper creatures are calmer: a little slower, quicker to give up the chase and less often leaping.',
-    'Beating a boss strengthens them by the same amount as it used to.'] }
+    'Beating a boss strengthens them by the same amount as it used to.'] },
+  { n: 19, notes: ['A traveller has made camp on the surface: Pip Marlowe, mapmaker, who could use a hand.',
+    'Look for Pip in your Quests. Works in the world you already have.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
