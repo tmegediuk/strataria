@@ -137,7 +137,11 @@
   #inv .headRow h4 { margin: 0; }
   .headRow button { padding: 6px 14px; font-size: 13px; }
   #toast { z-index: 4; }
-  @media (min-width: 600px) { .slots, #invBar { grid-template-columns: repeat(10, 42px); } }
+  @media (min-width: 600px) { #invBar { grid-template-columns: repeat(10, 42px); } }
+  .pages { display: flex; justify-content: center; gap: 6px; margin-top: 6px; }
+  #inv .pages button { width: 46px; padding: 5px 0; font-size: 12px; opacity: .45; }
+  #inv .pages button.used { opacity: 1; }
+  #inv .pages button.on { background: #8a5a2c; opacity: 1; }
   @media (max-height: 500px) and (min-width: 640px) { /* sideways: what is selected sits beside your bags */
     #inv { flex-direction: row; gap: 10px; }
     #inv > #invHead { width: 210px; overflow: auto; }
@@ -268,6 +272,7 @@
       <p id="chestNote"></p>
       <div class="headRow"><h4 id="chestName">Chest</h4><button id="takeAll">Take all</button></div>
       <div class="slots" id="chestGrid"></div>
+      <div class="pages" id="chestPages"></div>
     </div>
     <div id="invShop">
       <div id="shopQuests"></div>
@@ -284,6 +289,7 @@
     <div class="slots" id="invBar"></div>
     <div class="headRow"><h4>Backpack</h4><button id="sortPack">Sort</button></div>
     <div class="slots" id="invPack"></div>
+    <div class="pages" id="packPages"></div>
     <div id="items"></div>
     <div id="fusion"></div>
   </div>
@@ -8038,6 +8044,9 @@ function el(tag, props, ...children) {
 // Every item has a place: the first ten places are the hotbar, the rest the backpack.
 // A key is a block or material id, 's:' plus a sword, 'bow' or 'wand'.
 const BAR = 10;
+// The backpack and chests are the same size however full they are: a page of boxes, and a few pages.
+const PACK_PAGE = 35, PACK_PAGES = 4, CHEST_PAGE = 21, CHEST_PAGES = 4;
+let packPage = 0, chestPage = 0;
 const armorDef = () => PART_KEYS.reduce((n, k) => n + (player.dressed[k] ? ARMOR[player.dressed[k]].def * PARTS[k].share : 0), 0) + (player.temper?.armor || 0) * TEMPER_GUARD / 100;
 const wornPiece = part => player.dressed[part] ? ARMOR[player.dressed[part]] : undefined;
 // Gear that is being worn sits in its own place, not in the bags.
@@ -8057,6 +8066,11 @@ function sortSlots() {
     if (slots.includes(key)) continue;
     const free = slots.indexOf(null);
     slots[free < 0 ? slots.length : free] = key;
+  }
+  // the backpack has a set number of places: anything stranded past the end comes back into a free one
+  for (let i = BAR + PACK_PAGE * PACK_PAGES; i < slots.length; i++) {
+    const free = slots.indexOf(null);
+    if (slots[i] !== null && free >= 0 && free < i) { slots[free] = slots[i]; slots[i] = null; }
   }
   while (slots.length > BAR && slots.at(-1) === null) slots.pop();
 }
@@ -8430,8 +8444,6 @@ function renderInv() {
       (canHand(q) ? 'Hand over ' : 'Needs ') + wantsText(q) + (side ? ' · side quest' : ' · story')))] : []));
     $('shopSold').replaceChildren(...(sold.length ? sold.map(([key, n, extra], i) => shelf(typeof key === 'string' ? gearInfo(key, n, extra).icon() : icon(key), backPrice(sold[i]) + 'g', 'back:' + i, false)) : [el('small', { textContent: 'Nothing yet' })]));
   }
-  // a row or so of empty places is always there to drag into
-  const size = BAR + Math.ceil((Math.max(0, player.slots.length - BAR) + 3) / gridCols()) * gridCols();
   const place = i => {
     const b = slotButton(player.slots[i] ?? null);
     b.dataset.slot = i;
@@ -8452,8 +8464,17 @@ function renderInv() {
     el('div', { className: 'wrow' }, ...['wings', 'charm0', 'charm1', 'charm2'].map(wornSlot)),
     defenseLine());
   $('invBar').replaceChildren(...Array.from({ length: BAR }, (_, i) => place(i)));
-  $('invPack').replaceChildren(...Array.from({ length: size - BAR }, (_, i) => place(BAR + i)));
+  $('invPack').replaceChildren(...Array.from({ length: PACK_PAGE }, (_, i) => place(BAR + packPage * PACK_PAGE + i)));
+  pageButtons('packPages', 'pack', PACK_PAGES, packPage, i => player.slots.slice(BAR + i * PACK_PAGE, BAR + (i + 1) * PACK_PAGE).some(key => key !== null), i => { packPage = i; });
   renderGear(); renderInfo();
+}
+function pageButtons(box, name, pages, now, used, turn) {
+  $(box).replaceChildren(...Array.from({ length: pages }, (_, i) => {
+    const b = el('button', { className: (i === now ? 'on' : '') + (used(i) ? ' used' : ''), textContent: i + 1, onclick: () => { turn(i); inspect = null; confirmSell = null; tossing = null; renderInv(); } });
+    b.setAttribute('aria-label', (name === 'pack' ? 'Backpack' : 'Chest') + ' page ' + (i + 1));
+    if (name === 'pack') b.dataset.page = i; // something dropped here moves to that page
+    return b;
+  }));
 }
 // from is a bag place (a number) or the name of a worn place.
 function startDrag(e, from) {
@@ -8481,7 +8502,13 @@ function tapSlot(from) {
 }
 function dropSlot(from, key, target) {
   if (!target) return;
-  const spot = target.dataset.worn, to = Number(target.dataset.slot), chest = !!target.closest('#invChest');
+  let spot = target.dataset.worn, to = Number(target.dataset.slot), chest = !!target.closest('#invChest');
+  if (target.dataset.page !== undefined) { // the first free box on that page
+    const first = BAR + Number(target.dataset.page) * PACK_PAGE;
+    to = Array.from({ length: PACK_PAGE }, (_, i) => first + i).find(i => (player.slots[i] ?? null) === null);
+    if (to === undefined) { toast('That page is full'); return; }
+    packPage = Number(target.dataset.page);
+  }
   if (inChest(from)) {
     if (!chest) takeTo(from.slice(6), spot || to);
   } else if (chest) store(from);
@@ -8503,7 +8530,7 @@ function endDrag(e) {
   drag = null; ghost?.remove();
   if (e.type !== 'pointerup') return;
   if (!ghost) tapSlot(from);
-  else dropSlot(from, key, document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-slot], [data-worn], #invChest'));
+  else dropSlot(from, key, document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-slot], [data-worn], [data-page], #invChest'));
   renderInv();
 }
 addEventListener('pointerup', endDrag);
@@ -8518,7 +8545,7 @@ function openInv() { saveNow(); stopInput(); inspect = null; confirmSell = null;
 function openShop() { shopMode = true; chestMode = false; openInv(); }
 $('openInv').onclick = () => { shopMode = chestMode = false; openInv(); };
 $('closeInv').onclick = () => { drag?.ghost?.remove(); drag = null; shopMode = chestMode = false; $('inv').style.display = 'none'; saveNow(); };
-$('sortPack').onclick = () => { tidyPack(); inspect = null; confirmSell = null; tossing = null; sfx.tick(); renderInv(); };
+$('sortPack').onclick = () => { tidyPack(); packPage = 0; inspect = null; confirmSell = null; tossing = null; sfx.tick(); renderInv(); };
 
 // ---------- Putting the backpack in order ----------
 // Like sits with like, the best first. The hotbar is left exactly as you set it.
@@ -8645,7 +8672,7 @@ function openChest(x, y) {
   }
   chestNote(x, y); questSearch(x, y);
   $('chestName').textContent = TILES[get(x, y)].name;
-  shopMode = false; chestMode = true; openInv(); sfx.place();
+  shopMode = false; chestMode = true; chestPage = 0; openInv(); sfx.place();
   // A pocket's own chests have notes tucked in them: one in the western half, one in the eastern.
   const p = pocketAt(x, y), found = p && p.lore && get(x, y) === p.chest ? 1 + POCKETS.findIndex(q => q.key === p.key) * 2 + (x < p.cx ? 0 : 1) : 0;
   $('chestNote').textContent = found && addNote(found) ? NOTES[found][0] + ': “' + NOTES[found][1] + '”' : '';
@@ -8656,7 +8683,6 @@ function openChest(x, y) {
 }
 // A chest holds stacks by item number, gold, a found sword, gear lying in it ('g:…') and gear you put there yourself ('m:…').
 const inChest = ref => typeof ref === 'string' && ref.startsWith('chest:');
-const gridCols = () => matchMedia('(min-width: 600px)').matches ? 10 : 7;
 const goldIcon = () => iconOf(g => { const b = brush(g); b.oval(16, 17, 12, 12, '#8a5a18'); b.oval(16, 16, 11, 11, '#f0c040'); b.oval(16, 16, 7, 7, '#ffdc6a'); b.oval(12, 12, 3, 3, '#fff3c0'); });
 const gearOf = id => /^[gm]:/.test(id) ? gearParts(id.slice(2)) : null;
 function take(key) {
@@ -8694,6 +8720,7 @@ function store(ref) {
   const key = refKey(ref), box = held();
   if (key === null) return false;
   if (!canStore(key)) { toast('That stays with you'); return false; }
+  if (Object.keys(box).length >= CHEST_PAGE * CHEST_PAGES && !(typeof key === 'number' && box[key])) { toast('This chest is full'); return false; }
   if (typeof key === 'number') { box[key] = (box[key] || 0) + player.inv[key]; player.inv[key] = 0; }
   else {
     const info = sellOf(key), gear = ['sword', 'bow', 'wand'].includes(info.key) ? info.key + ':' + info.n : info.key;
@@ -8737,9 +8764,10 @@ function chestRank(id) {
 }
 function renderChest() {
   const ids = Object.keys(held()).sort((a, b) => { const x = chestRank(a), y = chestRank(b); return x[0] - y[0] || x[1] - y[1]; });
-  const size = Math.ceil((ids.length + 1) / gridCols()) * gridCols();
-  $('chestGrid').replaceChildren(...Array.from({ length: size }, (_, i) => {
-    const id = ids[i];
+  chestPage = Math.min(chestPage, CHEST_PAGES - 1);
+  pageButtons('chestPages', 'chest', CHEST_PAGES, chestPage, i => ids.length > i * CHEST_PAGE, i => { chestPage = i; });
+  $('chestGrid').replaceChildren(...Array.from({ length: CHEST_PAGE }, (_, i) => {
+    const id = ids[chestPage * CHEST_PAGE + i];
     if (id === undefined) return el('button', { className: 'slot empty' });
     const b = chestButton(id), ref = 'chest:' + id;
     b.dataset.chest = id;
@@ -9438,7 +9466,8 @@ const NEWS = [
   { n: 26, notes: ['Each wand now has its own spell: a sputtering spark, a frost shard and a void orb. Thrown blades have new shapes too.'] },
   { n: 27, notes: ['Better jetpacks are now much faster: the silver and ember packs climb quicker and fly sideways faster.'] },
   { n: 28, notes: ['Chests now open in the same screen as your inventory. Drag things in and out, including your own gear.',
-    'Inventory boxes are smaller, and a new Sort button groups your backpack without touching your hotbar.'] }
+    'Inventory boxes are smaller, and a new Sort button groups your backpack without touching your hotbar.'] },
+  { n: 29, notes: ['The backpack and chests are now a fixed size, with numbered pages underneath.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
