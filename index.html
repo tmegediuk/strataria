@@ -367,7 +367,7 @@ const CHEST = 20, VINE_CHEST = 21, SUN_CHEST = 22, MIRE_CHEST = 23, FROST_CHEST 
 const MOSS = 26, SAND = 27, SNOW = 28, MUD = 29, BRICK = 30, VINE = 31, CACTUS = 32, REED = 33, ICICLE = 34, SCONCE = 35, BUSH = 36, FRUIT = 37;
 const WOOD_WALL = 38, STONE_WALL = 39, PLATFORM = 40, DOOR = 41, DOOR_TOP = 42, STAIR_R = 43, STAIR_L = 44, ROOF_R = 45, ROOF_L = 46, BED = 47, ARROW = 48, ENCHANTER = 49, POTION = 50, WATER = 51, LAVA = 52, OBSIDIAN = 53;
 const CBRICK = 54, CGATE = 55, SPIKES = 56, DARTER = 57, VENT = 58, CCHEST = 59, BANNER = 60;
-const GEL = 61, FANG = 62, HIDE = 63, ESSENCE = 64, SAC = 65, SHELL = 66, GLAND = 67, SHARD = 68, PLATE = 69, CREST = 70, STEEL = 71, BED_END = 72, RECALL = 73, ROPE = 74, WAYSTONE = 75, COMPASS = 76, BOMB = 77, BUCKET = 78, WATER_BUCKET = 79, LAVA_BUCKET = 80, ORE_POTION = 81, WARD_POTION = 82, BREATH_POTION = 83;
+const GEL = 61, FANG = 62, HIDE = 63, ESSENCE = 64, SAC = 65, SHELL = 66, GLAND = 67, SHARD = 68, PLATE = 69, CREST = 70, STEEL = 71, BED_END = 72, RECALL = 73, ROPE = 74, WAYSTONE = 75, COMPASS = 76, BOMB = 77, BUCKET = 78, WATER_BUCKET = 79, LAVA_BUCKET = 80, ORE_POTION = 81, WARD_POTION = 82, BREATH_POTION = 83, NOTICE = 84;
 // Pools lie still: they never flow, and a block placed into one takes its place.
 const isLiquid = t => t === WATER || t === LAVA;
 // A potion heals far more than fruit, but you can't gulp them one after another.
@@ -438,7 +438,8 @@ const TILES = [
   { name: 'Bed', solid: false, time: .8, gives: BED }, // the foot of a bed; BED is its head
   { name: 'Homing stone', solid: false, time: 0, gives: 0 }, // carried, never placed
   { name: 'Rope', solid: false, time: .15, gives: ROPE },
-  ...['Waypoint stone', 'Treasure compass', 'Bomb', 'Bucket', 'Water bucket', 'Lava bucket', 'Ore-sight potion', 'Lava ward potion', 'Water-breathing potion'].map(name => ({ name, solid: false, time: 0, gives: 0 }))
+  ...['Waypoint stone', 'Treasure compass', 'Bomb', 'Bucket', 'Water bucket', 'Lava bucket', 'Ore-sight potion', 'Lava ward potion', 'Water-breathing potion'].map(name => ({ name, solid: false, time: 0, gives: 0 })),
+  { name: 'Notice', solid: false, time: Infinity, gives: 0 } // nailed up outside the Citadel gatehouse
 ];
 // Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
 const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
@@ -1017,6 +1018,24 @@ function loadStory(s) {
 }
 
 // Standing stones can be read.
+// The board outside the gatehouse says why the way is shut, and how far off the key still is.
+function readNotice() {
+  const when = citadelKey ? 'You carry the key. The gate waits at the foot of the shaft.'
+    : !GATED ? (quest < KEY_QUEST ? 'The key is earned from the quests in your Menu. Press on with them first.' : 'The key comes with this quest: ' + QUESTS[KEY_QUEST][0] + '.')
+    : !bossDead ? 'You are not ready. First quiet what stirs beneath the surface. The key comes much later.'
+    : story.step >= gateAt(2) && chapterOpen(2) ? 'The time has come. Look in Quests: the trader can make you a key.'
+    : 'Not yet. The key comes in the third chapter of your quests. Carry on with them, and come back.';
+  talk(['THE CITADEL LIES BELOW. Its gate is locked, and what keeps watch behind it is no work for a newcomer.', when], [['Got it', null]], 'A weathered notice');
+}
+// One on each outer wall, so it is found from either side. Older worlds get theirs when they are opened.
+function postNotices() {
+  const c = HUGE ? citadel() : null;
+  if (!c) return;
+  for (const [x, wall] of [[c.gateX - 6, c.gateX - 5], [c.gateX + 8, c.gateX + 7]]) {
+    const y = Math.min(surface[x], surface[wall]) - 1;
+    if ([AIR, TRUNK, LEAVES].includes(get(x, y)) && get(wall, y) === BRICK) world[idx(x, y)] = NOTICE; // never over anything you built
+  }
+}
 function readStone(y) { addNote(y < H / 2 ? 0 : 11); openLore(); }
 function gainSword(key) {
   if (!player.uniques.includes(key)) player.uniques.push(key);
@@ -1125,6 +1144,7 @@ function generate(newSeed) {
   buildPockets();
   buildHollow();
   buildCitadel();
+  postNotices();
   openCaveMouths();
   tidyTrees(trees);
   fillPools();
@@ -2518,6 +2538,7 @@ function apply(w, p) {
   if (Array.isArray(w.bought)) bought = w.bought.filter(i => [0, 1, 2, 3].includes(i));
   setScale(w.v);
   citadelKey = w.citadelKey === true && HUGE;
+  postNotices();
   loadStory(w.story); loadPip(w.pip); loadBruna(w.bruna); loadAldous(w.aldous); loadTold(w.told); updateQuestBadge();
   for (let i = idx(0, H >> 1) - 1; i >= 0; i--) if (world[i] === RUNE) world[i] = AIR; // older worlds lose the stone that stood at the first lair
   if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
@@ -2694,6 +2715,7 @@ function paintThing(g, id) {
     wood(12.5, 2, 7, 6, 2);
   };
   if (id === TABLE) { for (const x of [5, 23]) wood(x, 14, 4, 17); wood(7, 21, 18, 3); wood(1, 9, 30, 6, 2); line([[3, 11], [29, 11]], '#d8b074', 1); wood(9, 4, 4, 6); box(18, 5, 8, 4, 1, metal(18, 5, 18, 9)); }
+  else if (id === NOTICE) { rect(14, 18, 4, 14, '#5a3d22'); rect(3, 3, 26, 19, '#3a2616'); rect(4, 4, 24, 17, '#8a6439'); rect(8, 6, 16, 13, '#eadcb4'); for (const [y, w] of [[9, 12], [12, 10], [15, 12]]) rect(10, y, w, 1.5, '#6b5330'); rect(15, 5, 2.5, 2.5, '#c04838'); }
   else if (id === RUNE) { poly([[7, 32], [6, 8], [11, 2], [21, 1], [26, 7], [25, 32]], fade(6, 0, 26, 0, '#b8b4c0', '#8a8692', '#57535f')); line([[13, 7], [19, 12], [14, 17], [19, 23]], 'rgba(214,242,90,.35)', 5); line([[13, 7], [19, 12], [14, 17], [19, 23]], '#d6f25a', 2); oval(16, 27, 2, 2, '#d6f25a'); line([[8, 28], [11, 24]], '#57535f', 1); }
   else if (TILES[id]?.chest) {
     const [body, trim] = id === CCHEST ? ['#323858', '#e8c860'] : [['#96683a', '#e8b858'], ['#47762f', '#a6e05a'], ['#c9962f', '#fff0a0'], ['#544e30', '#b0a058'], ['#5286a2', '#d8f6ff'], ['#565660', '#c9b8ff']][id - CHEST];
@@ -3423,7 +3445,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------- Mining and placing ----------
 let mining = null; // { x, y, done, tick }
-const usable = t => t === BED || t === BED_END || t === TABLE || t === ANVIL || t === ENCHANTER || t === RUNE || !!TILES[t]?.chest;
+const usable = t => t === BED || t === BED_END || t === TABLE || t === ANVIL || t === ENCHANTER || t === RUNE || t === NOTICE || !!TILES[t]?.chest;
 function interact(x, y) {
   const t = get(x, y);
   if (t === CGATE) tryGate();
@@ -3431,6 +3453,7 @@ function interact(x, y) {
   else if (t === TABLE || t === ANVIL) openBag();
   else if (t === ENCHANTER) openEnchant();
   else if (t === RUNE) readStone(y);
+  else if (t === NOTICE) readNotice();
   else openChest(x, y);
 }
 // The thing close enough to work with the action button. Not while something is after you.
@@ -5926,7 +5949,7 @@ function glow(x, y, radius, color, strength) {
   ctx.globalAlpha = strength; ctx.drawImage(c, sx - r, sy - r, r * 2, r * 2);
 }
 const ORE_GLOW = { [COPPER]: .1, [TIN]: .1, [IRON]: .09, [SILVER]: .17, [GOLD]: .2, [COBALT]: .3, [JADE]: .28, [EMBER]: .45, [VOID]: .45 };
-const TILE_GLOW = { [SCONCE]: ['#ff9a3a', 3.5, .6], [ENCHANTER]: ['#b48cff', 2.5, .5], [RUNE]: ['#d6f25a', 2, .35], [ICICLE]: ['#9adfff', 1.4, .2], [BUSH]: ['#ff6a80', 1, .22] };
+const TILE_GLOW = { [SCONCE]: ['#ff9a3a', 3.5, .6], [ENCHANTER]: ['#b48cff', 2.5, .5], [RUNE]: ['#d6f25a', 2, .35], [NOTICE]: ['#ffe2a0', 1.6, .3], [ICICLE]: ['#9adfff', 1.4, .2], [BUSH]: ['#ff6a80', 1, .22] };
 function drawLight() {
   const px = player.x + PW / 2, py = player.y + PH / 2;
   const deep = Math.max(0, Math.min(1, (py - surface[Math.floor(px)] - 2) / 10)); // 0 on the surface, 1 underground
@@ -9110,7 +9133,7 @@ const mapImage = document.createElement('canvas');
 mapImage.width = W; mapImage.height = H;
 const mapPen = mapImage.getContext('2d');
 const MAP_TILES = { [GRASS]: '#6f9440', [DIRT]: '#7d5a3a', [TRUNK]: '#6e5033', [LEAVES]: '#456332', [PLANK]: '#b0814c', [BEDROCK]: '#2a272c',
-  [TABLE]: '#ffd27a', [ROPE]: '#b8955c', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [CBRICK]: '#4a5274', [CGATE]: '#e8c860', [SPIKES]: '#b8c0d0', [DARTER]: '#a04030', [VENT]: '#d06a2a', [BED]: '#d05050', [BED_END]: '#d05050', [ENCHANTER]: '#b48cff', [WATER]: '#3a78c8', [LAVA]: '#ff6a1a', [OBSIDIAN]: '#4a3a78' };
+  [TABLE]: '#ffd27a', [ROPE]: '#b8955c', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [NOTICE]: '#eadcb4', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [CBRICK]: '#4a5274', [CGATE]: '#e8c860', [SPIKES]: '#b8c0d0', [DARTER]: '#a04030', [VENT]: '#d06a2a', [BED]: '#d05050', [BED_END]: '#d05050', [ENCHANTER]: '#b48cff', [WATER]: '#3a78c8', [LAVA]: '#ff6a1a', [OBSIDIAN]: '#4a3a78' };
 function mapColor(x, y) {
   const t = world[idx(x, y)];
   if (t) {
@@ -9481,7 +9504,8 @@ const NEWS = [
     'Inventory boxes are smaller, and a new Sort button groups your backpack without touching your hotbar.'] },
   { n: 29, notes: ['The backpack and chests are now a fixed size, with numbered pages underneath.'] },
   { n: 30, notes: ['New worlds have much flatter land, and some have a big hill or two. Worlds you already have keep their shape.',
-    'The standing stone at the entrance below ground has been removed.'] }
+    'The standing stone at the entrance below ground has been removed.'] },
+  { n: 31, notes: ['The ruined gatehouse now has a notice on its wall. Read it to learn when you can get in.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
