@@ -668,7 +668,7 @@ let mark = null, bombs = []; // your waypoint, and lit bombs
 let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
 // Story progress belongs to the world, not the character.
 let felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, citadelKey = false, worldName = 'World 1', slot = 1, storyTimer = 1;
-function resetStory() { felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; bruna = freshBruna(); smith = null; cannon = null; aldous = freshAldous(); sir = null; watch = null; pies = []; }
+function resetStory() { felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; told = freshTold(); beatSeen = null; bruna = freshBruna(); smith = null; cannon = null; aldous = freshAldous(); sir = null; watch = null; pies = []; }
 const QUESTS = [
   ['Forge a metal pickaxe at an anvil', () => player.pick >= 1],
   ['Silence what stirs beneath the surface', () => bossDead],
@@ -718,7 +718,7 @@ function addNote(id) {
 function openLore() {
   stopInput();
   $('loreList').replaceChildren(...(notes.length ? [...notes].sort((a, b) => a - b).flatMap(id => [el('h4', { textContent: NOTES[id][0] }), el('p', { textContent: NOTES[id][1] })])
-    : [el('p', { textContent: 'Nothing found yet. Look in the chests of the pockets, and at standing stones.' })]));
+    : [el('p', { textContent: 'Nothing found yet. Look in the chests of the pockets, and at standing stones.' })]), ...heard());
   $('lore').style.display = 'flex';
 }
 $('closeLore').onclick = () => { $('lore').style.display = 'none'; };
@@ -966,7 +966,7 @@ function openQuests() {
   story.unread = false; updateQuestBadge(); changed();
   const open = openSides(), done = story.sides.length - open.length;
   $('questCount').textContent = 'Completed: ' + player.questsDone;
-  $('questList').replaceChildren(el('h4', { textContent: 'Travellers' }), pipCard(), ...[brunaCard(), aldousCard()].filter(Boolean), el('h4', { textContent: 'Main story' }), ...mainCards(),
+  $('questList').replaceChildren(el('h4', { textContent: 'Travellers' }), ...taleCard(), pipCard(), ...[brunaCard(), aldousCard()].filter(Boolean), el('h4', { textContent: 'Main story' }), ...mainCards(),
     el('h4', { textContent: 'Side quests' + (done ? ' · ' + done + ' done' : '') }),
     ...(open.length ? open.map(s => questCard(objective(s), [progress(s, s.have), 'Reward: ' + rewardText(s.reward)]))
       : [el('p', { className: 'hint', textContent: 'None at the moment. Notes turn up in treasure chests, and with every ' + NOTE_KILLS + ' creatures you defeat.' })]),
@@ -2383,7 +2383,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ pip, bruna, aldous, v: PLAN, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -2486,7 +2486,7 @@ function apply(w, p) {
   if (Array.isArray(w.bought)) bought = w.bought.filter(i => [0, 1, 2, 3].includes(i));
   setScale(w.v);
   citadelKey = w.citadelKey === true && HUGE;
-  loadStory(w.story); loadPip(w.pip); loadBruna(w.bruna); loadAldous(w.aldous); updateQuestBadge();
+  loadStory(w.story); loadPip(w.pip); loadBruna(w.bruna); loadAldous(w.aldous); loadTold(w.told); updateQuestBadge();
   if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
   if (w.v < 3) buildArena();
   if (w.v < 4) buildPockets();
@@ -3204,7 +3204,7 @@ canvas.addEventListener('pointerdown', e => {
     aldousTalk();
     return;
   } else if (!pinch && !fingers.size && shopTap((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
-    openShop();
+    visitTrader();
     return;
   } else {
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -6344,7 +6344,8 @@ function paintTrader(now) {
 // The first of the travellers. Pip camps on the surface, sends you after three lost map pages, then asks to be
 // walked to the Leaning Stone. Nothing here changes the world's tiles, so it works in worlds made before Pip.
 // step: 0 not met · 1 to 3 seeking that page · 4 ready to set off · 5 walking · 6 gone on their way
-const freshPip = () => ({ step: 0, holding: false, page: null, camp: 0, stone: 0 });
+const freshPip = () => ({ step: 0, holding: false, page: null, camp: 0, stone: 0, back: false });
+const pipAbout = () => pip.step < 6 || pip.back; // at camp, or on the way somewhere with you
 let pip = freshPip(), guide = null, ambush = null, talking = null;
 const PIP_BANDS = [[.1, .18], [.2, .28], [.29, .37]], PAGE_GOLD = 40;
 const pipSide = () => rng(seed + 4111)() < .5 ? -1 : 1; // which side of the start the camp is on
@@ -6421,6 +6422,7 @@ function talk(lines, buttons, who = 'Pip Marlowe') {
 const pipNews = text => { story.unread = true; toast(text); updateQuestBadge(); changed(); };
 function meetPip() {
   const stage = pip.step;
+  if (stage === 6) { if (hasTale('pip')) tell('pip', () => { if (hasTale('pip')) meetPip(); }); else talk(['Still not lost. Broadly.']); return; }
   if (stage === 0) { pip.step = 1; pip.page = hidePage(0); pipNews('New quest: Pip’s lost pages'); saveNow(); talk(PIP_LINES.meet, [['I’ll find it', null]]); return; }
   if (stage <= 3) {
     if (!pip.holding) { talk(PIP_LINES.wait[Math.floor(Math.random() * 2)]); return; }
@@ -6440,8 +6442,11 @@ function farewell() {
 }
 
 function updatePip(dt) {
-  if (pip.step === 6 && !(guide?.leaving > 0)) { guide = null; return; }
+  watchStory();
   const camp = campSpot(), px = player.x + PW / 2, py = player.y + PH / 2;
+  // once there is something to tell, Pip finds the way back, while you are elsewhere
+  if (pip.step === 6 && !pip.back && !(guide?.leaving > 0) && storyBeat() > 0 && Math.hypot(px - camp.x, py - camp.y) > 30) { pip.back = true; guide = null; saveNow(); }
+  if (pip.step === 6 && !pip.back && !(guide?.leaving > 0)) { guide = null; return; }
   if (!guide) guide = { x: camp.x + 1.1, y: camp.y - 1.61, w: .8, h: 1.6, vy: 0, dir: 0, left: false, stuck: 0, grounded: true };
   const g = guide, gap = Math.hypot(px - g.x - .4, py - g.y - .8);
   if (pip.page && !pip.holding && Math.hypot(px - pip.page.x - .5, py - pip.page.y) < 1.7) {
@@ -6495,7 +6500,7 @@ function updateAmbush() {
     mobs.push(...ambush); toast('Something stirs in the rubble!'); sfx.spit();
   } else if (!ambush.some(m => mobs.includes(m)) && off < 14) talk(PIP_LINES.arrive, [['Safe travels', farewell]]);
 }
-const onPip = (x, y) => guide && pip.step < 6 && x > guide.x - .9 && x < guide.x + guide.w + .9 && y > guide.y - 1.2 && y < guide.y + guide.h + .6
+const onPip = (x, y) => guide && pipAbout() && x > guide.x - .9 && x < guide.x + guide.w + .9 && y > guide.y - 1.2 && y < guide.y + guide.h + .6
   && Math.hypot(guide.x - player.x, guide.y - player.y) < 9;
 function pipTap(x, y) {
   if (!onPip(x, y)) return false;
@@ -6522,7 +6527,7 @@ function drawPip() {
   const at = (x, y) => [x * TS - camX, y * TS - camY];
   const poly = (color, ...pts) => { ctx.fillStyle = color; ctx.beginPath(); pts.forEach(([a, b], i) => ctx[i ? 'lineTo' : 'moveTo'](a, b)); ctx.closePath(); ctx.fill(); };
   const camp = campSpot();
-  if (pip.step < 6 && known(camp.x, camp.y - 1)) {
+  if (pipAbout() && known(camp.x, camp.y - 1)) {
     const [x, y] = at(camp.x, camp.y), u = TS / 8;
     ctx.strokeStyle = '#2a1d12'; ctx.lineWidth = u * .7;
     poly('#b8603a', [x - 22 * u, y], [x - 12 * u, y - 17 * u], [x - 2 * u, y]); poly('#8a4428', [x - 12 * u, y - 17 * u], [x - 2 * u, y], [x - 8 * u, y]);
@@ -6552,14 +6557,14 @@ function drawPip() {
   if (guide && known(Math.floor(guide.x + .4), Math.floor(guide.y + .8))) {
     const x = guide.x * TS - camX, y = guide.y * TS - camY, w = guide.w * TS, h = guide.h * TS;
     stamp(() => paintPip(now), x + w / 2, y + h, guide.left);
-    const news = pip.step === 0 || pip.holding || pip.step === 4;
+    const news = pip.step === 0 || pip.holding || pip.step === 4 || hasTale('pip');
     ctx.fillStyle = news ? '#ffd45a' : '#fff'; ctx.font = news ? 'bold 13px system-ui' : '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(news ? 'Pip  !' : 'Pip', x + w / 2, y - TS * .55);
   }
 }
 // where Pip's business takes you, for the maps: [x, y, name]
 function pipMarks() {
   const list = [];
-  if (pip.step < 6) { const c = campSpot(); list.push([c.x, c.y - 1, pip.step ? 'Pip’s camp' : 'Smoke']); }
+  if (pipAbout()) { const c = campSpot(); list.push([c.x, c.y - 1, pip.step ? 'Pip’s camp' : 'Smoke']); }
   if (pip.page && !pip.holding) list.push([pip.page.x, pip.page.y, 'Map page']);
   if (pip.step === 5) { const t = stoneSpot(); list.push([t.x, t.y - 1, 'Leaning Stone']); }
   return list;
@@ -6574,7 +6579,7 @@ function pipCard() {
 function loadPip(s) {
   pip = freshPip(); guide = null; ambush = null;
   if (!s || !Number.isInteger(s.step) || s.step < 0 || s.step > 6) return;
-  pip.step = s.step; pip.holding = s.holding === true && s.step >= 1 && s.step <= 3;
+  pip.step = s.step; pip.holding = s.holding === true && s.step >= 1 && s.step <= 3; pip.back = s.step === 6 && s.back === true;
   for (const k of ['camp', 'stone']) if (Number.isInteger(s[k]) && s[k] >= 8 && s[k] < W - 8) pip[k] = s[k];
   if (pip.step >= 1 && pip.step <= 3) pip.page = Number.isInteger(s.page?.x) && Number.isInteger(s.page?.y) && inside(s.page.x, s.page.y) ? { x: s.page.x, y: s.page.y } : hidePage(pip.step - 1);
 }
@@ -6586,7 +6591,7 @@ function loadPip(s) {
 const freshBruna = () => ({ step: 0, camp: null });
 let bruna = freshBruna(), smith = null, cannon = null;
 const BRUNA = 'Bruna Coppervein';
-const brunaOpen = () => bruna.step > 0 || pip.step === 6 || bossDead;
+const brunaOpen = () => bruna.step > 0 || pip.step === 6;
 const LOADS = [
   { needs: [[COPPER, 8], [GEL, 5]], gold: 80 },
   { needs: [[IRON, 8], [FANG, 4]], gold: 140 },
@@ -6667,6 +6672,7 @@ function brunaPlace() {
 function brunaTalk() {
   const step = bruna.step;
   if (cannon) return;
+  if (hasTale('bruna')) { tell('bruna', brunaTalk); return; }
   if (step === 0) { bruna.step = 1; pipNews('New quest: Bruna’s cannon'); saveNow(); talk(BRUNA_LINES.meet, [['Copper and gel. Right.', null]], BRUNA); return; }
   if (step <= 3) {
     const load = LOADS[step - 1], have = load.needs.every(([id, n]) => (player.inv[id] || 0) >= n);
@@ -6766,7 +6772,7 @@ function drawBruna() {
   if (smith && known(Math.floor(smith.x + .4), Math.floor(smith.y + .8))) {
     const x = smith.x * TS - camX, y = smith.y * TS - camY, w = smith.w * TS, h = smith.h * TS;
     stamp(() => paintSmith(now), x + w / 2, y + h, smith.left);
-    const want = bruna.step === 0 || bruna.step === 4 || (bruna.step <= 3 && LOADS[bruna.step - 1].needs.every(([id, n]) => (player.inv[id] || 0) >= n));
+    const want = hasTale('bruna') || bruna.step === 0 || bruna.step === 4 || (bruna.step <= 3 && LOADS[bruna.step - 1].needs.every(([id, n]) => (player.inv[id] || 0) >= n));
     ctx.fillStyle = want ? '#ffd45a' : '#fff'; ctx.font = want ? 'bold 13px system-ui' : '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(want ? 'Bruna  !' : 'Bruna', x + w / 2, y - TS * .55);
   }
 }
@@ -6799,7 +6805,7 @@ function loadBruna(s) {
 const freshAldous = () => ({ step: 0, holding: false, item: null, camp: 0 });
 let aldous = freshAldous(), sir = null, watch = null, pies = [];
 const ALDOUS = 'Sir Aldous Crumb';
-const aldousOpen = () => HUGE && (aldous.step > 0 || bruna.step === 6 || felled.length > 0);
+const aldousOpen = () => HUGE && (aldous.step > 0 || bruna.step === 6);
 const FINDS = [{ name: 'helmet', band: [.15, .23] }, { name: 'recipe', band: [.25, .33] }];
 const FILLING = [[FRUIT, 6], [GEL, 5]];
 const ALDOUS_LINES = {
@@ -6863,6 +6869,7 @@ function aldousPlace() {
 
 function aldousTalk() {
   const step = aldous.step;
+  if (hasTale('aldous')) { tell('aldous', aldousTalk); return; }
   if (step === 0) { aldous.step = 1; aldous.item = hideAt(3301, ...FINDS[0].band, aldousCamp().x); pipNews('New quest: a knight’s dignity'); saveNow(); talk(ALDOUS_LINES.meet, [['I’ll look', null]], ALDOUS); return; }
   if (step <= 2) {
     if (!aldous.holding) { talk(['No ' + FINDS[step - 1].name + ' yet? I have marked your map. I was running, mind.'], null, ALDOUS); return; }
@@ -6974,7 +6981,7 @@ function drawAldous() {
       ctx.fillStyle = `rgba(230,225,210,${(.3 + .2 * Math.sin(now / 300)).toFixed(2)})`; ctx.beginPath(); ctx.arc(px + Math.sin(now / 250) * u, py - 10 * u, 1.8 * u, 0, 7); ctx.fill();
     }
     stamp(() => paintSir(now), x + w / 2, y + h, sir.left);
-    const want = aldous.step === 0 || aldous.holding || aldous.step === 4 || (aldous.step === 3 && FILLING.every(([id, n]) => (player.inv[id] || 0) >= n));
+    const want = hasTale('aldous') || aldous.step === 0 || aldous.holding || aldous.step === 4 || (aldous.step === 3 && FILLING.every(([id, n]) => (player.inv[id] || 0) >= n));
     ctx.fillStyle = want ? '#ffd45a' : '#fff'; ctx.font = want ? 'bold 13px system-ui' : '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(want ? 'Aldous  !' : 'Aldous', x + w / 2, y - TS * .55);
   }
   if (aldous.item && !aldous.holding) {
@@ -7012,6 +7019,68 @@ function loadAldous(s) {
   aldous.step = s.step; aldous.holding = s.holding === true && s.step >= 1 && s.step <= 2;
   if (Number.isInteger(s.camp) && s.camp >= 8 && s.camp < W - 8) aldous.camp = s.camp;
   if (s.step === 1 || s.step === 2) aldous.item = Number.isInteger(s.item?.x) && Number.isInteger(s.item?.y) && inside(s.item.x, s.item.y) ? { x: s.item.x, y: s.item.y } : hideAt(3300 + s.step, ...FINDS[s.step - 1].band, aldousCamp().x);
+}
+
+// ---------- The story the travellers share ----------
+// Each beast that falls gives everyone you have met something new to say: the Rootbound, then a keeper of each
+// depth. By the fourth the way to the Warden is open. Anyone met late catches you up.
+const freshTold = () => ({ pip: 0, bruna: 0, aldous: 0, trader: 0 });
+let told = freshTold(), beatSeen = null;
+const storyBeat = () => wardenDead ? 4 : [bossDead, keeperFelled(1), keeperFelled(2), keeperFelled(3)].filter(Boolean).length;
+const SPEAKERS = { pip: 'Pip Marlowe', bruna: 'Bruna Coppervein', aldous: 'Sir Aldous Crumb', trader: 'The trader' };
+const metTraveller = () => pip.step > 0 || bruna.step > 0 || aldous.step > 0;
+const metWho = who => who === 'trader' ? metTraveller() : who === 'pip' ? pip.step === 6 && pip.back : (who === 'bruna' ? bruna : aldous).step > 0;
+const hasTale = who => metWho(who) && told[who] < storyBeat();
+const TALES = {
+  pip: [
+    ['I headed due north and ended up here. Again.', 'That root beast of yours is on none of my family’s maps. Nor is anything under it. Every one of them has the same blank spot.'],
+    ['I looked through Grandmother Marlowe’s maps. She drew the blank spot on purpose, in red ink.', 'Beside it: “Stone set here, so no one digs again.” My one fixed point was a warning sign.'],
+    ['I know why I get lost. No Marlowe can walk toward that place. Our feet turn us away.', 'So to find anything near it, I just go wherever I least want to. It is working beautifully and I hate it.'],
+    ['The open ground by the Leaning Stone has the best daylight for miles. That is where I would call something up.', 'I shall be there. I am setting out very early in the wrong direction, to arrive on time.']
+  ],
+  bruna: [
+    ['Heard you chopped the big root. Nice. Did the ground keep humming? Thought so.', 'My guild had a name for that hum. Then they banned the name. Then me.'],
+    ['Those seals your keepers guard? My guild forged them, out of the fallen star itself.', 'I wondered whether star metal could break star metal. Hence the explosions. Hence the guild.'],
+    ['Good news: seals crack. Bad news: the thing they hold is the same stuff.', 'So star metal would hurt it, out in open daylight. I have been saving one very large shot.'],
+    ['When you bring that seed up, shout. The cannon stays loaded.', 'And look after Crumb. The big soft thing keeps crying into the pastry.']
+  ],
+  aldous: [
+    ['The roots are gone? Oh. That is... good. Give me a moment, I have been chopping onions.', 'It is nothing. Someone I knew used to watch those roots.'],
+    ['People think the Citadel was built to keep them out. We stood guard facing inward.', 'We called it the night shift. Nobody liked the night shift. Nobody slept.'],
+    ['In the end someone had to stay at the bottom and keep it asleep. They lined us up and asked.', 'I was... in the pantry. Let us talk about pie.'],
+    ['There was soup. It is not why I left.', 'They asked who would stay. It was meant to be me. I did not raise my hand, so my friend Wren raised theirs.', 'If there is anything of Wren left down there, tell them I kept the other spoon. Please.']
+  ],
+  trader: [
+    ['You broke the root thing. Bad for business. People will sleep better.', 'Do not ask what I used to sell.'],
+    ['Star-glass. Lamps, beads, paperweights. I sold it to half the city.', 'Very pretty. By winter my customers were very awake.'],
+    ['Your smith and I have history. I paid her guild for the offcuts.', 'Yes. Offcuts of the thing in the ground. Laugh if you like. I never have.'],
+    ['Crumb told you? Then here is mine. I ran too, with the takings.', 'Finish it, and I will give you a discount. A small one.']
+  ]
+};
+// if the Warden has already fallen, Aldous knows it
+const WREN_AFTER = ['So you have been to the bottom. There was soup, but it is not why I left.', 'They asked who would stay. It was meant to be me. I did not raise my hand, so my friend Wren raised theirs.', 'Did they look peaceful? No. Do not tell me yet. Let me finish the pastry.'];
+const taleLines = (who, i) => who === 'aldous' && i === 3 && wardenDead ? WREN_AFTER : TALES[who][i];
+function tell(who, then) {
+  const lines = taleLines(who, told[who]);
+  told[who]++; changed(); saveNow();
+  talk(lines, [['Go on', then]], SPEAKERS[who]);
+}
+function visitTrader() {
+  if (hasTale('trader')) tell('trader', visitTrader); else openShop();
+}
+function watchStory() {
+  const beat = storyBeat();
+  if (beatSeen !== null && beat > beatSeen && metTraveller()) setTimeout(() => pipNews('Your friends will want to hear about this'), 8000);
+  beatSeen = beat;
+}
+function taleCard() {
+  const waiting = ['pip', 'bruna', 'aldous'].filter(hasTale);
+  return waiting.length ? [questCard('Something to tell you', ['Visit ' + waiting.map(who => SPEAKERS[who]).join(', ') + '.'])] : [];
+}
+const heard = () => Object.entries(told).flatMap(([who, n]) => Array.from({ length: n }, (_, i) => [el('h4', { textContent: SPEAKERS[who] }), ...taleLines(who, i).map(l => el('p', { textContent: l }))])).flat();
+function loadTold(t) {
+  told = freshTold(); beatSeen = null;
+  for (const who of Object.keys(told)) if (Number.isInteger(t?.[who])) told[who] = Math.max(0, Math.min(4, t[who]));
 }
 
 // ---------- Jetpacks ----------
@@ -7162,7 +7231,7 @@ function draw() {
     const x = trader.x * TS - camX, y = trader.y * TS - camY, w = trader.w * TS, h = trader.h * TS;
     if (explored[idx(Math.floor(trader.x + .4), Math.floor(trader.y + .8))]) {
       stamp(() => paintTrader(performance.now()), x + w / 2, y + h, trader.dir < 0);
-      ctx.fillStyle = '#fff'; ctx.font = '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Trader', x + w / 2, y - 6);
+      ctx.fillStyle = '#fff'; ctx.font = '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(hasTale('trader') ? 'Trader  !' : 'Trader', x + w / 2, y - 6);
     }
   }
   // Door panels swing open as you pass.
@@ -8795,10 +8864,12 @@ const NEWS = [
     'Beating a boss strengthens them by the same amount as it used to.'] },
   { n: 19, notes: ['A traveller has made camp on the surface: Pip Marlowe, mapmaker, who could use a hand.',
     'Look for Pip in your Quests. Works in the world you already have.'] },
-  { n: 20, notes: ['A second traveller, Bruna Coppervein the smith, turns up once Pip has moved on or a first great beast has fallen.',
+  { n: 20, notes: ['A second traveller, Bruna Coppervein the smith, turns up once Pip has moved on.',
     'See Bruna’s job through and your weapons and armor can be tempered.'] },
-  { n: 21, notes: ['A third traveller, Sir Aldous Crumb, turns up once Bruna’s work is done or a keeper has fallen.',
-    'See Aldous right and there will be pie.'] }
+  { n: 21, notes: ['A third traveller, Sir Aldous Crumb, turns up once Bruna’s work is done.',
+    'See Aldous right and there will be pie.'] },
+  { n: 22, notes: ['The travellers and the trader now have more to say each time a great beast falls. A “!” means someone is waiting.',
+    'New traveller stories open one at a time. Conversations you have heard are kept in Lore notes.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
