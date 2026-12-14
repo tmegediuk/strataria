@@ -2364,7 +2364,7 @@ function settle() {
   bits = []; floats = []; shake = freeze = ease = 0;
   player.fallTop = player.y; player.hurtFor = 1.5;
   mobs = []; drops = []; spawnTimer = 6;
-  boss = null; hazards = []; shots = []; bolts = []; player.slow = 0; petBody = null;
+  boss = null; hazards = []; shots = []; spellBits = []; bolts = []; player.slow = 0; petBody = null;
 }
 
 // ---------- Save and load ----------
@@ -4330,8 +4330,8 @@ function attack() {
     if (!takeAim()) return;
     player.cooldown = .45;
     if (player.mana < wand.cost) { toast('Not enough mana'); return; }
-    player.mana -= wand.cost; player.castWait = 1; player.swing = .18; sfx.bolt();
-    loose(15, { damage: wand.damage, life: SHOT_LIFE, homing: true, color: wand.color, slow: wand.slow, pierce: wand.pierce });
+    player.mana -= wand.cost; player.castWait = 1; player.swing = .18; CAST_SOUNDS[player.wand](); castFlash(player.wand, player.aim);
+    loose(15, { damage: wand.damage, life: SHOT_LIFE, style: ['', 'spark', 'frost', 'void'][player.wand], homing: true, color: wand.color, slow: wand.slow, pierce: wand.pierce });
     return;
   }
   player.cooldown = .38; player.swing = .18; sfx.swing();
@@ -4345,7 +4345,7 @@ function attack() {
     if (blade.heals) player.hp = Math.min(maxHp(), player.hp + blade.heals);
   }
   if (blade.bolt && !target) takeAim(); // with nothing in reach, the thrown blade looks further
-  if (blade.bolt) loose(14, { damage: Math.ceil(blade.damage * .5), life: SHOT_LIFE, pierce: blade.pierce, color: blade.pierce ? '#b46cff' : undefined });
+  if (blade.bolt) loose(14, { damage: Math.ceil(blade.damage * .5), life: SHOT_LIFE, pierce: blade.pierce, style: 'crescent', blade: blade.relic || 'void', color: blade.relic ? (blade.relic === 'sun' ? '#ffc830' : '#f0c850') : '#b46cff' });
 }
 
 // fx are the weapon's own effects; enchantments apply to every weapon. A repeat adds no further repeats.
@@ -5667,12 +5667,14 @@ function updateCombat(dt) {
         else if (!hits(b.x - .05, wasY - .05, .1, .1, undefined, true)) b.vy = -b.vy;
         else { b.vx = -b.vx; b.vy = -b.vy; }
         b.x = wasX; b.y = wasY; b.bounces--; b.life = SHOT_LIFE; sfx.tick();
-      } else b.life = 0;
+      } else { b.life = 0; if (b.style) impact(b, b.x - b.vx * dt, b.y - b.vy * dt); }
     }
+    if (b.style && b.life > 0) shed(b, dt);
     const hit = b.life > 0 && foes().find(m => !b.struck.includes(m) && b.x > m.x && b.x < m.x + m.w && b.y > m.y && b.y < m.y + m.h);
     if (hit) {
       b.struck.push(hit);
       if (b.pet) { petHit(hit, b.damage, b.pet); b.life = 0; continue; }
+      if (b.style) impact(b);
       strike(hit, b.damage, { slow: b.slow });
       if (b.bounces > 0) { // carry on toward the nearest foe it hasn't touched
         const far = m => Math.hypot(m.x + m.w / 2 - b.x, m.y + m.h / 2 - b.y);
@@ -5683,6 +5685,7 @@ function updateCombat(dt) {
     }
   }
   shots = shots.filter(b => b.life > 0);
+  updateSpells(dt);
   for (const a of arcs) a.life -= dt;
   arcs = arcs.filter(a => a.life > 0);
   // Mana returns after a short pause; some enchantments mend you.
@@ -5920,7 +5923,8 @@ function drawLight() {
   const seen = shown;
   for (const d of drops) if (seen(d.x, d.y)) glow(d.x, d.y, .8, d.heart ? '#ff5a70' : d.ench ? '#c07aff' : d.gear ? '#ffe08a' : '#ffd050', d.gear ? .5 : .35);
   for (const m of mobs) if (m.kind === 'pylon') glow(m.x + m.w / 2, m.y + m.h / 2, 3, '#7ad0ff', .45);
-  for (const b of shots) if (!b.arrow) glow(b.x, b.y, 2, '#ffe08a', .5);
+  for (const b of shots) if (!b.arrow) glow(b.x, b.y, { spark: 2.4, frost: 3, void: 3.8, crescent: 3 }[b.style] || 2, { spark: '#ffb040', frost: '#9adfff', void: '#b060ff', crescent: b.color }[b.style] || '#ffe08a', b.style ? .22 : .5);
+  for (const p of spellBits) if (p.kind === 'ring' && p.t >= 0) glow(p.x, p.y, 2.2, p.color, .25 * (1 - p.t / p.life));
   for (const h of hazards) if (h.t >= 0 && (h.type === 'orb' || h.type === 'seed' || h.type === 'shard')) glow(h.x, h.y, 1.4, h.type === 'orb' ? (boss && boss.kind === 'keeper' ? hazardTheme(boss.key).main : '#c07aff') : h.type === 'shard' ? '#9ae0ff' : '#c8e050', .5);
   if (boss) {
     const cx = boss.x + boss.w / 2, cy = boss.y + boss.h / 2;
@@ -7221,6 +7225,127 @@ function drawFinale() {
   }
 }
 
+// ---------- Spell and thrown blade effects ----------
+// Each wand has its own shot, trail and burst, with another layer at every step up. Looks only.
+let spellBits = [];
+const bit = o => { if (spellBits.length < 600) spellBits.push({ vx: 0, vy: 0, t: 0, g: 0, kind: 'dot', ...o }); };
+const ring = (x, y, from, to, life, color, wide = .1, wait = 0) => bit({ x, y, kind: 'ring', from, to, life, color, wide, t: -wait });
+function spray(x, y, n, speed, colors, extra) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 7, v = speed * (.35 + Math.random() * .65);
+    bit({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: .2 + Math.random() * .3, size: .08 + Math.random() * .08, color: colors[i % colors.length], ...extra });
+  }
+}
+// The flash at the tip of the wand as it casts.
+function castFlash(tier, angle) {
+  const reach = .3 + wandArt(tier).len / 16, x = player.x + PW / 2 + Math.cos(angle) * reach, y = player.y + PH * .45 + Math.sin(angle) * reach;
+  if (tier === 1) spray(x, y, 7, 4, ['#ffd45a', '#ff9a30', '#fff6c0'], { g: 8 });
+  else if (tier === 2) { ring(x, y, .1, .7, .22, '#cdf0ff', .09); spray(x, y, 10, 3, ['#ffffff', '#9adfff'], { kind: 'flake' }); }
+  else {
+    ring(x, y, 1.1, .1, .2, '#d08cff', .14); ring(x, y, .2, 1, .25, '#f4e0ff', .07, .12);
+    for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283, r = .2 + i % 3 * .18; bit({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, vx: -Math.sin(a) * 4, vy: Math.cos(a) * 4, life: .25 + i % 3 * .08, size: .11, color: ['#d08cff', '#f4e0ff', '#7a3ac0'][i % 3] }); }
+  }
+}
+// What a shot sheds as it flies.
+function shed(b, dt) {
+  b.age = (b.age || 0) + dt;
+  if (b.style === 'void' || b.style === 'crescent') { (b.trail ||= []).push([b.x, b.y]); if (b.trail.length > (b.style === 'void' ? 18 : 5)) b.trail.shift(); }
+  if ((b.next = (b.next || 0) - dt) > 0) return;
+  const jit = k => (Math.random() - .5) * k;
+  if (b.style === 'spark') { b.next = .025; bit({ x: b.x + jit(.15), y: b.y + jit(.15), vx: b.vx * .08 + jit(1.6), vy: jit(1.6), g: 9, life: .2 + Math.random() * .22, size: .11, color: ['#ffd45a', '#ff9a30', '#fff2a8'][Math.random() * 3 | 0] }); }
+  else if (b.style === 'frost') {
+    b.next = .03; bit({ x: b.x + jit(.2), y: b.y + jit(.2), kind: 'mist', life: .55, size: .2, color: '#bfe8ff' });
+    if (Math.random() < .45) bit({ x: b.x + jit(.5), y: b.y + jit(.5), vx: jit(.8), vy: .6, g: 1.5, kind: 'flake', life: .5, size: .12, color: '#ffffff' });
+  } else if (b.style === 'void') { b.next = .03; bit({ x: b.x + jit(.6), y: b.y + jit(.6), vx: jit(2), vy: jit(2), life: .3, size: .1, color: Math.random() < .5 ? '#d08cff' : '#5a2a90' }); }
+  else { b.next = .035; bit({ x: b.x + jit(.4), y: b.y + jit(.4), vx: jit(1.5), vy: jit(1.5), life: .28, size: .09, color: Math.random() < .5 ? b.color : '#ffffff' }); }
+}
+function impact(b, x = b.x, y = b.y) {
+  if (b.style === 'spark') { spray(x, y, 16, 7, ['#ffd45a', '#ff9a30', '#fff6c0'], { g: 12 }); ring(x, y, .1, .7, .16, '#ffd45a', .1); }
+  else if (b.style === 'frost') { spray(x, y, 14, 8, ['#e8fbff', '#9adfff'], { kind: 'splinter' }); spray(x, y, 8, 2.5, ['#ffffff'], { kind: 'flake', life: .6 }); ring(x, y, .2, 1.5, .32, '#cdf0ff', .14); }
+  else if (b.style === 'void') {
+    if (b.burstDone) { ring(x, y, .2, .9, .22, '#d08cff', .09); spray(x, y, 7, 5, ['#d08cff', '#f4e0ff']); return; }
+    b.burstDone = true;
+    ring(x, y, 2, .1, .16, '#c890ff', .16); ring(x, y, .2, 2.2, .34, '#d08cff', .2, .14); ring(x, y, .1, 1.5, .3, '#f4e0ff', .08, .18);
+    bit({ x, y, kind: 'hole', life: .3, size: .75, color: '#12061f' });
+    spray(x, y, 28, 10, ['#d08cff', '#f4e0ff', '#7a3ac0'], { t: -.14 });
+  } else { spray(x, y, 12, 6, [b.color, '#ffffff'], {}); ring(x, y, .15, 1, .2, b.color, .12); }
+}
+function updateSpells(dt) {
+  for (const p of spellBits) { p.t += dt; if (p.t < 0) continue; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; }
+  spellBits = spellBits.filter(p => p.t < p.life);
+}
+const dotAt = (x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+function starAt(x, y, r, turn, points, color, waist = .35) {
+  ctx.fillStyle = color; ctx.beginPath();
+  for (let i = 0; i < points * 2; i++) { const a = turn + i * Math.PI / points, k = i % 2 ? r * waist : r; ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * k, y + Math.sin(a) * k); }
+  ctx.fill();
+}
+function flakeAt(x, y, r, turn, color) {
+  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, TS * .05); ctx.beginPath();
+  for (let i = 0; i < 3; i++) { const a = turn + i * 1.047, dx = Math.cos(a) * r, dy = Math.sin(a) * r; ctx.moveTo(x - dx, y - dy); ctx.lineTo(x + dx, y + dy); }
+  ctx.stroke();
+}
+function drawSpellBits() {
+  for (const p of spellBits) {
+    if (p.t < 0) continue;
+    const k = p.t / p.life, x = p.x * TS - camX, y = p.y * TS - camY;
+    ctx.globalAlpha = p.kind === 'mist' ? (1 - k) * .3 : 1 - k * k;
+    if (p.kind === 'ring') { ctx.strokeStyle = p.color; ctx.lineWidth = TS * p.wide * (1 - k * .7); ctx.beginPath(); ctx.arc(x, y, Math.max(.5, (p.from + (p.to - p.from) * k) * TS), 0, 7); ctx.stroke(); }
+    else if (p.kind === 'mist') dotAt(x, y, TS * p.size * (1 + k * 2), p.color);
+    else if (p.kind === 'hole') dotAt(x, y, TS * p.size * (1 - k), p.color);
+    else if (p.kind === 'flake') flakeAt(x, y, TS * p.size * 1.3, p.t * 5, p.color);
+    else if (p.kind === 'splinter') { ctx.strokeStyle = p.color; ctx.lineWidth = Math.max(1, TS * .08); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - p.vx * TS * .05, y - p.vy * TS * .05); ctx.stroke(); }
+    else { const d = TS * p.size * (1 - k * .5); ctx.fillStyle = p.color; ctx.fillRect(x - d / 2, y - d / 2, d, d); }
+  }
+  ctx.globalAlpha = 1;
+}
+function drawSpell(b) {
+  const x = b.x * TS - camX, y = b.y * TS - camY, way = Math.atan2(b.vy, b.vx), age = b.age || 0, now = performance.now();
+  ctx.save();
+  if (b.style === 'spark') {
+    const flick = .85 + Math.random() * .3;
+    ctx.globalAlpha = .35; dotAt(x, y, TS * .34 * flick, '#ff9a30'); ctx.globalAlpha = 1;
+    starAt(x, y, TS * .4 * flick, age * 18, 4, '#a83a10', .42); starAt(x, y, TS * .31 * flick, age * 18, 4, '#ffc23a', .4); starAt(x, y, TS * .19, -age * 24, 4, '#fff6c8', .5);
+  } else if (b.style === 'frost') {
+    for (const k of [-1, 1]) { // the two snowflakes wind round the shard
+      const off = Math.sin(age * 16) * .42 * k, back = Math.cos(age * 16) * .14 * k;
+      ctx.globalAlpha = .7 + .3 * Math.cos(age * 16) * k;
+      flakeAt(x + (-Math.sin(way) * off - Math.cos(way) * back) * TS, y + (Math.cos(way) * off - Math.sin(way) * back) * TS, TS * .2, age * 9 * k, '#ffffff');
+    }
+    ctx.globalAlpha = .35; dotAt(x, y, TS * .42, '#9adfff'); ctx.globalAlpha = 1;
+    ctx.translate(x, y); ctx.rotate(way);
+    const spin = Math.abs(Math.sin(age * 20)) * .1 + .12, poly = (color, pts) => { ctx.fillStyle = color; ctx.beginPath(); pts.forEach(([p, q], i) => ctx[i ? 'lineTo' : 'moveTo'](p * TS, q * TS)); ctx.fill(); };
+    poly('#2a5a88', [[.56, 0], [.06, -spin - .07], [-.44, 0], [.06, spin + .07]]);
+    poly('#8ad6ff', [[.48, 0], [.06, -spin], [-.36, 0], [.06, spin]]);
+    poly('#f0fdff', [[.48, 0], [.06, -spin], [-.36, 0]]);
+  } else if (b.style === 'void') {
+    const trail = b.trail || [];
+    for (const [color, wide, alpha] of [['#3a1468', .62, .55], ['#b060ff', .3, .8], ['#f4e0ff', .08, .9]]) {
+      ctx.strokeStyle = color; ctx.lineCap = 'round';
+      for (let i = 1; i < trail.length; i++) { const k = i / trail.length; ctx.globalAlpha = alpha * k; ctx.lineWidth = TS * wide * k; ctx.beginPath(); ctx.moveTo(trail[i - 1][0] * TS - camX, trail[i - 1][1] * TS - camY); ctx.lineTo(trail[i][0] * TS - camX, trail[i][1] * TS - camY); ctx.stroke(); }
+    }
+    ctx.globalAlpha = .3; dotAt(x, y, TS * (.62 + .06 * Math.sin(now / 50)), '#8a3ae0'); ctx.globalAlpha = 1;
+    ctx.strokeStyle = '#e8c8ff'; ctx.lineWidth = Math.max(1, TS * .045); // arcs crackling off it
+    for (let i = 0; i < 3; i++) { let a = Math.random() * 7; ctx.beginPath(); ctx.moveTo(x, y); for (const r of [.4, .62, .82]) { a += (Math.random() - .5) * 1.1; ctx.lineTo(x + Math.cos(a) * r * TS, y + Math.sin(a) * r * TS); } ctx.stroke(); }
+    dotAt(x, y, TS * .36, '#c070ff'); dotAt(x, y, TS * .28, '#12061f'); dotAt(x - TS * .09, y - TS * .09, TS * .05, '#f4e0ff');
+    for (let i = 0; i < 3; i++) { const a = age * 13 + i * 2.094; dotAt(x + Math.cos(a) * TS * .52, y + Math.sin(a) * TS * .52 * .6, TS * .09, '#f4e0ff'); }
+  } else { // a thrown blade: a crescent, with echoes behind it
+    const arc = (px, py, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(px, py, r, way - 1.35, way + 1.35); ctx.arc(px - Math.cos(way) * r * .5, py - Math.sin(way) * r * .5, r * .96, way + 1.02, way - 1.02, true); ctx.fill(); };
+    const big = TS * (b.blade === 'ccrown' || b.blade === 'fused' ? .72 : b.blade === 'void' ? .64 : .54);
+    (b.trail || []).forEach(([tx, ty], i, all) => { ctx.globalAlpha = .12 + .25 * i / all.length; arc(tx * TS - camX, ty * TS - camY, big * (.55 + .45 * i / all.length), b.color); });
+    ctx.globalAlpha = 1;
+    if (b.blade === 'sun') for (let i = -2; i <= 2; i++) { const a = way + i * .45; ctx.strokeStyle = '#ffe890'; ctx.lineWidth = TS * .08; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * big, y + Math.sin(a) * big); ctx.lineTo(x + Math.cos(a) * big * (1.45 + .15 * Math.sin(now / 60 + i)), y + Math.sin(a) * big * (1.45 + .15 * Math.sin(now / 60 + i))); ctx.stroke(); }
+    arc(x, y, big * 1.14, b.blade === 'void' ? '#1c0a30' : '#3a2408'); arc(x, y, big, b.color); arc(x + Math.cos(way) * big * .08, y + Math.sin(way) * big * .08, big * .82, '#fffdf0');
+    if (b.blade === 'ccrown' || b.blade === 'fused') { arc(x - Math.cos(way) * big * .7, y - Math.sin(way) * big * .7, big * .72, b.blade === 'fused' ? '#8ab8ff' : '#e0404a'); starAt(x - Math.cos(way) * big * .15, y - Math.sin(way) * big * .15, big * .34, age * 14, 4, '#ffffff'); }
+    if (b.blade === 'void') { arc(x + Math.cos(way) * big * .02, y + Math.sin(way) * big * .02, big * .5, '#7a2ac8'); }
+  }
+  ctx.restore();
+}
+const CAST_SOUNDS = [null,
+  () => beep(860, 340, .09, .05, 'triangle', 'combat'),
+  () => { beep(1400, 620, .16, .045, 'sine', 'combat'); beep(900, 1700, .07, .02, 'triangle', 'combat'); },
+  () => { beep(230, 55, .3, .08, 'sawtooth', 'combat'); beep(620, 160, .24, .045, 'sine', 'combat'); }];
+
 // ---------- Jetpacks ----------
 // A pack on the back: tanks, a frame and nozzles, with a flame while it burns and a small blue one while you drift down.
 const PACK = { patch: { w: .52, tanks: 1, trim: '#6a5a40', rivets: true }, silver: { w: .64, tanks: 2, trim: '#8a96a8', glow: '#aee0ff' }, ember: { w: .74, tanks: 2, trim: '#5a2410', glow: '#ffb04a', fins: true } };
@@ -7457,11 +7582,13 @@ function draw() {
     ctx.restore();
   }
   for (const b of shots) {
+    if (b.style) { drawSpell(b); continue; }
     ctx.save(); ctx.translate(b.x * TS - camX, b.y * TS - camY); ctx.rotate(Math.atan2(b.vy, b.vx));
     if (b.arrow) { ctx.fillStyle = '#c9b98a'; ctx.fillRect(-TS * .35, -TS * .04, TS * .7, TS * .08); ctx.fillStyle = '#e6ecf5'; ctx.fillRect(TS * .25, -TS * .09, TS * .16, TS * .18); }
     else { ctx.fillStyle = b.color || '#ffe9a0'; ctx.fillRect(-TS * .18, -TS * .1, TS * .36, TS * .2); }
     ctx.restore();
   }
+  drawSpellBits();
   ctx.strokeStyle = '#cfe4ff'; ctx.lineWidth = 2;
   for (const a of arcs) {
     ctx.beginPath(); ctx.moveTo(a.ax * TS - camX, a.ay * TS - camY);
@@ -9174,7 +9301,8 @@ const NEWS = [
   { n: 23, notes: ['The story has its ending. Travellers whose tales you finish will stand with you in the last fight.'] },
   { n: 24, notes: ['Every sword, bow, wand, pickaxe and suit of armour has been redrawn. Finer gear looks the part.'] },
   { n: 25, notes: ['Arrows, spells and thrown blades fly until they hit something, and pick the nearest foe unless you are aiming.',
-    'Wand bolts curve toward foes they pass near.', 'The auto button has moved. While it is on, the left action button is hidden.'] }
+    'Wand bolts curve toward foes they pass near.', 'The auto button has moved. While it is on, the left action button is hidden.'] },
+  { n: 26, notes: ['Each wand now has its own spell: a sputtering spark, a frost shard and a void orb. Thrown blades have new shapes too.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
