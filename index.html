@@ -2603,69 +2603,183 @@ function brush(g) {
   };
 }
 
+// Natural ground is one large painting per material, SPAN blocks square, that wraps round at its edges.
+// Each block shows its own part of it, so shapes run across blocks instead of repeating inside every one.
+const SPAN = 16, SHEET = SPAN * 32;
+const SOFT = new Set([DIRT, STONE, MOSS, SAND, SNOW, MUD, OBSIDIAN, BEDROCK]);
+const paintings = new Map();
+function sheetImage(id, layer = 0) {
+  if (id !== STONE) layer = 0;
+  const key = id * 8 + layer;
+  let c = paintings.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = SHEET;
+  paintSheet(c.getContext('2d'), rng(key * 977 + 11), id, layer);
+  paintings.set(key, c);
+  return c;
+}
+// painted one at a time after the game opens, so that walking into new ground doesn't stall it
+function readyPaintings() {
+  const list = [[DIRT], [STONE, 0], [SAND], [MOSS], [SNOW], [MUD], [STONE, 1], [STONE, 2], [BEDROCK], [OBSIDIAN], [STONE, 3], [STONE, 4]];
+  const next = () => { const job = list.shift(); if (!job) return; sheetImage(...job); setTimeout(next, 250); };
+  setTimeout(next, 400);
+}
+// Smooth noise that wraps at the edges of a sheet; n is how many lumps fit across it.
+function wrapNoise(r, n) {
+  const v = Float32Array.from({ length: n * n }, () => r()), ease = t => t * t * (3 - 2 * t);
+  return (x, y) => {
+    const fx = x * n / SHEET, fy = y * n / SHEET, xi = Math.floor(fx), yi = Math.floor(fy), u = ease(fx - xi), w = ease(fy - yi);
+    const i0 = (xi % n + n) % n, i1 = (i0 + 1) % n, j0 = (yi % n + n) % n * n, j1 = (j0 + n) % (n * n);
+    const top = v[j0 + i0] + (v[j0 + i1] - v[j0 + i0]) * u, low = v[j1 + i0] + (v[j1 + i1] - v[j1 + i0]) * u;
+    return top + (low - top) * w;
+  };
+}
+// Rounded cells that wrap too, for boulders and clumps: which one a dot is in, how near its edge, and which side that edge is.
+function wrapCells(r, n) {
+  const size = SHEET / n, pts = Array.from({ length: n * n }, () => [.12 + r() * .76, .12 + r() * .76, r()]), out = { edge: 0, above: false, tone: 0 };
+  return (x, y) => {
+    const ci = Math.floor(x / size), cj = Math.floor(y / size);
+    let d1 = 1e9, d2 = 1e9, y1 = 0, y2 = 0, tone = 0;
+    for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
+      const pt = pts[((j % n + n) % n) * n + (i % n + n) % n], px = (i + pt[0]) * size, py = (j + pt[1]) * size, d = (x - px) * (x - px) + (y - py) * (y - py);
+      if (d < d1) { d2 = d1; y2 = y1; d1 = d; y1 = py; tone = pt[2]; } else if (d < d2) { d2 = d; y2 = py; }
+    }
+    out.edge = Math.sqrt(d2) - Math.sqrt(d1); out.above = y2 < y1; out.tone = tone;
+    return out;
+  };
+}
+const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const soften = (lo, hi, v) => { const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo))); return t * t * (3 - 2 * t); };
+function paintSheet(g, r, id, layer) {
+  const img = g.createImageData(SHEET, SHEET), d = img.data;
+  const broad = wrapNoise(r, 7), mid = wrapNoise(r, 19), fine = wrapNoise(r, 128), bend = wrapNoise(r, 14), bend2 = wrapNoise(r, 14);
+  const cells = { [STONE]: 10, [MOSS]: 16, [OBSIDIAN]: 8, [BEDROCK]: 12 }[id], cell = cells && wrapCells(r, cells);
+  const base = rgbOf({ [DIRT]: '#6c4a30', [STONE]: LAYERS[layer].stone, [MOSS]: '#456f2e', [SAND]: '#cdaa63', [SNOW]: '#d5e4ed', [MUD]: '#4b3c29', [OBSIDIAN]: '#1f1733', [BEDROCK]: '#242127' }[id]);
+  for (let y = 0; y < SHEET; y++) for (let x = 0; x < SHEET; x++) {
+    // three calm washes of tone with soft borders, like broad brush strokes
+    const t = broad(x, y) * .65 + mid(x, y) * .35, wash = soften(.53, .62, t) - soften(.47, .38, t);
+    let k = (fine(x, y) - .5) * .035, lift = 0, color = base;
+    if (cell) {
+      const c = cell(x + (bend(x, y) - .5) * 26, y + (bend2(x, y) - .5) * 26);
+      const rim = 1 - soften(0, id === MOSS ? 12 : 8, c.edge), bevel = (1 - soften(3, 17, c.edge)) * soften(0, 5, c.edge);
+      if (id === STONE) { const show = .35 + .65 * soften(.3, .7, mid(x + 91, y + 37)); k += (c.tone - .5) * .13 + wash * .05 - rim * .2 * show + bevel * (c.above ? .09 : -.07) * show; }
+      else if (id === MOSS) k += (c.tone - .5) * .08 + wash * .1 - rim * .06 + bevel * (c.above ? .07 : -.02);
+      else if (id === OBSIDIAN) { k += (c.tone - .5) * .28 + wash * .08 - rim * .3; lift = c.above && mid(x, y) > .52 ? bevel * .3 : 0; }
+      else k += (c.tone - .5) * .2 + wash * .06 - rim * .45 + bevel * (c.above ? .12 : -.1);
+    } else if (id === SAND) {
+      const wave = Math.sin((y + (broad(x, y) - .5) * 70 + (bend(x, y) - .5) * 14) * Math.PI * 2 * 11 / SHEET), show = soften(.35, .65, mid(x + 53, y + 11));
+      k += wash * .055 + (soften(.7, 1, wave) * .075 - soften(.75, 1, -wave) * .05) * show;
+    } else if (id === SNOW) k += wash * .055 - soften(.62, .8, bend(x, y)) * .045;
+    else k += wash * (id === MUD ? .13 : .105);
+    const o = (y * SHEET + x) * 4;
+    for (let i = 0; i < 3; i++) {
+      let v = k > 0 ? color[i] + (255 - color[i]) * k : color[i] * (1 + k);
+      if (lift) v += ([168, 140, 228][i] - v) * lift;
+      d[o + i] = v;
+    }
+    d[o + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  // a few small things set into it, drawn again across the edges so that it still wraps
+  const b = brush(g), wrapped = (x, y, paint) => { for (const ox of [-SHEET, 0, SHEET]) for (const oy of [-SHEET, 0, SHEET]) paint(x + ox, y + oy); };
+  const scatter = (n, paint) => { for (let i = 0; i < n; i++) { const x = r() * SHEET, y = r() * SHEET, s = r(), turn = r() - .5; wrapped(x, y, (px, py) => paint(px, py, s, turn)); } };
+  if (id === DIRT) scatter(46, (x, y, s, turn) => { const w = 4 + s * 6; b.oval(x + 1, y + 2, w, w * .66, 'rgba(45,24,10,.35)', turn); b.oval(x, y, w, w * .66, '#805f43', turn); b.oval(x - w * .15, y - w * .2, w * .55, w * .25, 'rgba(255,222,180,.16)', turn); });
+  else if (id === MUD) scatter(30, (x, y, s, turn) => b.oval(x, y, 7 + s * 14, 2 + s * 2, 'rgba(170,140,95,.2)', turn * .5));
+  else if (id === SNOW) scatter(34, (x, y, s) => { b.rect(x - 2 - s, y, 4 + s * 2, 1, 'rgba(255,255,255,.9)'); b.rect(x, y - 2 - s, 1, 4 + s * 2, 'rgba(255,255,255,.9)'); });
+}
+// The turf that lies over the soil of a grass block.
+function paintTurf(g, r) {
+  const { rect, curve } = brush(g), rand = n => r() * n;
+  const drop = [...Array(5)].map((_, i) => [i * 8, 8 + rand(5) + (i % 2) * 2]);
+  drop[4][1] = drop[0][1] = 10;
+  const turf = (dy, color) => { g.fillStyle = color; g.beginPath(); g.moveTo(0, 0); g.lineTo(32, 0); g.lineTo(32, drop[4][1] + dy);
+    for (let i = 3; i >= 0; i--) g.quadraticCurveTo(drop[i][0] + 4, (drop[i][1] + drop[i + 1][1]) / 2 + 3.5 + dy, drop[i][0], drop[i][1] + dy); g.fill(); };
+  turf(2.2, 'rgba(25,30,10,.4)'); turf(0, '#4a7130'); turf(-3.5, '#5c8a38'); turf(-6.5, '#6fa044');
+  for (let i = 0; i < 5; i++) { const x = rand(32), y = 3 + rand(7); curve(x, y + 3, x + rand(2) - 1, y + 1, x + rand(4) - 2, y - 1, ['#86b650', '#4e7a30'][i % 2], 1); }
+  rect(0, 0, 32, 1.6, '#93c058');
+}
+// Crystals of ore, to lie over stone.
+function paintCrystals(g, r, color) {
+  const { oval, poly } = brush(g), rand = n => r() * n;
+  for (const [x, y] of [[10, 10], [23, 15], [13, 23]]) {
+    const cx = x + rand(4) - 2, cy = y + rand(4) - 2, s = 3.6 + rand(1.8);
+    oval(cx, cy + 1, s + 1.8, s + 1.4, 'rgba(0,0,0,.3)');
+    for (const [dx, dy, k] of [[-s * .55, s * .25, .7], [s * .55, s * .3, .62], [0, -s * .1, 1]]) {
+      const px = cx + dx, py = cy + dy, h = s * k;
+      poly([[px, py - h * 1.15], [px + h * .75, py - h * .15], [px + h * .35, py + h * .8], [px - h * .55, py + h * .7], [px - h * .75, py - h * .2]], color);
+      poly([[px, py - h * 1.15], [px - h * .75, py - h * .2], [px - h * .1, py]], shade(color, .45));
+      poly([[px - h * .1, py], [px + h * .75, py - h * .15], [px + h * .35, py + h * .8], [px - h * .55, py + h * .7]], shade(color, -.22));
+    }
+    oval(cx - s * .25, cy - s * .7, .9, .9, 'rgba(255,255,255,.95)');
+  }
+}
+const overlays = new Map();
+function overlayImage(id, version) {
+  const key = id * VERSIONS + version;
+  let c = overlays.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'), r = rng(key * 613 + 5);
+  if (id === GRASS) paintTurf(g, r); else paintCrystals(g, r, ORE_COLORS[id]);
+  overlays.set(key, c);
+  return c;
+}
+// the plain ground a block is made of: ore sits in stone, and turf lies on soil
+const groundOf = t => t === GRASS ? DIRT : ORE_COLORS[t] ? STONE : t;
+// Draws a natural block: its part of the material's painting, then anything that lies on it.
+function drawNatural(g, t, x, y, px, py, layer, version) {
+  g.drawImage(sheetImage(groundOf(t), layer), (x % SPAN) * 32, (y % SPAN) * 32, 32, 32, px, py, 16, 16);
+  drawSpill(g, x, y, px, py);
+  if (groundOf(t) !== t) g.drawImage(overlayImage(t, version), px, py, 16, 16); // last, so that nothing hides ore or turf
+}
+// Where two materials meet, the softer one spills over the other in an uneven line, so that patches
+// of ground have natural outlines instead of square ones. The higher number spills over the lower.
+const SPILL = { [STONE]: 1, [DIRT]: 2, [MUD]: 3, [SAND]: 4, [SNOW]: 5, [MOSS]: 6 };
+const lump = n => { const h = Math.imul(n * 374761393 + 1442695041, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+const wobble = (u, line) => { const i = Math.floor(u / 8), f = u / 8 - i, e = f * f * (3 - 2 * f); return lump(i * 92821 + line) * (1 - e) + lump((i + 1) * 92821 + line) * e; };
+function drawSpill(g, x, y, px, py) {
+  const kind = (i, j) => inside(i, j) ? groundOf(world[idx(i, j)]) : null, own = kind(x, y);
+  if (!SPILL[own]) return;
+  for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+    const other = kind(x + dx, y + dy);
+    if (!(SPILL[other] > SPILL[own]) || world[idx(x, y)] === GRASS && dy < 0) continue;
+    const ax = dy ? 1 : 0, ay = 1 - ax; // the direction the border runs
+    const goes = way => kind(x + ax * way, y + ay * way) === own && kind(x + ax * way + dx, y + ay * way + dy) === other;
+    const from = goes(-1), to = goes(1), along = (dy ? x : y) * 16, line = (dy ? y + (dy > 0) : x + (dx > 0)) * 2 + (dy ? 0 : 1);
+    const at = (u, depth) => dy ? [px + u, py + (dy < 0 ? depth : 16 - depth)] : [px + (dx < 0 ? depth : 16 - depth), py + u];
+    const edge = [];
+    for (let u = 0; u <= 16; u += 2) {
+      // where the border stops, the wave eases down to a sliver rather than a point
+      const taper = Math.min(1, from ? 1 : .4 + u / 9, to ? 1 : .4 + (16 - u) / 9);
+      edge.push(at(u, (2 + 3 * wobble(along + u, line)) * taper));
+    }
+    const trace = () => edge.forEach(([ex, ey], i) => g[i ? 'lineTo' : 'moveTo'](ex, ey));
+    g.save(); g.beginPath(); trace(); g.lineTo(...at(16, 0)); g.lineTo(...at(0, 0)); g.closePath(); g.clip();
+    g.drawImage(sheetImage(other, layerAt(y + dy)), (x % SPAN) * 32, (y % SPAN) * 32, 32, 32, px, py, 16, 16);
+    g.restore();
+    g.strokeStyle = 'rgba(20,12,6,.18)'; g.lineWidth = .8; g.beginPath(); trace(); g.stroke();
+  }
+  // In the crook of a step, fill a curved piece, so that a staircase of blocks reads as a slope.
+  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const other = kind(x + dx, y);
+    if (!(SPILL[other] > SPILL[own]) || kind(x, y + dy) !== other || world[idx(x, y)] === GRASS && dy < 0) continue;
+    const cx = px + (dx > 0 ? 16 : 0), cy = py + (dy > 0 ? 16 : 0), far = 11;
+    const trace = () => { g.moveTo(cx - dx * far, cy); g.quadraticCurveTo(cx - dx * far * .3, cy - dy * far * .3, cx, cy - dy * far); };
+    g.save(); g.beginPath(); trace(); g.lineTo(cx, cy); g.closePath(); g.clip();
+    g.drawImage(sheetImage(other, layerAt(y)), (x % SPAN) * 32, (y % SPAN) * 32, 32, 32, px, py, 16, 16);
+    g.restore();
+    g.strokeStyle = 'rgba(20,12,6,.18)'; g.lineWidth = .8; g.beginPath(); trace(); g.stroke();
+  }
+}
+
 function terrain(g, r, id, layer) {
   const b = brush(g), { rect, oval, poly, line, curve, box } = b;
   const rand = n => r() * n;
-  // soft patches wrap round the edges so that neighbours blend
-  const mottle = (color, n, lo, hi) => { for (let i = 0; i < n; i++) { const x = rand(32), y = rand(32), s = lo + rand(hi - lo), t = rand(3);
-    for (const ox of [-32, 0, 32]) for (const oy of [-32, 0, 32]) oval(x + ox, y + oy, s, s * .75, color, t); } };
-  const grain = (color, n, s = 1) => { for (let i = 0; i < n; i++) oval(1 + rand(30), 1 + rand(30), s, s * .8, color); };
-  const lumpy = (x, y, rx, ry, n = 8) => [...Array(n)].map((_, i) => { const a = i / n * 7 * .8976, k = .78 + rand(.36); return [x + Math.cos(a) * rx * k, y + Math.sin(a) * ry * k]; });
-  // a stone with its shadow below and light along the top
-  const stone = (x, y, rx, ry, base, light, dark) => {
-    const pts = lumpy(x, y, rx, ry);
-    poly(pts.map(([px, py]) => [px + .8, py + 1.6]), dark);
-    poly(pts, base);
-    line(pts.filter(([px, py]) => py <= y + 1 && px <= x + rx * .5).sort((p, q) => p[0] - q[0]), light, 1.2);
-  };
-  const spread = () => [[8, 8], [24, 6], [16, 18], [6, 25], [25, 25]].map(([x, y]) => [x + rand(5) - 2.5, y + rand(5) - 2.5]);
-  const soil = () => {
-    rect(0, 0, 32, 32, '#6c4a30');
-    mottle('rgba(40,22,10,.22)', 5, 3, 8); mottle('rgba(170,125,85,.16)', 4, 3, 7);
-    for (const [x, y] of spread()) if (r() < .55) stone(x, y, 2 + rand(2.5), 1.6 + rand(1.8), '#86684a', '#a98c68', 'rgba(40,20,8,.55)');
-    grain('rgba(35,18,8,.45)', 9, .9); grain('rgba(200,160,115,.3)', 7, .8);
-  };
-  const rock = () => {
-    const base = LAYERS[layer].stone;
-    rect(0, 0, 32, 32, shade(base, -.14));
-    for (const [x, y] of spread()) stone(x, y, 6 + rand(3), 5 + rand(2.5), shade(base, rand(.08) - .02), shade(base, .26), 'rgba(0,0,0,.3)');
-    mottle('rgba(255,255,255,.035)', 3, 3, 7); mottle('rgba(0,0,0,.09)', 3, 3, 6);
-    for (let i = 0; i < 2; i++) { const x = 4 + rand(22), y = 4 + rand(22); line([[x, y], [x + 2 + rand(3), y + 1 + rand(2)], [x + 4 + rand(4), y + rand(3)]], 'rgba(0,0,0,.28)', .8); }
-    grain('rgba(255,255,255,.14)', 6, .7); grain('rgba(0,0,0,.22)', 6, .8);
-  };
-  if (id === DIRT) soil();
-  else if (id === GRASS) {
-    soil();
-    const drop = [...Array(9)].map((_, i) => [i * 4, 8 + rand(5) + (i % 2) * 2]);
-    drop[8][1] = drop[0][1] = 10;
-    const turf = (dy, color) => { g.fillStyle = color; g.beginPath(); g.moveTo(0, 0); g.lineTo(32, 0); g.lineTo(32, drop[8][1] + dy);
-      for (let i = 7; i >= 0; i--) g.quadraticCurveTo(drop[i][0] + 2, (drop[i][1] + drop[i + 1][1]) / 2 + 3.5 + dy, drop[i][0], drop[i][1] + dy); g.fill(); };
-    turf(2.2, 'rgba(25,30,10,.45)'); turf(0, '#4a7130'); turf(-3.5, '#5c8a38'); turf(-6.5, '#6fa044');
-    for (let i = 0; i < 16; i++) { const x = rand(32), y = 3 + rand(9); curve(x, y + 3, x + rand(2) - 1, y + 1, x + rand(4) - 2, y - 1, ['#86b650', '#9cc862', '#4e7a30'][i % 3], 1); }
-    rect(0, 0, 32, 1.6, '#93c058');
-  } else if (id === STONE) rock();
-  else if (ORE_COLORS[id]) {
-    rock();
-    const color = ORE_COLORS[id];
-    for (const [x, y] of [[9, 9], [23, 13], [13, 23], [26, 26]]) {
-      const cx = x + rand(3) - 1.5, cy = y + rand(3) - 1.5, s = 3.4 + rand(1.6);
-      oval(cx, cy + 1, s + 1.6, s + 1.2, 'rgba(0,0,0,.34)');
-      for (const [dx, dy, k] of [[-s * .55, s * .25, .7], [s * .55, s * .3, .62], [0, -s * .1, 1]]) {
-        const px = cx + dx, py = cy + dy, h = s * k;
-        poly([[px, py - h * 1.15], [px + h * .75, py - h * .15], [px + h * .35, py + h * .8], [px - h * .55, py + h * .7], [px - h * .75, py - h * .2]], color);
-        poly([[px, py - h * 1.15], [px - h * .75, py - h * .2], [px - h * .1, py]], shade(color, .45));
-        poly([[px - h * .1, py], [px + h * .75, py - h * .15], [px + h * .35, py + h * .8], [px - h * .55, py + h * .7]], shade(color, -.22));
-      }
-      oval(cx - s * .25, cy - s * .7, .9, .9, 'rgba(255,255,255,.95)');
-    }
-  } else if (id >= MOSS && id <= MUD) {
-    const [base, dark, light] = [['#43702d', '#2c4d1d', '#74ad44'], ['#cfac62', '#a9884a', '#ebcf8a'], ['#d3e4ec', '#a7c0d0', '#ffffff'], ['#4c3d28', '#302618', '#6e5c3a']][id - MOSS];
-    rect(0, 0, 32, 32, base);
-    mottle(dark + '55', 6, 3, 8); mottle(light + '40', 5, 2.5, 7);
-    if (id === MOSS) for (let i = 0; i < 34; i++) oval(rand(32), rand(32), 2.2, 1.2, [dark, light, '#558a36'][i % 3], rand(3));
-    else if (id === SAND) { for (const y of [7, 17, 27]) { const x = rand(8), dy = rand(2); curve(x, y + dy, x + 9, y - 3 + dy, x + 18, y + dy, dark, 1.3); curve(x + 1, y + 1.5 + dy, x + 9, y - 1.5 + dy, x + 17, y + 1.5 + dy, light, .9); } grain(dark, 14, .6); }
-    else if (id === SNOW) { for (const [x, y] of spread()) oval(x, y, 4 + rand(3), 2 + rand(1.5), 'rgba(255,255,255,.55)'); for (let i = 0; i < 5; i++) { const x = 3 + rand(26), y = 3 + rand(26); line([[x - 1.6, y], [x + 1.6, y]], '#fff', .7); line([[x, y - 1.6], [x, y + 1.6]], '#fff', .7); } }
-    else for (const [x, y] of spread()) { stone(x, y, 3 + rand(2.5), 2 + rand(1.5), '#554430', '#8a744a', 'rgba(0,0,0,.35)'); oval(x - 1, y - 1, 1.2, .6, 'rgba(255,240,200,.35)'); }
+  // bags and crumbs show a small piece of the same painting the world is made of
+  const piece = what => g.drawImage(sheetImage(what, layer), Math.floor(rand(SHEET - 32)), Math.floor(rand(SHEET - 32)), 32, 32, 0, 0, 32, 32);
+  if (SOFT.has(id)) piece(id);
+  else if (id === GRASS) { piece(DIRT); paintTurf(g, r); }
+  else if (ORE_COLORS[id]) { piece(STONE); paintCrystals(g, r, ORE_COLORS[id]);
   } else if (id === BRICK || id === CBRICK || id === DARTER || id === VENT) {
     const old = id === BRICK, fill = (color, x, y, w = 1, h = 1) => rect(x * 2, y * 2, w * 2, h * 2, color);
     const faces = old ? ['#5b4a66', '#625170', '#54445f'] : ['#363c56', '#30364e', '#3d4460'];
@@ -2681,10 +2795,6 @@ function terrain(g, r, id, layer) {
     rect(0, 0, 32, 32, '#100e16');
     for (const x of [2, 10, 18, 26]) rect(x, 0, 4, 32, b.fade(x, 0, x + 4, 0, '#a8a2b8', '#4a4658'));
     for (const y of [6, 22]) { rect(0, y, 32, 4.4, b.fade(0, y, 0, y + 4.4, '#f4dc84', '#8a7430')); for (const x of [5, 16, 27]) oval(x, y + 2.2, 1.3, 1.3, '#fff0b0'); }
-  } else if (id === OBSIDIAN) {
-    rect(0, 0, 32, 32, '#1d1530');
-    mottle('rgba(70,48,120,.35)', 5, 3, 8); mottle('rgba(5,3,12,.45)', 4, 3, 6);
-    for (const [x, y] of spread()) if (r() < .6) { poly([[x - 5, y + 2], [x - 1, y - 4], [x + 5, y - 1], [x + 1, y + 1]], 'rgba(106,76,168,.45)'); line([[x - 5, y + 2], [x - 1, y - 4], [x + 5, y - 1]], '#a488e0', .8); }
   } else if (id === PLANK) {
     rect(0, 0, 32, 32, '#4e351d');
     for (let row = 0; row < 3; row++) {
@@ -2693,10 +2803,6 @@ function terrain(g, r, id, layer) {
       for (let i = 0; i < 2; i++) { const x = rand(20), py = y + 3 + i * 3.5; curve(x, py, x + 6, py - 1.5 + rand(3), x + 12, py, 'rgba(70,45,20,.55)', .8); }
       for (const x of [join - 2.2, join + 2.2]) oval((x + 32) % 32, y + 5, 1, 1, '#d8b878');
     }
-  } else { // bedrock
-    rect(0, 0, 32, 32, '#1b191c');
-    for (const [x, y] of spread()) stone(x, y, 6 + rand(3), 5 + rand(2), '#2c292f', '#48444d', 'rgba(0,0,0,.55)');
-    grain('#0c0b0d', 12, 1.2);
   }
 }
 
@@ -2843,13 +2949,10 @@ function wallImage(layer, soil, version) {
   c = document.createElement('canvas'); c.width = c.height = 32;
   const g = c.getContext('2d'), r = rng(key * 131 + 7), b = brush(g), color = soil ? '#3a291d' : LAYERS[layer].wall;
   b.rect(0, 0, 32, 32, color);
-  for (const [x, y] of [[8, 7], [23, 10], [10, 23], [25, 26]]) {
-    const cx = x + r() * 5 - 2.5, cy = y + r() * 4 - 2, rx = 6 + r() * 3, ry = 4.5 + r() * 2.5;
-    b.oval(cx, cy + 1.2, rx, ry, 'rgba(0,0,0,.2)');
-    b.oval(cx, cy, rx - .6, ry - .6, color);
-    b.curve(cx - rx * .7, cy - ry * .2, cx - rx * .2, cy - ry, cx + rx * .5, cy - ry * .65, 'rgba(255,255,255,.05)', 1.2);
+  for (let i = 0; i < 3; i++) {
+    const x = r() * 32, y = r() * 32, rx = 7 + r() * 6, tint = i ? 'rgba(0,0,0,.09)' : 'rgba(255,255,255,.022)';
+    for (const ox of [-32, 0, 32]) for (const oy of [-32, 0, 32]) b.oval(x + ox, y + oy, rx, rx * .7, tint);
   }
-  for (let i = 0; i < 12; i++) b.oval(1 + r() * 30, 1 + r() * 30, .9, .7, 'rgba(0,0,0,.28)');
   walls.set(key, c);
   return c;
 }
@@ -3024,7 +3127,8 @@ function chunkImage(cx, cy) {
       if (here) { g.globalAlpha = .7; g.fillStyle = here.wall; g.fillRect(px, py, 16, 16); g.globalAlpha = 1; }
     };
     if (TERRAIN.has(t)) {
-      g.drawImage(tileImage(t, layerAt(y), version), px, py, 16, 16);
+      if (SOFT.has(groundOf(t))) drawNatural(g, t, x, y, px, py, layerAt(y), version);
+      else g.drawImage(tileImage(t, layerAt(y), version), px, py, 16, 16);
       for (const at of drawEdges(g, x, y, px, py)) roundCorner(g, px, py, at, wall);
       if (t === GRASS) drawFringe(g, x, y, px, py);
       continue;
@@ -9505,7 +9609,8 @@ const NEWS = [
   { n: 29, notes: ['The backpack and chests are now a fixed size, with numbered pages underneath.'] },
   { n: 30, notes: ['New worlds have much flatter land, and some have a big hill or two. Worlds you already have keep their shape.',
     'The standing stone at the entrance below ground has been removed.'] },
-  { n: 31, notes: ['The ruined gatehouse now has a notice on its wall. Read it to learn when you can get in.'] }
+  { n: 31, notes: ['The ruined gatehouse now has a notice on its wall. Read it to learn when you can get in.'] },
+  { n: 32, notes: ['The ground has been repainted: calmer dirt, stone, sand and snow, with natural edges where they meet.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
@@ -9547,6 +9652,7 @@ load();
 enterWorld();
 startIntro(() => showNews(returning)); // what changed is told once the opening is over
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
+readyPaintings();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
