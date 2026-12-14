@@ -629,11 +629,13 @@ const UNIQUES = {
   cpyre: { name: 'Pyre saber', damage: 39, color: '#ff8a3a', burn: true, note: 'sets foes alight' },
   ccrown: { name: 'Regent\'s edge', damage: 45, color: '#f0d070', cleave: true, bolt: true, note: 'sweeps foes and throws a bolt' }
 };
+SWORDS.forEach((w, i) => w.tier = i);
+for (const [key, w] of Object.entries(UNIQUES)) w.relic = key;
 // A fused blade hits harder than anything forged and keeps every trait of the three it was made from.
 const TRAITS = ['heals', 'poison', 'bolt', 'cleave', 'slow', 'knock'];
 function fusedSword() {
   const parts = player.fused.map(key => UNIQUES[key]);
-  const blade = { name: 'Starfused blade', color: '#fff6c8', damage: 40 + Math.round(parts.reduce((sum, p) => sum + p.damage, 0) / 4), note: parts.map(p => p.note).join(', ') };
+  const blade = { name: 'Starfused blade', relic: 'fused', color: '#fff6c8', damage: 40 + Math.round(parts.reduce((sum, p) => sum + p.damage, 0) / 4), note: parts.map(p => p.note).join(', ') };
   for (const part of parts) for (const t of TRAITS) if (part[t]) blade[t] = part[t];
   return blade;
 }
@@ -6028,6 +6030,7 @@ function person(o) {
   const hip = -legs + (o.crouch ? 1 : 0), neck = hip - torso + bob, crown = neck - head;
   const body = { neck, crown, hip };
   const { box, oval, line } = art;
+  o.behind?.(body);
   const leg = (from, to, lift, color) => {
     line([[from, hip], [(from + to) / 2 + (o.crouch ? .7 : 0), (hip - 1.1 - lift) / 2], [to, -1.1 - lift]], color, 1.9);
     box(to - 1, -1.5 - lift, 3, 1.5, .3, o.boot); P('rgba(0,0,0,.35)', to - .8, -.45 - lift, 2.7, .45); P('rgba(255,255,255,.22)', to - .4, -1.35 - lift, 1.4, .35);
@@ -6063,6 +6066,7 @@ function person(o) {
   if (o.reach !== undefined) arm(4.6, neck + 2 + o.reach);
   else if (o.air) arm(2.2, o.air < 0 ? neck - .6 : neck + 3.2);
   else arm(.3 + (step ? step[0] * 1.1 : 0), neck + torso - .9);
+  o.over?.(body);
   return body;
 }
 
@@ -6309,23 +6313,16 @@ function paintPlayer(now) {
   person({
     walk, air: player.grounded ? 0 : player.vy < 0 ? -1 : 1, crouch: player.squash > 0, breathe: Math.floor(now / 700) % 2, blink: now % 3400 < 130,
     reach: striking ? Math.round(Math.sin(player.aim) * 2) : undefined,
-    ...look, shirt: chest?.color || look.shirt, boot: legs?.color || look.boot,
+    ...look, shirt: chest ? shade(chest.color, -.25) : look.shirt, boot: legs ? shade(legs.color, -.4) : look.boot,
+    behind: ({ neck }) => { if (chest) cloak(art, chest, neck, walk === undefined ? (player.grounded ? Math.sin(now / 700) * .3 : 1.8) : 1.2 + (walk % 2) * .6); },
     clothe: body => {
-      const { neck, crown, hip } = body, { box, line, curve } = art;
+      const { neck, crown, hip } = body;
       dress(body, look.hair, chest);
-      if (chest) { // a breastplate over the shirt, with a shoulder guard
-        curve(-2, neck + 2.2, .2, neck + 3.4, 2.4, neck + 2, tone(chest.color, .45), .45);
-        box(-3, hip - 1.1, 6, 1, .4, tone(chest.color, -.45)); box(.2, hip - 1.3, 1.4, 1.4, .3, '#e8c060');
-        art.oval(-1.8, neck + 1, 1.9, 1.5, lit(chest.color, -4, neck - 1, 4, 3)); glint(-1.4, neck + .5, .6, .35);
-      }
-      if (head) {
-        const g = padPen;
-        g.fillStyle = lit(head.color, -3.4, crown - 1.6, 7, 5);
-        g.beginPath(); g.moveTo(-3.3, crown + 3.4); g.quadraticCurveTo(-3.8, crown - 1.6, 0, crown - 1.6); g.quadraticCurveTo(3.6, crown - 1.4, 3.3, crown + 1.5); g.lineTo(-.6, crown + 1.6); g.lineTo(-1.6, crown + 3.4); g.fill();
-        line([[-.6, crown + 1.5], [3.2, crown + 1.4]], tone(head.color, -.4), .55); line([[2.5, crown + 1.5], [2.6, crown + 3.4]], tone(head.color, -.15), .6);
-        curve(-2.4, crown + .2, -1.4, crown - 1.2, .8, crown - 1, tone(head.color, .55), .55);
-      }
-    }
+      if (chest) chestplate(art, chest, neck, hip);
+      if (legs) for (const x of walk === undefined ? [-1, 1] : [[-1, 1], [0, 0], [1, -1], [0, 0]][walk]) if (player.grounded) greave(art, legs, x, 0);
+      if (head) helm(art, head, neck, crown);
+    },
+    over: ({ neck }) => { if (chest) pauldron(art, chest, neck); }
   });
 }
 function paintTrader(now) {
@@ -7481,40 +7478,27 @@ function draw() {
     const ax = px + pw / 2, ay = py + ph * .45, [bx, by] = player.digAt;
     const aim = Math.atan2((by + .5) * TS - camY - ay, (bx + .5) * TS - camX - ax), turn = Math.cos(aim) < 0 ? -1 : 1;
     const k = player.chop % .3 / .3, lift = k < .65 ? smooth(k / .65) : 1 - ((k - .65) / .35) ** 2;
-    const head = PICKS[player.pick].color || ORE_COLORS[PICKS[player.pick].ore];
     ctx.save(); ctx.translate(ax, ay); ctx.rotate(aim + turn * (.3 - 1.7 * lift)); ctx.scale(1, turn);
-    ctx.lineCap = 'round';
-    const stroke = (color, thick, draw) => { ctx.strokeStyle = color; ctx.lineWidth = TS * thick; ctx.beginPath(); draw(); ctx.stroke(); };
-    const shaft = () => { ctx.moveTo(TS * .3, 0); ctx.lineTo(TS * 1.18, 0); };
-    const iron = () => { ctx.moveTo(TS * .86, -TS * .46); ctx.quadraticCurveTo(TS * 1.42, -TS * .12, TS * 1.02, TS * .5); };
-    stroke('#140f0c', .19, shaft); stroke('#8a5c36', .1, shaft);
-    stroke('#140f0c', .25, iron); stroke(head, .14, iron);
+    wield('pick' + player.pick, pickArt(player.pick), null, TS * .3);
     ctx.restore();
   } else if (player.swing > 0 && player.weapon !== 'sword' && player[player.weapon]) {
-    const w = player.weapon === 'bow' ? BOWS[player.bow] : WANDS[player.wand];
-    ctx.save(); ctx.translate(px + pw / 2, py + ph * .45); ctx.rotate(player.aim);
-    ctx.fillStyle = w.color;
-    ctx.lineCap = 'round';
-    if (player.weapon === 'bow') {
-      ctx.strokeStyle = '#e8dfcc'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(TS * .41, -TS * .42); ctx.lineTo(TS * .2, 0); ctx.lineTo(TS * .41, TS * .42); ctx.stroke();
-      for (const [color, thick] of [['#140f0c', .17], [w.color, .1]]) { ctx.strokeStyle = color; ctx.lineWidth = TS * thick; ctx.beginPath(); ctx.arc(TS * .25, 0, TS * .45, -1.2, 1.2); ctx.stroke(); }
-    } else {
-      for (const [color, thick] of [['#140f0c', .17], ['#8a5c36', .09]]) { ctx.strokeStyle = color; ctx.lineWidth = TS * thick; ctx.beginPath(); ctx.moveTo(TS * .35, 0); ctx.lineTo(TS * 1.02, 0); ctx.stroke(); }
-      ctx.fillStyle = '#140f0c'; ctx.beginPath(); ctx.moveTo(TS * .94, 0); ctx.lineTo(TS * 1.14, -TS * .2); ctx.lineTo(TS * 1.38, 0); ctx.lineTo(TS * 1.14, TS * .2); ctx.fill();
-      ctx.fillStyle = w.color; ctx.beginPath(); ctx.moveTo(TS * 1.0, 0); ctx.lineTo(TS * 1.14, -TS * .13); ctx.lineTo(TS * 1.3, 0); ctx.lineTo(TS * 1.14, TS * .13); ctx.fill();
-    }
+    const bow = player.weapon === 'bow', n = player[player.weapon];
+    ctx.save(); ctx.translate(px + pw / 2, py + ph * .45); ctx.rotate(player.aim); ctx.scale(1, Math.cos(player.aim) < 0 ? -1 : 1);
+    wield(player.weapon + n, bow ? bowArt(n) : wandArt(n), null, TS * (bow ? .3 : .25));
     ctx.restore();
   } else if (player.swing > 0 && player.weapon === 'sword') {
-    const blade = activeSword();
-    const angle = player.aim + (.5 - player.swing / .18) * 1.8 * (Math.cos(player.aim) < 0 ? -1 : 1);
-    ctx.save(); ctx.translate(px + pw / 2, py + ph * .45); ctx.rotate(angle);
-    const metal = blade.color || ORE_COLORS[blade.ore], turn = Math.cos(player.aim) < 0 ? -1 : 1;
-    ctx.globalAlpha = player.swing / .18 * .5; ctx.strokeStyle = metal; ctx.lineWidth = TS * .35;
-    ctx.beginPath(); ctx.arc(0, 0, TS * 1.35, -1.1 * turn, 0, turn < 0); ctx.stroke(); ctx.globalAlpha = 1;
-    ctx.fillStyle = '#140f0c'; ctx.beginPath(); ctx.moveTo(TS * .5, -TS * .17); ctx.lineTo(TS * 1.55, -TS * .17); ctx.lineTo(TS * 1.82, 0); ctx.lineTo(TS * 1.55, TS * .17); ctx.lineTo(TS * .5, TS * .17); ctx.fill();
-    ctx.fillStyle = metal; ctx.beginPath(); ctx.moveTo(TS * .55, -TS * .11); ctx.lineTo(TS * 1.52, -TS * .11); ctx.lineTo(TS * 1.72, 0); ctx.lineTo(TS * 1.52, TS * .11); ctx.lineTo(TS * .55, TS * .11); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(TS * .6, -TS * .08, TS * .9, TS * .05);
-    ctx.fillStyle = '#6a4b29'; ctx.fillRect(TS * .45, -TS * .26, TS * .14, TS * .52);
+    const blade = activeSword(), art = bladeArt(blade), turn = Math.cos(player.aim) < 0 ? -1 : 1;
+    const done = 1 - player.swing / .18, angle = player.aim + (done - .5) * 2.1 * turn, from = player.aim - 1.05 * turn;
+    const hand = TS * .3, tip = hand + art.len * TS / 16, metal = art.glow || bladeColor(blade);
+    ctx.save(); ctx.translate(px + pw / 2, py + ph * .45);
+    // the sweep left behind: broader and brighter for a finer blade
+    const wide = tip * Math.min(.72, .25 + art.len / 120 + (art.glow ? .14 : 0));
+    for (const [alpha, inner, color] of [[.3, tip - wide, metal], [.45, tip - wide * .4, metal], [.7, tip - TS * .1, '#ffffff']]) {
+      ctx.globalAlpha = alpha * (art.glow ? 1 : .7) * (1 - done * .6); ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(0, 0, tip, from, angle, turn < 0); ctx.arc(0, 0, inner, angle, from, turn > 0); ctx.fill();
+    }
+    ctx.globalAlpha = 1; ctx.rotate(angle); ctx.scale(1, turn);
+    wield(blade.relic || 'sword' + blade.tier, art, bladeColor(blade), hand);
     ctx.restore();
   }
 
@@ -7619,36 +7603,211 @@ function icon(id) {
     b.line([[3, 9], [23, 9], [29, 3]], 'rgba(255,255,255,.35)', .8); b.line([[23, 9], [23, 29]], 'rgba(0,0,0,.35)', .8);
   });
 }
-// The gear: blades and tools lie corner to corner.
+// ---------- Weapon art ----------
+// One painter for each weapon, lying along +x with the hand at 0,0; a unit is one dot of the character's art.
+// The same painting is the icon and the thing you swing, so a stronger weapon looks it in both places.
+const OUT = '#140f0c';
+function steel(b, color, top, bottom) { // top runs to the tip; bottom starts at the guard and stops short of it
+  const tip = top[top.length - 1], under = bottom.slice().reverse();
+  b.poly([...top, ...under], color);
+  b.poly([[bottom[0][0], 0], tip, ...under], shade(color, -.34));
+  b.line(top, shade(color, .6), 1.1);
+}
+const mirrored = pts => pts.slice(0, -1).map(([x, y]) => [x, -y]); // the bottom edge of a blade that is the same both sides
+const even = (b, color, top) => steel(b, color, top, mirrored(top));
+function grip(b, wrap, pommel, from = -6, to = 3) {
+  b.line([[from, 0], [to, 0]], wrap, 2.6);
+  for (let x = from + 2; x < to; x += 2.4) b.line([[x, -1.2], [x + .9, 1.2]], shade(wrap, .45), .8);
+  b.oval(from - 1, 0, 1.8, 1.8, pommel); b.rect(from - 1.6, -1, 1, 1, 'rgba(255,255,255,.65)');
+}
+const guard = (b, color, pts) => { b.poly(pts, color); b.line(pts.slice(0, Math.ceil(pts.length / 2)), shade(color, .5), .9); };
+const gem = (b, x, y, color, r = 1.7) => { b.oval(x, y, r + .7, r + .7, OUT); b.oval(x, y, r, r, color); b.rect(x - r * .6, y - r * .6, 1, 1, '#fff'); };
+const spikes = (b, color, list) => { for (const [x, y, tx, ty] of list) b.poly([[x - 1.6, y], [tx, ty], [x + 1.6, y]], color); };
+
+// len is how far the blade reaches from the hand; glow lights it up in the dark.
+const BLADES = [
+  { len: 23, paint: (b, c) => { even(b, '#a57a48', [[4, -2.3], [18, -2.3], [21, -1.6], [23, 0]]); b.line([[8, .4], [17, .4]], '#6a4727', .8); grip(b, '#5a3a20', '#8a6439'); guard(b, '#6a4727', [[3, -4], [5.4, -4], [5.4, 4], [3, 4]]); } },
+  { len: 26, paint: (b, c) => { even(b, c, [[4, -1.8], [9, -1.7], [17, -3.4], [22, -2.4], [26, 0]]); grip(b, '#4a2e1c', shade(c, -.2)); guard(b, shade(c, -.25), [[3, -4.6], [5.6, -4.2], [5.6, 4.2], [3, 4.6]]); } },
+  { len: 27, paint: (b, c) => { even(b, c, [[4, -2.2], [8, -2.2], [9, -3], [23, -2.6], [27, 0]]); b.line([[10, 0], [22, 0]], shade(c, -.45), .9); grip(b, '#3a3440', shade(c, -.1)); guard(b, shade(c, -.3), [[3, -5], [5.4, -5], [6.6, -3], [6.6, 3], [5.4, 5], [3, 5]]); } },
+  { len: 29, paint: (b, c) => { even(b, c, [[4, -3.2], [23, -3], [26, -2.2], [29, 0]]); b.line([[7, 0], [22, 0]], shade(c, -.45), 1.4); grip(b, '#3a2a20', '#8a8490'); guard(b, '#6a6470', [[2.6, -5.8], [5.4, -5.8], [5.4, 5.8], [2.6, 5.8]]); for (const y of [-6, 6]) b.oval(4, y, 1.6, 1.6, '#9a94a0'); } },
+  { len: 31, paint: (b, c) => { even(b, c, [[5, -2.6], [10, -3.8], [13, -2.9], [25, -3.4], [31, 0]]); b.line([[8, 0], [24, 0]], '#fff', .8); grip(b, '#2e3a5a', '#e6ecf5'); guard(b, '#c0cadc', [[9, -7.6], [5.6, -4], [2.8, -2.4], [2.8, 2.4], [5.6, 4], [9, 7.6], [3.4, 5.6], [1.4, 0], [3.4, -5.6]]); gem(b, 3.6, 0, '#7ac8ff'); } },
+  { len: 32, glow: '#ffd860', paint: (b, c) => { even(b, c, [[5, -2.4], [11, -2.7], [19, -4.6], [23, -3], [26, -4], [32, 0]]); b.line([[8, 0], [26, 0]], '#fff4b0', 1.2); grip(b, '#7a2030', '#f0c43c'); guard(b, '#e8b830', [[1, -8], [5, -7], [6.4, -2.6], [6.4, 2.6], [5, 7], [1, 8], [3, 4], [2.4, 0], [3, -4]]); gem(b, 4.2, 0, '#ff5a6a', 2); } },
+  { len: 33, glow: '#5a9bff', paint: (b, c) => { steel(b, c, [[5, -3.4], [20, -4.2], [21, -6.2], [24, -4], [28, -4.6], [33, 0]], [[5, 3.4], [12, 3.8], [14, 6], [17, 3.8], [28, 4]]); b.line([[8, 0], [29, 0]], '#a8d8ff', 1.3); grip(b, '#1c2440', '#4f7fe0'); guard(b, '#2e4a90', [[2, -7], [6.6, -7], [8.4, -3], [8.4, 3], [6.6, 7], [2, 7]]); gem(b, 5, 0, '#c8ecff', 2); } },
+  { len: 33, glow: '#58f0a8', paint: (b, c) => { steel(b, c, [[5, -2], [13, -2.8], [22, -5], [29, -6], [34, -3.4]], [[5, 2.4], [11, 4.2], [19, 2.6], [27, 1.2], [31, -.6]]); b.curve(8, 0, 20, -.8, 30, -3.6, '#d8ffe8', 1); grip(b, '#2a4a30', '#8ae0b0'); guard(b, '#3a7a50', [[2.4, -6.4], [8, -6.8], [5.6, -3], [5.6, 3], [8, 6.8], [2.4, 6.4]]); gem(b, 4.2, 0, '#b8ffd8', 1.9); } },
+  { len: 35, glow: '#ff7a20', motes: '#ffb040', paint: (b, c) => { steel(b, c, [[5, -3.4], [11, -4], [13, -6.6], [15, -3.8], [20, -4.4], [23, -7.2], [25, -4], [29, -3.6], [35, 0]], [[5, 3.4], [9, 3.8], [12, 6.4], [13.6, 3.6], [19, 3.8], [22, 6.6], [24, 3.2], [30, 2.6]]); b.line([[7, 0], [14, .8], [20, -.8], [31, 0]], '#ffd850', 1.9); b.line([[9, 0], [27, 0]], '#fff6c0', .7); grip(b, '#2a1410', '#ff8a2a'); guard(b, '#4a2018', [[0, -8.6], [6, -6], [7.6, -2.6], [7.6, 2.6], [6, 6], [0, 8.6], [3.4, 4], [2.6, 0], [3.4, -4]]); gem(b, 4.6, 0, '#ffb030', 2.1); } },
+  { len: 37, glow: '#c070ff', motes: '#e0b8ff', paint: (b, c) => { even(b, shade(c, -.35), [[5, -3.6], [16, -4.6], [27, -3.2], [30, -5.6], [37, -2.6], [30, -1.2], [30, 0]]); spikes(b, shade(c, -.15), [[11, -3.8, 8.4, -7.6], [19, -4.2, 16.4, -8], [11, 3.8, 8.4, 7.6], [19, 4.2, 16.4, 8]]); b.line([[7, 0], [30, 0]], c, 2.6); b.line([[8, 0], [30, 0]], '#f4e0ff', .9); gem(b, 33.4, 0, '#f0d8ff', 1.5); grip(b, '#1a1028', '#c070ff'); guard(b, '#2c1c48', [[-.6, -9], [7, -6.4], [8.4, -2.4], [8.4, 2.4], [7, 6.4], [-.6, 9], [3, 4.4], [2, 0], [3, -4.4]]); gem(b, 4.6, 0, '#e8b0ff', 2.4); } }
+];
+const RELICS = {
+  thorn: { len: 29, glow: '#b8e060', paint: b => { steel(b, '#8a9a3a', [[4, -2.4], [12, -3.6], [20, -2.6], [29, -.6]], [[4, 2.4], [13, 2.2], [20, 3.6], [25, 2]]); spikes(b, '#d8e878', [[9, -2.8, 7, -6], [17, -2.8, 15.4, -6.4], [14, 2.4, 12, 5.6], [22, 2.8, 20.4, 6]]); b.curve(5, 0, 14, -2.4, 26, -.6, '#4a5a1c', 1); grip(b, '#3a2814', '#8a6a30'); guard(b, '#5a4020', [[2, -6], [6, -4], [5, 0], [6, 4], [2, 6], [3, 0]]); } },
+  venom: { len: 30, glow: '#6fe05a', motes: '#9aff7a', paint: b => { steel(b, '#58b848', [[4, -2.6], [9, -.8], [14, -3.8], [19, -.8], [24, -3], [30, 0]], [[4, 2.6], [9, 3.8], [14, 1], [19, 3.8], [25, 1.2]]); b.line([[6, 0], [9, 1.4], [14, -1.2], [19, 1.2], [26, -.4]], '#d8ffb0', .9); grip(b, '#1c2a1c', '#6fe05a'); guard(b, '#2a4a2a', [[2.6, -5.4], [7.4, -6], [5.4, -2], [5.4, 2], [7.4, 6], [2.6, 5.4]]); gem(b, 3.8, 0, '#c8ff60'); } },
+  sun: { len: 31, glow: '#ffd45a', motes: '#fff0a0', paint: b => { steel(b, '#f0b830', [[5, -2.6], [14, -3], [23, -6], [29, -5.4], [32, -1.4]], [[5, 2.6], [15, 2.8], [23, 2], [29, .2]]); b.curve(8, 0, 20, -1, 29, -3.4, '#fff8d0', 1.2); grip(b, '#7a3a10', '#ffd45a'); for (let i = 0; i < 8; i++) { const a = i * .785; b.line([[4 + Math.cos(a) * 3, Math.sin(a) * 3], [4 + Math.cos(a) * 7, Math.sin(a) * 7]], '#ffc830', 1.4); } gem(b, 4, 0, '#fff0a0', 3); } },
+  mire: { len: 29, glow: '#b0a050', paint: b => { steel(b, '#8a8048', [[4, -2], [10, -3], [14, -6.6], [27, -7], [30, -3]], [[4, 2], [12, 2.6], [20, 4.6], [27, 3.4]]); b.oval(25, -3.8, 1.6, 1.6, OUT); b.line([[14, -1], [23, 1]], '#585030', 1); grip(b, '#4a3a18', '#8a7a3a'); guard(b, '#4a4228', [[3, -4.6], [6, -4.6], [6, 4.6], [3, 4.6]]); } },
+  frost: { len: 33, glow: '#9adfff', motes: '#e8fbff', paint: b => { steel(b, '#8ad0f4', [[5, -2.8], [10, -5.4], [13, -2.8], [19, -6], [22, -3], [27, -4.6], [33, 0]], [[5, 2.8], [12, 5], [15, 2.6], [22, 5.2], [25, 2.2]]); b.line([[8, 0], [28, 0]], '#fff', 1.1); grip(b, '#20406a', '#c8f0ff'); guard(b, '#5a90c8', [[1, -7.6], [6.4, -4], [7.4, 0], [6.4, 4], [1, 7.6], [3.4, 0]]); gem(b, 4.4, 0, '#e8fbff', 2); } },
+  oath: { len: 36, glow: '#d8d0ff', paint: b => { even(b, '#cfc8f0', [[6, -4], [29, -3.6], [32, -2.8], [36, 0]]); b.line([[9, 0], [28, 0]], '#7a70b0', 1.6); for (const x of [13, 19, 25]) gem(b, x, 0, '#fff', .8); grip(b, '#3a2a60', '#e8e0ff', -7); for (const k of [-1, 1]) guard(b, '#e8e4ff', [[4, k * 2], [10, k * 9.4], [4.6, k * 7], [3.4, k * 9], [1.6, k * 5.4], [2, k * 2]]); gem(b, 4.4, 0, '#8a7aff', 2.3); } },
+  cspear: { len: 37, glow: '#d0d8e8', paint: b => { b.line([[-7, 0], [27, 0]], '#6a4a30', 2.4); b.line([[-7, -.6], [27, -.6]], '#a87c4c', .8); for (const x of [-7, 3, 24]) b.rect(x, -1.8, 1.8, 3.6, '#8a94aa'); even(b, '#c8d0e0', [[26, -1.6], [29, -5], [31, -2.4], [37, 0]]); spikes(b, '#8a94aa', [[27, -1.4, 23.6, -5.4], [27, 1.4, 23.6, 5.4]]); b.poly([[22, 1.4], [25, 1.4], [23, 7], [21, 5]], '#c0463a'); } },
+  cmace: { len: 30, glow: '#b8c0d8', paint: b => { b.line([[-6, 0], [21, 0]], '#4a4a58', 2.8); grip(b, '#3a2020', '#9aa0b0', -6, 4); b.oval(23.5, 0, 6, 6, '#6c7284'); spikes(b, '#d0d8e8', [[23.5, -5, 23.5, -10.4], [23.5, 5, 23.5, 10.4], [19.6, -3.6, 15.6, -7.6], [19.6, 3.6, 15.6, 7.6], [27.4, -3.6, 31.4, -7.6], [27.4, 3.6, 31.4, 7.6]]); b.poly([[28.6, -1.8], [33, 0], [28.6, 1.8]], '#d0d8e8'); b.oval(22, -2, 2.4, 2, '#aab2c6'); gem(b, 23.5, 0, '#ff6a4a', 1.7); } },
+  cblade: { len: 36, glow: '#c8e0ff', paint: b => { even(b, '#b0c8e8', [[6, -4.4], [12, -5], [14, -3.4], [28, -4.4], [30, -5.4], [36, 0]]); b.line([[9, 0], [29, 0]], '#3a5080', 2.4); b.line([[10, 0], [28, 0]], '#e8f4ff', .8); grip(b, '#26304a', '#c8e0ff', -7); guard(b, '#56607a', [[1.6, -9], [6.6, -9], [6.6, -5.4], [9, -4], [9, 4], [6.6, 5.4], [6.6, 9], [1.6, 9]]); for (const y of [-7.4, 7.4]) gem(b, 4, y, '#8ac8ff', 1.2); gem(b, 5, 0, '#ffe890', 2); } },
+  cpyre: { len: 36, glow: '#ff5a18', motes: '#ffc050', paint: b => { steel(b, '#e8581c', [[5, -2.4], [12, -3], [15, -5.6], [17, -3.6], [23, -6], [25, -5], [28, -9], [30, -6.4], [36, -5]], [[5, 2.4], [14, 2.8], [23, 1.4], [30, -1.4]]); b.curve(7, 0, 22, -.4, 33, -5, '#ffd850', 1.8); b.curve(9, 0, 22, -.6, 30, -4.2, '#fff8d0', .7); grip(b, '#2a1008', '#ffb030'); guard(b, '#3a1810', [[1, -6.6], [6.4, -5], [6.8, 0], [6.4, 5], [1, 6.6], [3.2, 0]]); gem(b, 4.2, 0, '#ffd040', 2); } },
+  ccrown: { len: 39, glow: '#ffe070', motes: '#fff4b0', paint: b => { even(b, '#f0d070', [[7, -4.4], [13, -5.6], [17, -3.6], [30, -4.6], [33, -3.6], [39, 0]]); b.line([[10, 0], [33, 0]], '#a0302c', 2.2); b.line([[11, 0], [32, 0]], '#ffb0a0', .7); grip(b, '#6a1c24', '#ffe070', -7); guard(b, '#e0a828', [[0, -10], [5, -6.6], [9.6, -8.4], [8, -3.4], [11, 0], [8, 3.4], [9.6, 8.4], [5, 6.6], [0, 10], [2.6, 0]]); gem(b, 5, 0, '#ff4a5a', 2.6); for (const y of [-7.4, 7.4]) gem(b, 3.4, y, '#8ae0ff', 1); } },
+  fused: { len: 39, glow: '#fff2a0', motes: '#ffffff', paint: b => { even(b, '#fff2bc', [[7, -3], [11, -5.6], [15, -3.8], [29, -4], [31, -6.2], [39, 0]]); b.line([[9, 0], [33, 0]], '#ffc040', 2); b.line([[10, 0], [32, 0]], '#fff', .8); ['#ff6a7a', '#6affb0', '#7ab8ff'].forEach((c, i) => gem(b, 14 + i * 7, 0, c, 1.3)); grip(b, '#3a2a60', '#ffe890', -7); for (let i = 0; i < 8; i++) { const a = i * .785 + .39; b.poly([[4 + Math.cos(a - .35) * 3, Math.sin(a - .35) * 3], [4 + Math.cos(a) * 9.4, Math.sin(a) * 9.4], [4 + Math.cos(a + .35) * 3, Math.sin(a + .35) * 3]], '#ffd040'); } gem(b, 4.2, 0, '#fff', 3); } }
+};
+const bladeArt = w => w.relic ? RELICS[w.relic] : BLADES[w.tier] || BLADES[0];
+
+// Pickaxes: the head grows longer and meaner with the metal.
+function pickArt(i) {
+  const p = PICKS[i], color = p.color || ORE_COLORS[p.ore] || '#8a6439', span = 7 + i * .55;
+  return { len: 20, glow: ['#5a9bff', '#58f0a8', '#ff7a20', '#c070ff'][i - 6], paint: b => {
+    b.line([[-4, 0], [18, 0]], '#6a4727', 2.6); b.line([[-4, -.6], [18, -.6]], '#a87c4c', .9);
+    b.g.fillStyle = color; b.g.beginPath(); b.g.moveTo(12, -span); b.g.quadraticCurveTo(23, -span * .45, 22, 0); b.g.quadraticCurveTo(23, span * .45, 12, span);
+    b.g.quadraticCurveTo(19, span * .3, 16.4, 0); b.g.quadraticCurveTo(19, -span * .3, 12, -span); b.g.fill();
+    b.curve(13, -span + 1, 21.6, -span * .45, 20.8, 0, shade(color, .6), 1);
+    if (i >= 4) spikes(b, shade(color, -.2), [[20, 0, 25 + i * .35, 0]]); // a back spike
+    b.rect(16, -2, 4, 4, shade(color, -.4));
+    if (i >= 6) gem(b, 18, 0, ['#c8ecff', '#b8ffd8', '#ffc040', '#e8b0ff'][i - 6], 1.6);
+  } };
+}
+// Bows curve toward +x with the string behind.
+function bowArt(t) {
+  const color = BOWS[t]?.color || '#8a6439', tall = [9, 9, 11, 12.5, 14][t] || 9;
+  return { len: 10, glow: [, , , '#5a9bff', '#ff7a20'][t], motes: t === 4 ? '#ffb040' : undefined, paint: b => {
+    b.line([[0, -tall], [-3.4, 0], [0, tall]], '#e8dfcc', .9);
+    for (const k of [-1, 1]) {
+      b.curve(5, 0, 8, k * tall * .62, 0, k * tall, shade(color, -.3), t > 2 ? 3.6 : 2.8);
+      b.curve(5, 0, 7.6, k * tall * .6, .4, k * (tall - .6), color, t > 2 ? 2 : 1.4);
+      if (t >= 2) b.line([[0, k * tall], [3.4, k * (tall + 2.6)]], shade(color, .25), 1.8); // recurved tips
+      if (t >= 3) spikes(b, shade(color, .35), [[5, k * tall * .55, 10.4, k * tall * .72]]);
+      if (t >= 4) spikes(b, '#ffc040', [[3, k * tall * .82, 7.6, k * (tall + 2)]]);
+    }
+    b.line([[5.4, -3], [5.4, 3]], '#4a2e1c', 3); if (t >= 2) gem(b, 5.6, 0, ['#ffd45a', '#c8ecff', '#ffb030'][t - 2], 1.5);
+  } };
+}
+// Wands grow into staffs.
+function wandArt(t) {
+  const color = WANDS[t]?.color || '#ffd45a', len = [20, 20, 24, 29][t] || 20;
+  return { len: len + 4, glow: color, motes: color, paint: b => {
+    b.line([[-6, 0], [len - 4, 0]], t === 3 ? '#2c1c48' : '#5a3a26', 2.6); b.line([[-6, -.6], [len - 4, -.6]], t === 3 ? '#6a4a9a' : '#9a6c44', .9);
+    for (const x of [-4, 3, len - 6]) b.rect(x, -1.8, 1.6, 3.6, '#d8b050');
+    if (t === 1) gem(b, len - 1, 0, color, 3);
+    else if (t === 2) { even(b, color, [[len - 5, -1.4], [len - 1, -4.6], [len + 6, 0]]); spikes(b, '#e8fbff', [[len - 3, -1, len + 1, -7], [len - 3, 1, len + 1, 7]]); b.line([[len - 3, 0], [len + 3, 0]], '#fff', .9); }
+    else {
+      for (const k of [-1, 1]) { b.curve(len - 6, k, len - 4, k * 9, len + 4, k * 6, '#4a2c78', 2.4); b.curve(len - 5, k * 1.4, len - 3, k * 7.6, len + 3, k * 5.6, '#9a70d8', .8); spikes(b, '#c8a0ff', [[len - 3, k * 6.4, len - 6, k * 10.6]]); }
+      b.oval(len, 0, 4.6, 4.6, shade(color, -.3)); gem(b, len, 0, color, 3.2);
+    }
+  } };
+}
+// A weapon as a sprite, hand at (16, 32) on a 64 square.
+const sprites = new Map();
+function sprite(key, art, color) {
+  if (!sprites.has(key)) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.translate(16, 32); art.paint(brush(g), color);
+    pixelate(g, 64); sprites.set(key, c);
+  }
+  return sprites.get(key);
+}
+// Draws a held weapon with the hand at the current origin, pointing along +x.
+function wield(key, art, color, hand = 0) {
+  const u = TS / 16, now = performance.now(), picture = sprite(key, art, color);
+  ctx.save(); ctx.imageSmoothingEnabled = false;
+  if (art.glow) { ctx.shadowColor = art.glow; ctx.shadowBlur = TS * (.3 + .1 * Math.sin(now / 160)); }
+  ctx.drawImage(picture, hand - 16 * u, -32 * u, 64 * u, 64 * u);
+  ctx.shadowBlur = 0;
+  if (art.motes) for (let i = 0; i < 7; i++) { // sparks drifting off the edge
+    const k = (now / 420 + i * .37) % 1, x = hand + (8 + (i * 11.3) % (art.len - 8)) * u, y = ((i % 2 ? 1 : -1) * (3 + k * 7) + Math.sin(now / 90 + i) * 1.2) * u;
+    ctx.globalAlpha = 1 - k; ctx.fillStyle = art.motes; const d = u * (k < .5 ? 2 : 1); ctx.fillRect(x, y, d, d);
+  }
+  ctx.restore();
+}
+// An icon of the same painting, corner to corner.
+const weaponIcon = (art, color, x = 9, y = 23, k = .8) => iconOf(g => { g.translate(x, y); g.rotate(-Math.PI / 4); g.scale(k, k); art.paint(brush(g), color); });
 const bladeColor = w => w.color || ORE_COLORS[w.ore] || '#b8b8c0';
-function hilt(b, x, y) { // a wrapped grip running down to the left, with a pommel
-  b.line([[x, y], [x - 6, y + 6]], '#5a3a20', 3.6);
-  for (const k of [1.5, 3.6, 5.7]) b.line([[x - k - 1, y + k - 1], [x - k + 1, y + k + 1]], '#a87c4c', 1);
-  b.oval(x - 7.4, y + 7.4, 2.3, 2.3, '#d8b050');
+const pickIcon = i => weaponIcon(pickArt(i), null, 8, 24, .95);
+const swordIcon = w => weaponIcon(bladeArt(w), bladeColor(w), 9, 23, Math.min(.92, 34 / (bladeArt(w).len + 8)) * (.86 + .14 * bladeArt(w).len / 39));
+// ---------- Armour art ----------
+// Each set has its own shape; the same painting is worn and shown as an icon.
+const setOf = a => a.name.split(' ')[0];
+function helm(b, a, neck, crown) {
+  const c = a.color, set = setOf(a), lo = shade(c, -.35), hi = shade(c, .5), shell = b.fade(3, crown - 2, -3, crown + 5, hi, c, lo);
+  const dome = (top = -1.6, nape = 3.6) => { const g = b.g; g.fillStyle = shell; g.beginPath(); g.moveTo(-3.3, crown + nape); g.quadraticCurveTo(-3.9, crown + top, 0, crown + top); g.quadraticCurveTo(3.7, crown + top + .2, 3.4, crown + 1.6); g.lineTo(-.6, crown + 1.7); g.lineTo(-1.5, crown + nape); g.fill(); b.curve(-2.4, crown + .2, -1.4, crown + top + .5, .8, crown + top + .7, hi, .5); };
+  const rim = color => b.line([[-.8, crown + 1.6], [3.4, crown + 1.5]], color, .7);
+  const face = slit => { b.box(-3.3, crown - .9, 6.8, 6.4, 2, shell); b.rect(-.4, crown + 1.8, 3.9, 1.2, '#140f16'); b.rect(1.2, crown + 2, 1.5, .8, slit); b.curve(-2.6, crown + .6, -1.6, crown - .8, 1, crown - .5, hi, .5); };
+  if (set === 'Copper') { dome(-1.4, 3); rim(lo); }
+  else if (set === 'Iron') { dome(-1.6, 4); rim(lo); b.rect(2.2, crown + 1.5, 1, 2.6, c); for (const x of [-2.6, -1, .6]) b.rect(x, crown + 1, .5, .5, hi); b.line([[0, crown - 1.6], [0, crown - 2.6]], lo, 1); }
+  else if (set === 'Silver') { b.poly([[-1.4, crown - 1], [-6.4, crown - 4.6], [-4.6, crown - 1.4], [-6, crown - .6], [-2.6, crown + 1.4]], '#f4f8ff'); dome(-1.8, 4.4); rim('#e8c060'); b.curve(-1, crown - 1.6, -3.4, crown - 4.4, -5.6, crown - 1.6, '#4a7ad8', 1.4); b.rect(2.4, crown + 1.5, .8, 2.4, c); }
+  else if (set === 'Cobalt') { b.poly([[-.6, crown - 1], [-4.6, crown - 5], [.8, crown - 2.6], [2.6, crown - .6]], hi); face('#bfe8ff'); b.line([[-3.2, crown + .6], [3.4, crown + .6]], lo, .7); b.poly([[-3.2, crown + 2], [-6, crown + .4], [-3.2, crown + 4]], c); }
+  else if (set === 'Ember') { for (const [x, k] of [[-1.8, -1], [2, 1]]) { b.curve(x, crown, x + k * 3.4, crown - .6, x + k * 2.8, crown - 4.6, '#2a1410', 2); b.curve(x, crown, x + k * 3, crown - .6, x + k * 2.8, crown - 4.2, '#ffd8a0', .7); } face('#ffd040'); b.line([[0, crown - .8], [0, crown + 1.6]], '#ffa030', .8); b.rect(-2.4, crown + 4, 4.6, .6, '#ffa030'); }
+  else if (set === 'Void') { for (const [x, tx, ty] of [[-2.4, -5.6, -4.4], [0, -1.2, -6.4], [2.2, 3.8, -5]]) b.poly([[x - 1, crown], [tx, crown + ty], [x + 1.2, crown]], shade(c, -.25)); face('#f0c8ff'); b.line([[.2, crown - .8], [.2, crown + 1.7]], '#e0a8ff', .7); b.oval(1.4, crown - 3.2, .8, .8, '#f4e0ff'); }
+  else if (set === 'Hide') { for (const x of [-2.6, 1.6]) b.poly([[x - 1.2, crown], [x - .2, crown - 3.4], [x + 1.4, crown - .4]], lo); dome(-1.4, 4.6); b.line([[-.8, crown + 1.6], [3.4, crown + 1.5]], '#e8dcc4', 1.2); b.poly([[2.2, crown + 1.8], [3, crown + 1.8], [2.7, crown + 3.2]], '#fff'); }
+  else if (set === 'Carapace') { dome(-2, 4.4); b.curve(1.4, crown - 1, 5.6, crown - 2, 4.6, crown - 5.6, '#4a2e18', 1.7); b.curve(3.6, crown - 2.6, 6.4, crown - 2.6, 6.6, crown - 4.2, '#4a2e18', 1); for (const x of [-2, .4]) b.curve(x, crown - 1.6, x - 1, crown + .2, x, crown + 1.4, lo, .5); rim(lo); }
+  else { b.curve(-.4, crown - 1, -5.6, crown - 4.4, -5.4, crown + 2.6, '#b8382c', 2.2); b.curve(-.8, crown - 1.4, -4.6, crown - 3.6, -4.8, crown + 1, '#f0705c', .8); face('#ff9a6a'); b.rect(-3.3, crown + .5, 6.8, .8, '#e0b050'); b.line([[1.6, crown + 3.4], [1.6, crown + 5]], lo, .5); b.line([[2.8, crown + 3.4], [2.8, crown + 5]], lo, .5); }
 }
-function pickIcon(i) {
-  const p = PICKS[i], color = p.color || ORE_COLORS[p.ore];
+function chestplate(b, a, neck, hip) {
+  const c = a.color, set = setOf(a), lo = shade(c, -.4), hi = shade(c, .5);
+  b.box(-3, neck + .2, 6, hip - neck + .4, .8, b.fade(3, neck, -3, hip, hi, c, lo));
+  b.curve(-2, neck + 2.2, .2, neck + 3.4, 2.4, neck + 2, hi, .5);
+  b.box(-3, hip - 1.1, 6, 1, .4, lo); b.box(.2, hip - 1.3, 1.4, 1.4, .3, '#e8c060');
+  const core = { Cobalt: '#bfe8ff', Ember: '#ffd040', Void: '#f0c8ff', Citadel: '#ff8a5a', Silver: '#7ac8ff' }[set];
+  if (core) { b.oval(.8, neck + 2, 1.1, 1.1, '#140f16'); b.oval(.8, neck + 2, .75, .75, core); }
+  if (set === 'Iron') for (const x of [-2.2, 2]) for (const y of [1, 3]) b.rect(x, neck + y, .5, .5, hi);
+  if (set === 'Hide') { b.line([[-2.8, neck + .8], [2.4, neck + 4]], '#5a3a20', 1); b.line([[-3, neck + .6], [3, neck + .6]], '#e8dcc4', 1.2); }
+  if (set === 'Carapace') for (const y of [1.8, 3.2]) b.curve(-2.8, neck + y - .6, 0, neck + y + .8, 2.8, neck + y - .6, lo, .6);
+  if (set === 'Citadel') b.line([[-1.6, neck + 1], [-1.6, neck + 4]], '#e0b050', .8);
+}
+function pauldron(b, a, neck) {
+  const c = a.color, set = setOf(a), hi = shade(c, .5), lo = shade(c, -.35), size = { Copper: 1.5, Hide: 1.7, Iron: 1.9, Silver: 2.1, Carapace: 2.3, Cobalt: 2.4, Ember: 2.5, Void: 2.7, Citadel: 2.8 }[set];
+  const spike = (dx, dy, color) => b.poly([[-1.4 + dx * .2, neck + .4], [dx, neck + dy], [.8 + dx * .2, neck + .6]], color);
+  if (set === 'Cobalt') spike(-4.4, -1.8, hi);
+  if (set === 'Ember') { spike(-4, -2.4, '#ffc040'); spike(-1, -2, '#ffc040'); }
+  if (set === 'Void') { spike(-5.4, -2.4, '#c890ff'); spike(-2.2, -3.4, '#c890ff'); }
+  if (set === 'Carapace') spike(-3.8, -2, '#4a2e18');
+  b.oval(-.6, neck + 1.2, size, size * .8, b.fade(1, neck - 1, -2, neck + 3, hi, c, lo));
+  b.curve(-.6 - size, neck + 1.6, -.6, neck + 3, -.6 + size, neck + 1.4, set === 'Citadel' || set === 'Silver' ? '#e0b050' : set === 'Hide' ? '#e8dcc4' : lo, .6);
+  b.rect(-1.4, neck + .5, 1, .5, '#fff');
+}
+// Only the greatest sets carry a cloak.
+function cloak(b, a, neck, sway) {
+  const color = { Silver: '#3a5aa0', Cobalt: '#1c3070', Ember: '#8a2418', Void: '#3a1c60', Citadel: '#7a1c1c' }[setOf(a)];
+  if (!color) return;
+  b.poly([[-1, neck + .4], [-3.4, neck + 1], [-6.2 - sway, neck + 8.4], [-4.6 - sway * .6, neck + 7.6], [-3.6 - sway * .4, neck + 9], [-1.2, neck + 7.6]], color);
+  b.curve(-2.8, neck + 1.6, -4.6 - sway * .5, neck + 5, -5 - sway, neck + 7.8, shade(color, .35), .6);
+}
+function greave(b, a, x, y) { // one boot and shin, standing on y
+  const c = a.color, set = setOf(a), lo = shade(c, -.4), hi = shade(c, .5);
+  b.box(x - 1, y - 3.4, 2.6, 2.6, .6, c); b.box(x - 1, y - 1.5, 3.2, 1.5, .4, lo); b.rect(x - .6, y - 3.2, 1.4, .5, hi);
+  if (['Cobalt', 'Ember', 'Void', 'Citadel'].includes(set)) b.poly([[x - 1, y - 3.2], [x - 2.4, y - 4.6], [x - 1, y - 1.8]], hi);
+  if (set === 'Hide') b.rect(x - 1.1, y - 3.6, 2.8, .7, '#e8dcc4');
+}
+// a deeper curve than the held bow, with an arrow nocked, so it reads at a small size
+const bowIcon = t => iconOf(g => {
+  g.translate(14, 18); g.rotate(-Math.PI / 4);
+  const b = brush(g), k = 1.08 - t * .07;
+  g.save(); g.scale(k * 1.5, k); bowArt(t).paint(b); g.restore();
+  b.line([[-8, 0], [15, 0]], '#96703f', 1.8); b.poly([[14, -3], [20, 0], [14, 3]], '#dce4f2');
+});
+function armorIcon(kind, a) {
   return iconOf(g => {
     const b = brush(g);
-    b.line([[4, 28], [21, 11]], '#6a4727', 4.4); b.line([[4, 28], [21, 11]], '#a87c4c', 2);
-    g.fillStyle = b.fade(8, 2, 30, 24, shade(color, .5), color, shade(color, -.35));
-    g.beginPath(); g.moveTo(6, 6); g.quadraticCurveTo(20, -1, 27, 5); g.quadraticCurveTo(33, 12, 26, 26); g.quadraticCurveTo(26, 14, 21, 11); g.quadraticCurveTo(17, 6, 6, 6); g.fill();
-    b.curve(9, 5.4, 20, 1.6, 26, 5.6, 'rgba(255,255,255,.65)', 1.1);
-    b.line([[19, 9], [23, 13]], '#4a3018', 2.4);
-  });
-}
-function swordIcon(w) {
-  const color = bladeColor(w);
-  return iconOf(g => {
-    const b = brush(g);
-    hilt(b, 10, 22);
-    b.poly([[8, 20], [24, 4], [31, 1], [28, 8], [12, 24]], b.fade(14, 10, 20, 18, shade(color, .55), color, shade(color, -.3)));
-    b.line([[11, 21], [27, 5]], 'rgba(255,255,255,.7)', 1);
-    b.line([[5, 17], [15, 27]], '#7a5a20', 4); b.line([[5.4, 17.4], [14.6, 26.6]], '#e8c060', 2);
-    b.oval(10, 22, 1.8, 1.8, shade(color, .3));
+    const at = (x, y, k, draw) => { g.save(); g.translate(x, y); g.scale(k, k); draw(); g.restore(); };
+    if (kind === 'head') at(16, 19, 2.6, () => helm(b, a, 4, -1));
+    else if (kind === 'feet') { at(9, 29, 4.4, () => greave(b, a, 0, 0)); at(22, 27, 4.4, () => greave(b, a, 0, 0)); }
+    else { // seen from the front
+      const c = a.color, set = setOf(a), lo = shade(c, -.35), hi = shade(c, .5), cape = { Silver: '#3a5aa0', Cobalt: '#1c3070', Ember: '#8a2418', Void: '#3a1c60', Citadel: '#7a1c1c' }[set];
+      if (cape) b.poly([[6, 8], [26, 8], [31, 30], [1, 30]], cape);
+      b.poly([[9, 6], [13, 5], [16, 9], [19, 5], [23, 6], [28, 11], [25, 17], [23, 15], [23, 29], [9, 29], [9, 15], [7, 17], [4, 11]], b.fade(8, 5, 26, 29, hi, c, lo));
+      b.line([[16, 11], [16, 25]], lo, 1.2); b.rect(9, 23, 14, 3, shade(c, -.45)); b.box(14, 22.4, 4, 4.2, 1, '#e8c060');
+      if (set === 'Hide') { b.line([[9, 9], [23, 22]], '#5a3a20', 2.4); b.line([[9, 7], [23, 7]], '#e8dcc4', 3); }
+      if (set === 'Carapace') for (const y of [14, 19]) b.curve(10, y, 16, y + 4, 22, y, lo, 1.4);
+      const core = { Cobalt: '#bfe8ff', Ember: '#ffd040', Void: '#f0c8ff', Citadel: '#ff8a5a', Silver: '#7ac8ff' }[set];
+      if (core) gem(b, 16, 15, core, 2.6);
+      at(7.5, 7, 2.5, () => pauldron(b, a, -1)); g.save(); g.translate(32, 0); g.scale(-1, 1); at(7.5, 7, 2.5, () => pauldron(b, a, -1)); g.restore();
+    }
   });
 }
 function gearIcon(kind, color) {
+  if (kind === 'bow') { const t = Math.max(1, BOWS.findIndex(w => w?.color === color)); return bowIcon(t); }
+  if (kind === 'wand') { const t = Math.max(1, WANDS.findIndex(w => w?.color === color)); return weaponIcon(wandArt(t), null, 8, 24, t === 3 ? .82 : .95); }
+  const tier = ARMOR.findIndex(a => a?.color === color);
+  if (tier > 0 && ['head', 'body', 'feet', 'armor'].includes(kind)) return armorIcon(kind, ARMOR[tier]);
   return iconOf(g => {
     const b = brush(g), shine = (x0, y0, x1, y1) => b.fade(x0, y0, x1, y1, shade(color, .45), color, shade(color, -.4));
     if (kind === 'bow') {
@@ -8983,7 +9142,8 @@ const NEWS = [
     'See Aldous right and there will be pie.'] },
   { n: 22, notes: ['The travellers and the trader now have more to say each time a great beast falls. A “!” means someone is waiting.',
     'New traveller stories open one at a time. Conversations you have heard are kept in Lore notes.'] },
-  { n: 23, notes: ['The story has its ending. Travellers whose tales you finish will stand with you in the last fight.'] }
+  { n: 23, notes: ['The story has its ending. Travellers whose tales you finish will stand with you in the last fight.'] },
+  { n: 24, notes: ['Every sword, bow, wand, pickaxe and suit of armour has been redrawn. Finer gear looks the part.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
