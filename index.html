@@ -206,6 +206,8 @@
   #intro canvas { position: absolute; }
   #introShot { inset: 0; width: 100%; height: 100%; display: none; }
   #introTitle { left: 50%; top: 0; width: min(90vw, 420px, 70vh); height: auto; transform: translate(-50%, -100%); filter: drop-shadow(0 4px 12px rgba(0,0,0,.55)); }
+  #intro p { position: absolute; left: 0; right: 0; bottom: 24%; margin: 0; text-align: center; color: #fff; font-size: 19px; font-weight: 700; letter-spacing: .06em; opacity: 0; transition: opacity 1.2s; text-shadow: 0 1px 3px #000, 0 0 12px rgba(0,0,0,.8); }
+  #intro.ready p { opacity: 1; }
   body.intro .hud { visibility: hidden; }
 </style>
 </head>
@@ -227,7 +229,7 @@
   <div class="row" id="mapBar"><strong>Map · paused</strong><span><button id="mapCentre">Find me</button> <button id="closeMap">Close</button></span></div>
 </div>
 <div class="hud" id="toast"></div>
-<div id="intro" hidden><canvas id="introShot"></canvas><canvas id="introTitle" role="img" aria-label="Strataria"></canvas></div>
+<div id="intro" hidden><canvas id="introShot"></canvas><canvas id="introTitle" role="img" aria-label="Strataria"></canvas><p>Tap to start</p></div>
 <div class="hud" id="update" role="status"><button id="updateNow">Update ready · Tap to refresh</button><button id="updateLater" aria-label="Not now">✕</button></div>
 <div class="hud" id="boss"><span id="bossName"></span><div id="bossTrack"><div id="bossHp"></div></div></div>
 <div class="hud" id="enchant">
@@ -1058,10 +1060,12 @@ function generate(newSeed) {
   }
   // Only copper, tin and iron exist in a new world. Deeper ores form as bosses fall (see releaseOre).
   // Trees
+  const trees = [];
   for (let x = 3; x < W - 3; x += 3 + Math.floor(rand() * 6)) {
     if (Math.abs(x - W / 2) < 3 || world[idx(x, surface[x])] !== GRASS) continue;
     const shape = treeShape(x), top = surface[x] - 4 - Math.floor(rand() * 3) - (shape === 2 ? 2 : 0);
     for (let y = top; y < surface[x]; y++) world[idx(x, y)] = TRUNK;
+    trees.push([x, top, shape]);
     crownOf(shape, x, top, (cx, cy) => { if (get(cx, cy) === AIR) world[idx(cx, cy)] = LEAVES; });
   }
   bossDead = false;
@@ -1073,19 +1077,40 @@ function generate(newSeed) {
   buildHollow();
   buildCitadel();
   openCaveMouths();
+  tidyTrees(trees);
   fillPools();
+}
+
+// Caves and buildings are carved after the trees are planted. A tree that lost its footing,
+// part of its trunk or any of its leaves is removed altogether, so none is left cut off or floating.
+function tidyTrees(trees) {
+  const leaves = ([x, top, shape], act) => crownOf(shape, x, top, (cx, cy) => { if (inside(cx, cy)) act(cx, cy, get(cx, cy)); });
+  const hurt = tree => {
+    const [x, top] = tree, ground = surface[x];
+    if (get(x, ground) !== GRASS || get(x, ground + 1) === AIR || get(x - 1, surface[x - 1]) === AIR || get(x + 1, surface[x + 1]) === AIR) return true;
+    for (let y = top; y < ground; y++) if (get(x, y) !== TRUNK) return true;
+    let cut = false;
+    leaves(tree, (cx, cy, t) => { if (t === AIR) cut = true; });
+    return cut;
+  };
+  const gone = trees.filter(hurt), kept = trees.filter(tree => !gone.includes(tree));
+  for (const tree of gone) {
+    const [x, top] = tree;
+    for (let y = top; y < surface[x]; y++) if (get(x, y) === TRUNK) world[idx(x, y)] = AIR;
+    leaves(tree, (cx, cy, t) => { if (t === LEAVES) world[idx(cx, cy)] = AIR; });
+  }
+  // give back any leaves a neighbour shared with a tree that went
+  for (const tree of kept) leaves(tree, (cx, cy, t) => { if (t === AIR) world[idx(cx, cy)] = LEAVES; });
 }
 
 // Here and there the ground opens into a passage that winds down to the caves, walkable both ways.
 function openCaveMouths() {
-  const r = rng(seed + 211), soft = new Set([GRASS, DIRT, STONE, TRUNK, LEAVES, ...Object.keys(ORE_COLORS).map(Number)]);
+  const r = rng(seed + 211), soft = new Set([GRASS, DIRT, STONE, ...Object.keys(ORE_COLORS).map(Number)]);
   const lair = arena(), gate = citadel()?.gateX ?? -999;
   const dig = (x, y) => { if (x > 1 && x < W - 2 && y > 0 && y < H - 8 && soft.has(get(x, y))) world[idx(x, y)] = AIR; };
   for (let part = 0; part < 10; part++) {
     const x = Math.floor((part + .2 + r() * .6) * W / 10), dir = x < 70 ? 1 : x > W - 70 ? -1 : r() < .5 ? 1 : -1;
     if (Math.abs(x - W / 2) < 24 || Math.abs(x - lair.cx) < 85 || Math.abs(x - gate) < 32) continue;
-    // no tree is left standing on thin air
-    for (let c = x - 3; c <= x + 3; c++) for (let y = surface[c] - 12; y < surface[c]; y++) if (get(c, y) === TRUNK || get(c, y) === LEAVES) world[idx(c, y)] = AIR;
     let cx = x, floor = surface[x] + 1, flat = 0;
     for (let i = 0; i < 80; i++, cx += dir) {
       if (flat > 0) flat--; else { floor++; if (r() < .1) flat = 2 + Math.floor(r() * 4); }
@@ -3397,6 +3422,7 @@ function use() {
 function act(dt) {
   placeWait -= dt;
   steerAim();
+  if (!((player.digging = (player.digging || 0) - dt) > 0)) player.digging = player.chop = 0;
   const how = mode();
   if (inMenu() || !firing() || (how !== 'dig' && how !== 'place')) { mining = null; return; }
   const at = target();
@@ -3411,6 +3437,7 @@ function act(dt) {
   if (usable(t) && Object.keys(chests[x + ',' + y] || {}).length) { toast('Empty the chest before breaking it'); mining = null; return; }
   if (!mining || mining.x !== x || mining.y !== y) { mining = { x, y, done: 0, tick: 0 }; callout(TILES[t].name, x + .5, y - .1); }
   if ((TILES[t].tier || 0) > PICKS[player.pick].tier) { toast('Needs ' + NEEDS[TILES[t].tier]); mining = null; return; }
+  player.digging = .15; player.chop += dt; player.digAt = [x, y]; // the pickaxe keeps swinging from one block to the next
   mining.done += dt * PICKS[player.pick].speed * (has('swift') ? 1.35 : has('greed') ? .6 : 1) * (wears('dungeon') ? 1.25 : 1) / TILES[t].time;
   if ((mining.tick -= dt) <= 0) { sfx.tick(); mining.tick = .18; burst(x + .5, y + .5, mapColor(x, y), 2, 3); }
   if (mining.done >= 1) { breakTile(x, y); mining = null; } // the next block along the aim is picked up straight away
@@ -6131,7 +6158,21 @@ function draw() {
     ctx.fillStyle = gear.color; ctx.fillRect(px - 2, py - 8, (pw + 4) * Math.max(0, player.fuel / gear.time), 4);
   }
 
-  if (player.swing > 0 && player.weapon !== 'sword' && player[player.weapon]) {
+  if (player.digging > 0) {
+    // lift the pick slowly, then bring it down hard on the block
+    const ax = px + pw / 2, ay = py + ph * .45, [bx, by] = player.digAt;
+    const aim = Math.atan2((by + .5) * TS - camY - ay, (bx + .5) * TS - camX - ax), turn = Math.cos(aim) < 0 ? -1 : 1;
+    const k = player.chop % .3 / .3, lift = k < .65 ? smooth(k / .65) : 1 - ((k - .65) / .35) ** 2;
+    const head = PICKS[player.pick].color || ORE_COLORS[PICKS[player.pick].ore];
+    ctx.save(); ctx.translate(ax, ay); ctx.rotate(aim + turn * (.3 - 1.7 * lift)); ctx.scale(1, turn);
+    ctx.lineCap = 'round';
+    const stroke = (color, thick, draw) => { ctx.strokeStyle = color; ctx.lineWidth = TS * thick; ctx.beginPath(); draw(); ctx.stroke(); };
+    const shaft = () => { ctx.moveTo(TS * .3, 0); ctx.lineTo(TS * 1.18, 0); };
+    const iron = () => { ctx.moveTo(TS * .86, -TS * .46); ctx.quadraticCurveTo(TS * 1.42, -TS * .12, TS * 1.02, TS * .5); };
+    stroke('#140f0c', .19, shaft); stroke('#8a5c36', .1, shaft);
+    stroke('#140f0c', .25, iron); stroke(head, .14, iron);
+    ctx.restore();
+  } else if (player.swing > 0 && player.weapon !== 'sword' && player[player.weapon]) {
     const w = player.weapon === 'bow' ? BOWS[player.bow] : WANDS[player.wand];
     ctx.save(); ctx.translate(px + pw / 2, py + ph * .45); ctx.rotate(player.aim);
     ctx.fillStyle = w.color;
@@ -7498,6 +7539,7 @@ function startIntro(done) {
   const title = $('introTitle'), logo = $('logo');
   title.width = logo.width; title.height = logo.height; title.getContext('2d').drawImage(logo, 0, 0);
   intro = { start: null, done };
+  $('intro').classList.remove('ready'); $('intro').style.opacity = ''; $('intro').style.pointerEvents = ''; $('introShot').style.display = 'none';
   forgetArt(); stopInput();
   document.body.classList.add('intro');
   $('intro').hidden = false;
@@ -7521,7 +7563,7 @@ function drawIntro(t) {
   const fall = k < 1 / c ? 7.5625 * k * k : k < 2 / c ? 7.5625 * (k - 1.5 / c) ** 2 + .75 : k < 2.5 / c ? 7.5625 * (k - 2.25 / c) ** 2 + .9375 : 7.5625 * (k - 2.625 / c) ** 2 + .984375;
   title.style.transform = 'translate(-50%, ' + Math.round(-tall - 20 + (rest + tall + 20) * fall) + 'px)';
 }
-// A tap ends it at once; left alone, the last picture fades into the game.
+// The last picture waits for a tap and then fades into the game. A tap before that skips straight in.
 function endIntro(skipped) {
   if (!intro) return;
   const { done } = intro, box = $('intro'), shot = $('introShot');
@@ -7534,8 +7576,9 @@ function endIntro(skipped) {
   setTimeout(() => { box.hidden = true; done(); }, skipped ? 0 : 600);
 }
 $('intro').addEventListener('touchstart', e => e.preventDefault(), { passive: false });
-$('intro').addEventListener('pointerup', () => endIntro(true));
-addEventListener('keydown', () => endIntro(true));
+const tapIntro = () => endIntro(!$('intro').classList.contains('ready'));
+$('intro').addEventListener('pointerup', tapIntro);
+addEventListener('keydown', tapIntro);
 
 // ---------- Main loop ----------
 let last = 0;
@@ -7546,7 +7589,7 @@ function frame(now) {
     intro.start ??= now;
     const t = (now - intro.start) / 1000;
     drawIntro(Math.min(t, INTRO_TIME));
-    if (t >= INTRO_TIME) endIntro(false);
+    if (t >= INTRO_TIME) $('intro').classList.add('ready');
   } else if (!inMenu()) {
     updateFx(dt); followCamera(dt);
     shake = shake > .3 ? shake * Math.exp(-14 * dt) : 0;
@@ -7584,7 +7627,10 @@ const NEWS = [
     'Fixed the cursor stick getting stuck when held still.'] },
   { n: 8, notes: ['When a new version is ready while you play, a button appears so you can refresh.'] },
   { n: 9, notes: ['A short title animation plays when you open the game. Tap to skip it.'] },
-  { n: 10, notes: ['The title animation no longer has writing under it. A tap still skips it.'] }
+  { n: 10, notes: ['The title animation no longer has writing under it. A tap still skips it.'] },
+  { n: 11, notes: ['The title screen now waits for you: tap to start.',
+    'Your pickaxe swings as you dig.',
+    'New worlds no longer have cut-off or floating trees by cave entrances.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
