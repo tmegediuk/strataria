@@ -1025,7 +1025,7 @@ function noise2(s) {
 }
 
 function generate(newSeed) {
-  seed = newSeed; W = NEW_W; H = NEW_H; setScale(15);
+  seed = newSeed; W = NEW_W; H = NEW_H; setScale(16);
   const rand = rng(seed), hill = noise2(seed), cave = noise2(seed + 1), big = noise2(seed + 2);
   world = new Uint8Array(W * H);
   explored = new Uint8Array(W * H);
@@ -1276,8 +1276,8 @@ const POCKETS = [
 ];
 // Worlds from before v8 keep their small pockets and arenas; new ones are far larger.
 // v8 worlds are 400 by 400 with big pockets; v9 are 600 by 600 with many huge biomes and the Citadel.
-let BIG = true, HUGE = true, AMOEBA = true, RUINS = true, GATED = true, PLAN = 15, RX = 56, RY = 22, HALL = 24, HH = 7;
-function setScale(v) { PLAN = v >= 15 ? 15 : v >= 14 ? 14 : 13; GATED = v >= 12; RUINS = v >= 11; AMOEBA = v >= 10; HUGE = v >= 9; BIG = v >= 8; RX = HUGE ? 56 : BIG ? 42 : 22; RY = HUGE ? 22 : BIG ? 17 : 9; HALL = BIG ? 24 : 13; HH = BIG ? 7 : 4; }
+let BIG = true, HUGE = true, AMOEBA = true, RUINS = true, GATED = true, PLAN = 16, RX = 56, RY = 22, HALL = 24, HH = 7;
+function setScale(v) { PLAN = v >= 16 ? 16 : v >= 15 ? 15 : v >= 14 ? 14 : 13; GATED = v >= 12; RUINS = v >= 11; AMOEBA = v >= 10; HUGE = v >= 9; BIG = v >= 8; RX = HUGE ? 56 : BIG ? 42 : 22; RY = HUGE ? 22 : BIG ? 17 : 9; HALL = BIG ? 24 : 13; HH = BIG ? 7 : 4; }
 let pocketPlaces = [], pocketSeed = null, pocketH = 0, pocketW = 0, pocketBlob = false;
 function pockets() {
   if (pocketSeed !== seed || pocketH !== H || pocketW !== W || pocketBlob !== AMOEBA) {
@@ -1476,7 +1476,7 @@ function ruinPlan({ r, x0, y0, x1, y1, pitchX, pitchY, fits, start, extra }) {
 }
 
 // What every layout hands back: the open cells, the ledges among them, places of interest and the walls around.
-function layout(x0, y0, x1, y1) {
+function layout(x0, y0, x1, y1, thick = 2) {
   const air = new Set(), ledges = new Set(), plan = { air, ledges, rooms: [], shell: new Set(), start: null };
   const put = (x, y) => { if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && inside(x, y)) air.add(idx(x, y)); };
   const ledge = (x, y) => { if (air.has(idx(x, y))) ledges.add(idx(x, y)); };
@@ -1485,11 +1485,85 @@ function layout(x0, y0, x1, y1) {
     extra?.(put, ledge, plan.start);
     for (const i of air) {
       const x = i % W, y = (i - x) / W;
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (inside(x + dx, y + dy) && !air.has(idx(x + dx, y + dy))) plan.shell.add(idx(x + dx, y + dy));
+      for (let dy = -thick; dy <= thick; dy++) for (let dx = -thick; dx <= thick; dx++) if (inside(x + dx, y + dy) && !air.has(idx(x + dx, y + dy))) plan.shell.add(idx(x + dx, y + dy));
     }
     return plan;
   };
   return { plan, put, ledge, clear, finish };
+}
+
+// A dungeon: rooms spread far apart, joined by long thick-walled passages — level halls, stairs that
+// switch back and forth (now and then two that cross), and the odd shaft. Vaults hang below some rooms.
+function warrenPlan({ r, x0, y0, x1, y1, pitchX = 26, pitchY = 20, fits, start, extra }) {
+  const { plan, ledge, put, clear, finish } = layout(x0, y0, x1, y1, 3), grid = new Map(), floors = [];
+  const cols = Math.max(1, Math.round((x1 - x0) / pitchX)), rows = Math.max(1, Math.round((y1 - y0) / pitchY));
+  const cw = (x1 - x0) / cols, rh = (y1 - y0) / rows;
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const x = Math.round(x0 + (i + .5) * cw + (r() - .5) * cw * .35), f = Math.round(y0 + (j + .65) * rh + (r() - .5) * rh * .3);
+    const hw = 4 + Math.floor(r() * 4), h = 6 + Math.floor(r() * 3), skip = r() < .08;
+    if (!skip && fits(x, f) && fits(x, f - 3)) grid.set(i + ',' + j, { i, j, x, y: f, hw, w: hw * 2 + 1, h, links: 0 });
+  }
+  if (!grid.size) return plan;
+  const near = n => Math.hypot(n.x - start[0], n.y - start[1]);
+  plan.start = [...grid.values()].reduce((a, b) => near(b) < near(a) ? b : a);
+  const at = (i, j) => grid.get(i + ',' + j);
+  const around = n => [at(n.i - 1, n.j), at(n.i + 1, n.j), at(n.i, n.j - 1), at(n.i, n.j + 1)].filter(Boolean);
+  const reached = new Set([plan.start]), stack = [plan.start], ways = [], joined = new Set();
+  const key = (a, b) => a.i + ',' + a.j + ':' + b.i + ',' + b.j;
+  const join = (a, b) => { ways.push([a, b]); a.links++; b.links++; joined.add(key(a, b)); joined.add(key(b, a)); };
+  while (stack.length) {
+    const n = stack[stack.length - 1], opts = around(n).filter(m => !reached.has(m));
+    if (!opts.length) { stack.pop(); continue; }
+    const m = opts[Math.floor(r() * opts.length)];
+    join(n, m); reached.add(m); stack.push(m);
+  }
+  for (const n of reached) for (const m of around(n)) if (reached.has(m) && !joined.has(key(n, m)) && r() < .2) join(n, m);
+  plan.rooms = [...reached];
+  // every passage remembers where its floor is, so that where others cut under it the floor stays as ledges
+  const column = (x, f) => { for (let y = f - 3; y <= f; y++) put(x, y); floors.push([x, f]); };
+  const hall = (ax, bx, f) => { for (let x = Math.min(ax, bx); x <= Math.max(ax, bx); x++) column(x, f); };
+  const stair = (x, f, dir, rise) => { for (let k = 0; k <= rise; k++) column(x + dir * k, f - k); };
+  const shaft = (sx, top, bottom) => {
+    clear(sx, top + 1, sx + 3, bottom);
+    return () => { for (let dx = 0; dx < 4; dx++) { ledge(sx + dx, top + 1); for (let y = bottom - 2; y > top + 2; y -= 3) ledge(sx + dx, y); } };
+  };
+  const rungs = [];
+  for (const n of plan.rooms) { clear(n.x - n.hw, n.y - n.h + 1, n.x + n.hw, n.y); for (let x = n.x - n.hw; x <= n.x + n.hw; x++) floors.push([x, n.y]); }
+  for (const [p, q] of ways) {
+    if (p.j === q.j) { // side by side: along, with a stair to make up any difference
+      const [a, b] = p.x < q.x ? [p, q] : [q, p], d = Math.min(Math.abs(b.y - a.y), b.x - a.x);
+      if (b.y <= a.y) { hall(a.x, b.x - d, a.y); stair(b.x - d, a.y, 1, d); }
+      else { stair(a.x + d, b.y, -1, d); hall(a.x + d, b.x, b.y); }
+      plan.rooms.push({ x: (a.x + b.x) >> 1, y: b.y <= a.y ? a.y : b.y, w: 7, h: 4, links: 2 }); // somewhere for a trap
+      continue;
+    }
+    const [hi, lo] = p.j < q.j ? [p, q] : [q, p], rise = lo.y - hi.y;
+    if (r() < .18) { // a straight drop
+      const sx = Math.round((hi.x + lo.x) / 2);
+      hall(lo.x, sx, lo.y); hall(sx, hi.x, hi.y); rungs.push(shaft(sx - 1, hi.y, lo.y));
+      continue;
+    }
+    const legs = Math.max(2, Math.round(rise / 8)), first = r() < .5 ? -1 : 1;
+    for (const way of r() < .35 ? [first, -first] : [first]) { // two mirrored stairs make a lattice of crossings
+      let x = lo.x, f = lo.y, dir = way;
+      for (let k = 0; k < legs; k++) {
+        const step = Math.round(rise * (k + 1) / legs) - Math.round(rise * k / legs);
+        stair(x, f, dir, step); x += dir * step; f -= step; dir = -dir;
+      }
+      hall(x, hi.x, hi.y);
+    }
+  }
+  for (const n of plan.rooms.slice()) { // vaults, hung below a room
+    if (!n.hw || r() > .45 || joined.has(key(n, { i: n.i, j: n.j + 1 }))) continue;
+    const sx = n.x + (r() < .5 ? -n.hw + 1 : n.hw - 4), deep = n.y + 9 + Math.floor(r() * 3);
+    if (!fits(sx, deep) || deep > y1) continue;
+    rungs.push(shaft(sx, n.y, deep));
+    clear(sx - 3, deep - 4, sx + 6, deep);
+    plan.rooms.push({ x: sx + 2, y: deep, w: 10, h: 5, links: 1 });
+  }
+  for (const [x, f] of floors) ledge(x, f + 1);
+  rungs.forEach(add => add());
+  return finish(extra);
 }
 
 // A castle: storey upon storey of long corridors, with chambers and the odd great hall opening off them,
@@ -1558,7 +1632,7 @@ function castlePlan({ r, x0, y0, x1, y1, fits, start, extra }) {
 
 // A cave system: ragged chambers, mostly small and now and then large, joined by winding tunnels.
 // Gentle tunnels are walked; where one has to climb steeply it becomes a narrow shaft with ledges.
-function cavePlan({ r, x0, y0, x1, y1, fits, start, extra }) {
+function cavePlan({ r, x0, y0, x1, y1, fits, start, extra, mouths = [] }) {
   const { plan, ledge, put, finish } = layout(x0, y0, x1, y1), nodes = [], wind = noise2(Math.floor(r() * 1e6));
   const add = (x, y, size) => {
     const [rx, ry] = size < .1 ? [9 + r() * 4, 5 + r()] : size < .4 ? [5 + r() * 2.5, 3.5 + r()] : [3 + r() * 1.5, 2.6 + r() * .5];
@@ -1602,6 +1676,10 @@ function cavePlan({ r, x0, y0, x1, y1, fits, start, extra }) {
     if (r() > .3) continue;
     const b = nodes.filter(n => n !== a && !linked.has(key(a, n)) && far(a, n) < 32).sort((m, n) => far(a, m) - far(a, n))[0];
     if (b) tunnel(a, b);
+  }
+  for (const m of mouths) { // from the caves round about
+    const end = { cx: m.x, y: m.y + 2, links: 0 }, to = nodes.reduce((a, b) => far(end, b) < far(end, a) ? b : a);
+    if (far(end, to) < 55) tunnel(end, to);
   }
   for (const [x, top, bottom] of shafts) { // ledges from the true floor, which other digging may have lowered
     let floor = bottom;
@@ -1720,20 +1798,27 @@ function buildPockets() {
     const castle = p.key === 'dungeon' && !RUINS, ruin = p.key === 'dungeon' && RUINS, blob = AMOEBA && !castle && !ruin;
     const [wide, tall] = blob || ruin ? spanOf(p) : [RX, RY];
     const caves = PLAN >= 15 && blob, laid = ruin || caves; // cut out of solid ground, not hollowed out
-    const plan = laid && (caves ? cavePlan : PLAN >= 15 ? castlePlan : ruinPlan)({ r: rng(seed + 211 + n), x0: Math.max(3, p.cx - wide), y0: p.cy - tall, x1: Math.min(W - 4, p.cx + wide), y1: Math.min(H - 6, p.cy + tall),
-      pitchX: 11, pitchY: 8, fits: (x, y) => inShape(p, x, y) && inShape(p, x, y - 3), start: [p.cx, p.cy],
+    const heart = (x, y) => inShape(p, x, y) && depthIn(p, x, y) >= .12, mouths = [];
+    if (caves) for (let y = p.cy - tall; y <= p.cy + tall; y++) for (let x = p.cx - wide; x <= p.cx + wide; x++)
+      if (inShape(p, x, y) && !heart(x, y) && raw[idx(x, y)] === AIR && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => heart(x + a, y + b)) &&
+        !mouths.some(m => Math.hypot(m.x - x, m.y - y) < 14)) mouths.push({ x, y });
+    const plan = laid && (caves ? cavePlan : PLAN >= 16 ? warrenPlan : ruinPlan)({ mouths, r: rng(seed + 211 + n), x0: Math.max(3, p.cx - wide), y0: p.cy - tall, x1: Math.min(W - 4, p.cx + wide), y1: Math.min(H - 6, p.cy + tall),
+      pitchX: PLAN >= 16 ? 24 : 11, pitchY: PLAN >= 16 ? 17 : 8, fits: (x, y) => inShape(p, x, y) && inShape(p, x, y - 3), start: [p.cx, p.cy],
       extra: put => { if (p.boss) for (let x = p.cx - HALL; x <= p.cx + HALL; x++) for (let y = p.cy - HH + 1; y < p.cy + HH; y++) put(x, y); } });
-    const within = (x, y) => laid ? plan.air.has(idx(x, y)) : !blob || inShape(p, x, y);
-    if (PLAN >= 15 && laid) {
-      // solid ground for a cave system, brick for the keep, with the ways cut into it
-      const wall = ruin ? BRICK : p.ground;
-      for (let y = p.cy - tall; y <= p.cy + tall; y++) for (let x = p.cx - wide; x <= p.cx + wide; x++) if (inShape(p, x, y)) set(x, y, wall);
-      for (const i of plan.shell) set(i % W, Math.floor(i / W), wall);
+    const within = (x, y) => caves ? plan.air.has(idx(x, y)) || (inShape(p, x, y) && !heart(x, y)) : laid ? plan.air.has(idx(x, y)) : !blob || inShape(p, x, y);
+    if (caves) {
+      // The heart of a biome is its own ground, cut through with its own caves. Around the edge the natural
+      // caves stay as they are, only the rock changing, and they run on into the heart.
+      const turn = i => { if (world[i] === STONE || world[i] === DIRT) set(i % W, Math.floor(i / W), p.ground); };
+      for (let y = p.cy - tall; y <= p.cy + tall; y++) for (let x = p.cx - wide; x <= p.cx + wide; x++)
+        if (heart(x, y)) set(x, y, p.ground); else if (inShape(p, x, y)) turn(idx(x, y));
+      for (const i of plan.shell) turn(i);
       for (const i of plan.air) set(i % W, Math.floor(i / W), plan.ledges.has(i) ? PLATFORM : AIR);
     }
     else if (ruin) {
       // brick lines the ways through; where they cross a cave the wall has fallen in
-      for (const i of plan.shell) if (raw[i] !== AIR) set(i % W, Math.floor(i / W), BRICK);
+      // (a new dungeon's walls mostly stand even across a cave, broken through in places)
+      for (const i of plan.shell) if (raw[i] !== AIR || (PLAN >= 16 && bumps((i % W) / 7, Math.floor(i / W) / 7) > .22)) set(i % W, Math.floor(i / W), BRICK);
       for (const i of plan.air) set(i % W, Math.floor(i / W), plan.ledges.has(i) ? PLATFORM : AIR);
     }
     else if (blob) for (let x = p.cx - wide; x <= p.cx + wide; x++) {
@@ -1793,15 +1878,15 @@ function buildPockets() {
         from = null;
       }
     }
-    if (AMOEBA) openMouths(p, raw, set, laid && plan.rooms);
+    if (AMOEBA && !caves) openMouths(p, raw, set, laid && plan.rooms);
     // Plants and fittings
     for (let y = p.cy - tall + 1; y < p.cy + tall; y++)
       for (let x = p.cx - wide + 2; x < p.cx + wide - 1; x++) {
         if (!within(x, y) || get(x, y) !== AIR) continue;
         const floor = solidAt(x, y + 1), roof = solidAt(x, y - 1), roll = r();
         const hanging = p.deco === VINE || p.deco === ICICLE;
-        if (floor && roll < (caves ? .03 : .06)) set(x, y, BUSH);
-        else if (hanging ? roof && roll < (caves ? .25 : .35) : floor && roll < (castle || laid ? .14 : .3)) {
+        if (floor && roll < .05) set(x, y, BUSH);
+        else if (hanging ? roof && roll < (caves ? .28 : .35) : floor && roll < (castle || laid ? .14 : .3)) {
           set(x, y, p.deco);
           if (hanging && r() < .5 && get(x, y + 1) === AIR && !solidAt(x, y + 2)) set(x, y + 1, p.deco);
         }
@@ -1868,7 +1953,7 @@ function citadelPlan() {
   const c = citadel();
   if (citadelRuinFor !== c) {
     const wander = noise2(seed + 403);
-    citadelRuin = (PLAN >= 15 ? castlePlan : PLAN === 14 ? mazePlan : ruinPlan)({ r: rng(seed + 402), x0: c.x0 + 2, y0: c.y0 + 2, x1: c.x1 - 2, y1: c.y1 - 2, pitchX: 11, pitchY: 9,
+    citadelRuin = (PLAN >= 16 ? warrenPlan : PLAN === 15 ? castlePlan : PLAN === 14 ? mazePlan : ruinPlan)({ r: rng(seed + 402), x0: c.x0 + 2, y0: c.y0 + 2, x1: c.x1 - 2, y1: c.y1 - 2, pitchX: PLAN >= 16 ? 24 : 11, pitchY: PLAN >= 16 ? 19 : 9,
       fits: (x, y) => Math.abs(x - c.gateX) < 16 || (x > c.x0 + wander(y / 26, 1.5) * 44 - 6 && x < c.x1 - wander(y / 26, 9.5) * 44 + 6),
       start: [c.gateX + 1, c.y0 + 12],
       extra: (put, ledge, first) => { // the way down from the gate
@@ -7893,7 +7978,9 @@ const NEWS = [
     'Your total defense now shows at the top of the Inventory, beside your gold.'] },
   { n: 13, notes: ['Defense is now a number: each piece of armor adds its own, and the total is under Wearing in the Inventory.'] },
   { n: 14, notes: ['Food and potions now have a 20 second cooldown for each kind of effect. Healing items share one.'] },
-  { n: 15, notes: ['New worlds: biomes are now winding cave systems, and the Keep and Citadel are great castles of long corridors.'] }
+  { n: 15, notes: ['New worlds: biomes are now winding cave systems, and the Keep and Citadel are great castles of long corridors.'] },
+  { n: 16, notes: ['New worlds: the Keep and Citadel are winding dungeons of thick-walled halls, zigzag stairs and hanging vaults.',
+    'Underground biomes now grow out of the natural caves instead of sitting apart.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
