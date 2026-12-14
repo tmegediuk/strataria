@@ -4046,14 +4046,14 @@ const KINDS = {
 };
 // Every boss felled for the first time makes everything that lives in the world a little tougher.
 const bossesDown = () => (bossDead ? 1 : 0) + felled.length + (wardenDead ? 1 : 0) + (finalDead ? 1 : 0);
-const toughness = () => 1 + .12 * bossesDown();
+const toughness = () => 1 + .08 * bossesDown();
 // Creatures come in three ranks by depth. Higher ranks are quicker, notice you from further off, hold the chase
-// longer and strike more often; the deepest also leap at you. Every fallen boss adds a little speed and reach.
+// longer and strike more often; the deepest also leap at you now and then.
 const RANK = [0, 1, 1, 2, 2];
 const FIERCE = [
   { speed: 1, reach: 0, memory: 0, rest: 1 },
-  { speed: 1.1, reach: 3, memory: 3, rest: .82 },
-  { speed: 1.2, reach: 6, memory: 7, rest: .65 }
+  { speed: 1.05, reach: 1, memory: 1, rest: .93 },
+  { speed: 1.1, reach: 2.5, memory: 2.5, rest: .85 }
 ];
 const darker = (hex, f) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - f)).toString(16).padStart(2, '0')).join('');
 const stir = ores => setTimeout(() => toast(ores ? 'The earth shifts. New ore has formed below: ' + ores : 'The world grows darker. Its creatures are stronger now.'), 3700);
@@ -4117,7 +4117,7 @@ function makeMob(kind, x, y, surfaceMob) {
   // the Citadel's guard are never of the lowest rank
   const rank = k.ai === 'still' ? 0 : surfaceMob ? 0 : Math.max(RANK[layer], ['sentinel', 'crossbow', 'mage'].includes(kind) ? 1 : 0);
   const tint = k.tint || TINTS[surfaceMob ? 0 : layer];
-  return { rank, quick: FIERCE[rank].speed * (1 + Math.min(.14, .02 * bossesDown())), alert: 0, leap: 0, leapRest: 1 + Math.random() * 2, kind, x, y, w: k.w, h: k.h, vx: 0, vy: 0, kx: 0, hp, maxHp: hp,
+  return { rank, quick: FIERCE[rank].speed, alert: 0, leap: 0, leapRest: 2 + Math.random() * 3, kind, x, y, w: k.w, h: k.h, vx: 0, vy: 0, kx: 0, hp, maxHp: hp,
     damage: Math.round(k.damage * grown(BITE)), gold: Math.round(k.gold * grown(PURSE)), tint: rank === 2 ? darker(tint, .18) : tint, poison: 0, tick: 0, slow: 0,
     grounded: false, wait: Math.random(), flash: 0 };
 }
@@ -4155,7 +4155,7 @@ function moveMob(m, dt) {
   // Raiders head for your home unless you are close by.
   const raiding = m.kind === 'raider' && home && Math.hypot(dx, dy) > 6;
   const goal = raiding ? home.x + .5 - (m.x + m.w / 2) : dx;
-  const dist = Math.hypot(dx, dy), fierce = FIERCE[m.rank || 0], reach = (k.shoot ? 16 : 11) + fierce.reach + Math.min(3, .4 * bossesDown());
+  const dist = Math.hypot(dx, dy), fierce = FIERCE[m.rank || 0], reach = (k.shoot ? 16 : 11) + fierce.reach;
   // once it has seen you, a fiercer creature keeps after you for a while even when you pull away
   m.alert = dist < reach ? fierce.memory : Math.max(0, m.alert - dt);
   const near = raiding || m.kind === 'raider' || dist < reach || m.alert > 0, speed = k.speed * (m.quick || 1) * (m.slow > 0 ? .4 : 1);
@@ -4195,10 +4195,10 @@ function moveMob(m, dt) {
       // the deepest walkers crouch and spring the last few steps
       if (m.rank === 2 && !k.shoot) {
         m.leapRest -= dt;
-        if (m.grounded && near && m.leapRest <= 0 && Math.abs(dx) > 2 && Math.abs(dx) < 6 && dy > -3 && dy < 2 && clearLine(m.x + m.w / 2, m.y + m.h / 2, player.x + PW / 2, player.y + PH / 2)) {
-          m.vy = -9; m.leap = Math.sign(dx); m.leapRest = 2.5 + Math.random() * 1.5; m.grounded = false;
+        if (m.grounded && near && m.leapRest <= 0 && Math.abs(dx) > 2 && Math.abs(dx) < 4.5 && dy > -3 && dy < 2 && clearLine(m.x + m.w / 2, m.y + m.h / 2, player.x + PW / 2, player.y + PH / 2)) {
+          m.vy = -9; m.leap = Math.sign(dx); m.leapRest = 5 + Math.random() * 3; m.grounded = false;
         } else if (m.grounded) m.leap = 0;
-        if (m.leap) m.vx = m.leap * Math.min(8, speed * 1.6);
+        if (m.leap) m.vx = m.leap * Math.min(7, speed * 1.3);
       }
     }
   }
@@ -8084,7 +8084,9 @@ const NEWS = [
   { n: 16, notes: ['New worlds: the Keep and Citadel are winding dungeons of thick-walled halls, zigzag stairs and hanging vaults.',
     'Underground biomes now grow out of the natural caves instead of sitting apart.'] },
   { n: 17, notes: ['Creatures look meaner the deeper you go, and are quicker and keener to come after you.',
-    'Each boss you beat for the first time now makes them noticeably stronger.'] }
+    'Each boss you beat for the first time now makes them noticeably stronger.'] },
+  { n: 18, notes: ['Deeper creatures are calmer: a little slower, quicker to give up the chase and less often leaping.',
+    'Beating a boss strengthens them by the same amount as it used to.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
