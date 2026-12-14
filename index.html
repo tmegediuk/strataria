@@ -215,7 +215,7 @@
   #talk { display: none; position: fixed; z-index: 30; left: 50%; bottom: max(24%, 150px); transform: translateX(-50%); width: min(92vw, 420px); max-height: 68vh; overflow-y: auto; box-sizing: border-box; padding: 14px 16px; background: rgba(24,18,14,.95); border: 2px solid #c9962f; border-radius: 14px; color: #f4ecd8; font: 15px/1.4 system-ui; }
   #talk strong { color: #ffd45a; }
   #talk p { margin: 8px 0; }
-  #talkButtons { display: flex; gap: 8px; justify-content: flex-end; }
+  #talkButtons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
   #talkButtons button { padding: 9px 18px; border-radius: 9px; border: 0; background: #c9962f; color: #1a1208; font: 600 14px system-ui; }
 </style>
 </head>
@@ -531,7 +531,7 @@ ARMOR.slice(1).forEach((a, i) => { for (const [part, info] of Object.entries(PAR
 } });
 const pieceName = piece => { const [part, t] = piece.split(':'); return ARMOR[t].name.replace(' armor', '') + ' ' + PARTS[part].label.toLowerCase(); };
 const FUSE_COST = 6; // void ore, plus three unique swords
-const maxHp = () => MAX_HP + (player.vigor || 0);
+const maxHp = () => MAX_HP + (player.vigor || 0) + (player.pie?.kind === 'hearty' ? 25 : 0);
 const MAX_HP = 100, SWORD_RANGE = 2.3, SHOT_RANGE = 11, MAX_MANA = 100;
 // Index 0 means none. As with pickaxes, saves store the position and the best one made is used.
 const BOWS = [null,
@@ -668,7 +668,7 @@ let mark = null, bombs = []; // your waypoint, and lit bombs
 let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
 // Story progress belongs to the world, not the character.
 let felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, citadelKey = false, worldName = 'World 1', slot = 1, storyTimer = 1;
-function resetStory() { felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; bruna = freshBruna(); smith = null; cannon = null; }
+function resetStory() { felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; bruna = freshBruna(); smith = null; cannon = null; aldous = freshAldous(); sir = null; watch = null; pies = []; }
 const QUESTS = [
   ['Forge a metal pickaxe at an anvil', () => player.pick >= 1],
   ['Silence what stirs beneath the surface', () => bossDead],
@@ -966,7 +966,7 @@ function openQuests() {
   story.unread = false; updateQuestBadge(); changed();
   const open = openSides(), done = story.sides.length - open.length;
   $('questCount').textContent = 'Completed: ' + player.questsDone;
-  $('questList').replaceChildren(el('h4', { textContent: 'Travellers' }), pipCard(), ...[brunaCard()].filter(Boolean), el('h4', { textContent: 'Main story' }), ...mainCards(),
+  $('questList').replaceChildren(el('h4', { textContent: 'Travellers' }), pipCard(), ...[brunaCard(), aldousCard()].filter(Boolean), el('h4', { textContent: 'Main story' }), ...mainCards(),
     el('h4', { textContent: 'Side quests' + (done ? ' · ' + done + ' done' : '') }),
     ...(open.length ? open.map(s => questCard(objective(s), [progress(s, s.have), 'Reward: ' + rewardText(s.reward)]))
       : [el('p', { className: 'hint', textContent: 'None at the moment. Notes turn up in treasure chests, and with every ' + NOTE_KILLS + ' creatures you defeat.' })]),
@@ -2075,6 +2075,7 @@ function tickTime(dt) {
   updateTrader(dt);
   updatePip(dt);
   updateBruna(dt);
+  updateAldous(dt);
 }
 
 const homeStands = () => home && get(home.x, home.y) === BED;
@@ -2382,9 +2383,9 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ pip, bruna, v: PLAN, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ pip, bruna, aldous, v: PLAN, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
-  pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
+  pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
 function questsIn(w) {
   if (!w) return 0;
@@ -2408,6 +2409,7 @@ function apply(w, p) {
   player.pick = PICKS[p?.pick] ? p.pick : 0;
   player.sword = SWORDS[p?.sword] ? p.sword : 0;
   player.vigor = Number.isInteger(p?.vigor) ? Math.max(0, Math.min(VIGOR_MOST, p.vigor)) : 0;
+  player.pie = Object.hasOwn(PIES, p?.pie?.kind || '') && p.pie.left > 0 ? { kind: p.pie.kind, left: Math.min(PIE_TIME, p.pie.left) } : null;
   player.hp = Number.isFinite(p?.hp) ? Math.max(1, Math.min(maxHp(), p.hp)) : maxHp();
   player.gold = Number.isSafeInteger(p?.gold) && p.gold > 0 ? p.gold : 0;
   const tempered = v => Number.isInteger(v) && v > 0 ? Math.min(TEMPER_MOST, v) : 0;
@@ -2484,7 +2486,7 @@ function apply(w, p) {
   if (Array.isArray(w.bought)) bought = w.bought.filter(i => [0, 1, 2, 3].includes(i));
   setScale(w.v);
   citadelKey = w.citadelKey === true && HUGE;
-  loadStory(w.story); loadPip(w.pip); loadBruna(w.bruna); updateQuestBadge();
+  loadStory(w.story); loadPip(w.pip); loadBruna(w.bruna); loadAldous(w.aldous); updateQuestBadge();
   if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
   if (w.v < 3) buildArena();
   if (w.v < 4) buildPockets();
@@ -3198,6 +3200,9 @@ canvas.addEventListener('pointerdown', e => {
   } else if (!pinch && !fingers.size && smithTap((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
     brunaTalk();
     return;
+  } else if (!pinch && !fingers.size && sirTap((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
+    aldousTalk();
+    return;
   } else if (!pinch && !fingers.size && shopTap((e.clientX + camX) / TS, (e.clientY + camY) / TS)) {
     openShop();
     return;
@@ -3790,7 +3795,7 @@ function act(dt) {
   if (!mining || mining.x !== x || mining.y !== y) { mining = { x, y, done: 0, tick: 0 }; callout(TILES[t].name, x + .5, y - .1); }
   if ((TILES[t].tier || 0) > PICKS[player.pick].tier) { toast('Needs ' + NEEDS[TILES[t].tier]); mining = null; return; }
   player.digging = .15; player.chop += dt; player.digAt = [x, y]; // the pickaxe keeps swinging from one block to the next
-  mining.done += dt * PICKS[player.pick].speed * (has('swift') ? 1.35 : has('greed') ? .6 : 1) * (wears('dungeon') ? 1.25 : 1) / TILES[t].time;
+  mining.done += dt * PICKS[player.pick].speed * (has('swift') ? 1.35 : has('greed') ? .6 : 1) * (wears('dungeon') ? 1.25 : 1) * (player.pie?.kind === 'miner' ? 1.3 : 1) / TILES[t].time;
   if ((mining.tick -= dt) <= 0) { sfx.tick(); mining.tick = .18; burst(x + .5, y + .5, mapColor(x, y), 2, 3); }
   if (mining.done >= 1) { breakTile(x, y); mining = null; } // the next block along the aim is picked up straight away
 }
@@ -3954,7 +3959,7 @@ function update(dt) {
   if (wet && !player.wet) { sfx.splash(); burst(player.x + PW / 2, player.y + PH * .65, wet === LAVA ? '#ff9a3a' : '#a8d8ff', 10, 4); }
   player.wet = wet;
   const drag = wet === LAVA ? .45 : wet ? .65 : 1;
-  const pace = SPEED * (wears('desert') ? 1.2 : 1) * drag, want = move * pace * (player.slow > 0 ? .55 : 1);
+  const pace = SPEED * (wears('desert') ? 1.2 : 1) * (player.pie?.kind === 'swift' ? 1.15 : 1) * drag, want = move * pace * (player.slow > 0 ? .55 : 1);
   const grip = (!player.grounded ? 40 : move ? 55 : 70) * dt;
   player.run += Math.max(-grip, Math.min(grip, want - player.run));
   player.dashRest -= dt;
@@ -4314,7 +4319,7 @@ function attack() {
 
 // fx are the weapon's own effects; enchantments apply to every weapon. A repeat adds no further repeats.
 function strike(m, damage, fx = {}, repeat = false) {
-  if (!(performance.now() - (m.namedAt || 0) < 2200)) { m.namedAt = performance.now(); callout(m === boss ? boss.name : KINDS[m.kind].name || m.kind[0].toUpperCase() + m.kind.slice(1), m.x + m.w / 2, m.y - .3); }
+  if (!(performance.now() - (m.namedAt || 0) < 2200)) { m.namedAt = performance.now(); callout(m === boss ? boss.name : m.name || KINDS[m.kind].name || m.kind[0].toUpperCase() + m.kind.slice(1), m.x + m.w / 2, m.y - .3); }
   const away = Math.sign(m.x + m.w / 2 - player.x - PW / 2) || player.face;
   if (m !== boss && !mobs.includes(m)) return;
   damage *= (has('sharp') ? 1.25 : has('blood') ? 1.6 : 1) * (wears('tusk') ? 1.12 : 1) * (1 + (player.temper?.weapon || 0) * TEMPER_HIT);
@@ -6350,11 +6355,8 @@ function groundAt(x) {
   while (y < H - 3 && !TILES[get(x, y)]?.solid) y++;
   return y;
 }
-// A dry, level, grassy place near a wanted column. Chosen once for a world and kept with it, so the camp
-// stays put however the hills are dug about later.
-function pipSites() {
-  if (pip.camp && pip.stone) return pip;
-  const level = want => {
+// the flattest open grass near a column
+function levelSpot(want) {
     let best = want, score = Infinity;
     for (let x = want - 40; x <= want + 40; x++) {
       if (x < 8 || x > W - 9) continue;
@@ -6370,9 +6372,13 @@ function pipSites() {
       if (rough < score) { score = rough; best = x; }
     }
     return best;
-  };
+}
+// A dry, level, grassy place near a wanted column. Chosen once for a world and kept with it, so the camp
+// stays put however the hills are dug about later.
+function pipSites() {
+  if (pip.camp && pip.stone) return pip;
   const far = Math.min(75, Math.floor(W / 2) - 40), side = pipSide();
-  pip.camp = level(Math.floor(W / 2) + side * far); pip.stone = level(Math.floor(W / 2) - side * Math.min(90, Math.floor(W / 2) - 30));
+  pip.camp = levelSpot(Math.floor(W / 2) + side * far); pip.stone = levelSpot(Math.floor(W / 2) - side * Math.min(90, Math.floor(W / 2) - 30));
   return pip;
 }
 const campSpot = () => { const x = pipSites().camp; return { x, y: groundAt(x) }; };
@@ -6380,7 +6386,10 @@ const stoneSpot = () => { const x = pipSites().stone; return { x, y: groundAt(x)
 
 // Somewhere to lose a page: a ledge of open cave at about the right depth, within reach of the camp.
 function hidePage(n) {
-  const r = rng(seed + 977 + n * 131), [from, to] = PIP_BANDS[n], cx = pipSites().camp;
+  return hideAt(977 + n * 131, ...PIP_BANDS[n], pipSites().camp);
+}
+function hideAt(salt, from, to, cx) {
+  const r = rng(seed + salt);
   for (let i = 0; i < 6000; i++) {
     const x = Math.max(8, Math.min(W - 9, cx + Math.floor((r() - .5) * 240))), y = Math.floor(H * (from + r() * (to - from)));
     if (y < surface[x] + 14 || world[idx(x, y)] !== AIR || world[idx(x, y - 1)] !== AIR || !TILES[world[idx(x, y + 1)]]?.solid || (HUGE && inCitadel(x, y))) continue;
@@ -6441,13 +6450,7 @@ function updatePip(dt) {
   g.dir = 0;
   if (g.leaving > 0) { g.leaving -= dt; g.dir = -pipSide(); }
   else if (pip.step === 5) {
-    // Follows you. Left far behind, Pip goes back to camp; merely stuck, Pip turns up beside you.
-    if (gap > 45) { g.x = camp.x + 1.1; g.y = camp.y - 1.61; g.vy = 0; g.stuck = 0; }
-    else if (gap > 2.4) {
-      g.dir = Math.sign(px - g.x - .4);
-      g.stuck = gap > 8 ? g.stuck + dt : 0;
-      if ((g.stuck > 2.5 || gap > 18) && player.grounded && !hits(player.x, player.y + PH - 1.61, .8, 1.6)) { g.x = player.x; g.y = player.y + PH - 1.61; g.vy = 0; g.stuck = 0; }
-    }
+    trail(g, camp.x + 1.1, camp.y, gap, dt);
     updateAmbush();
   } else { // at camp
     const home = camp.x + 1.1;
@@ -6456,6 +6459,16 @@ function updatePip(dt) {
   }
   if (g.dir) g.left = g.dir < 0; else g.left = px < g.x + .4;
   stepWalker(g, dt, g.leaving > 0 ? 3 : Math.min(7, 2 + gap * .7));
+}
+// Following you. Left far behind, a traveller goes back to camp; merely stuck, they turn up beside you.
+function trail(g, homeX, homeY, gap, dt) {
+  const px = player.x + PW / 2;
+  if (gap > 45) { g.x = homeX; g.y = homeY - 1.61; g.vy = 0; g.stuck = 0; }
+  else if (gap > 2.4) {
+    g.dir = Math.sign(px - g.x - .4);
+    g.stuck = gap > 8 ? (g.stuck || 0) + dt : 0;
+    if ((g.stuck > 2.5 || gap > 18) && player.grounded && !hits(player.x, player.y + PH - 1.61, .8, 1.6)) { g.x = player.x; g.y = player.y + PH - 1.61; g.vy = 0; g.stuck = 0; }
+  }
 }
 // a traveller's feet: walk the way they are heading, hop what is in the way, and fall
 function stepWalker(g, dt, speed) {
@@ -6778,6 +6791,229 @@ function loadBruna(s) {
   if (Number.isInteger(s.camp?.x) && Number.isInteger(s.camp?.y) && inside(s.camp.x, s.camp.y)) bruna.camp = { x: s.camp.x, y: s.camp.y };
 }
 
+// ---------- Sir Aldous Crumb, deserter ----------
+// The third traveller, met once Bruna's work is done or a keeper has fallen. Aldous left the Citadel guard over
+// the food. Recover the helmet and the pie recipe, gather a filling, then stand with Aldous at the old gatehouse
+// against the captain. Afterwards a kitchen opens beside your bed.
+// step: 0 not met · 1 helmet · 2 recipe · 3 filling · 4 ready to march · 5 marching · 6 done
+const freshAldous = () => ({ step: 0, holding: false, item: null, camp: 0 });
+let aldous = freshAldous(), sir = null, watch = null, pies = [];
+const ALDOUS = 'Sir Aldous Crumb';
+const aldousOpen = () => HUGE && (aldous.step > 0 || bruna.step === 6 || felled.length > 0);
+const FINDS = [{ name: 'helmet', band: [.15, .23] }, { name: 'recipe', band: [.25, .33] }];
+const FILLING = [[FRUIT, 6], [GEL, 5]];
+const ALDOUS_LINES = {
+  meet: ['Halt! No, sorry. Habit. Sir Aldous Crumb, formerly of the Citadel guard.', 'I did not desert. I resigned very quickly, on account of the soup.', 'But a knight needs a helmet, and I left mine somewhere as I ran. I have marked where I think.'],
+  finds: [
+    ['My helmet! It still smells of soup.', 'Now, the recipe. My grandmother’s pie, the finest in seven parishes. I dropped it further down.'],
+    ['The recipe! "Take fruit, and a glaze of..." oh dear. Slime gel.', 'Gran was a practical woman. Fetch me fruit and gel, would you?']
+  ],
+  filling: ['Smell that! I have not felt this knightly in years.', 'There is one thing left. My old captain still guards the gatehouse, and owes me an apology.', 'Come and tell me when you are ready. Bring a sword. I shall bring pie.'],
+  march: ['To the gatehouse, then. I shall be right behind you, bravely.'],
+  arrive: ['Did you see that? Right in the visor! Dignity restored.', 'The captain says the soup was not that bad. The captain is wrong.'],
+  home: ['I have set up my kitchen beside your bed. Pies for gold and fruit, any time you like.'],
+  noHome: ['I would cook by your bed, if you had one. Until then, find me at camp.']
+};
+// Pies: eaten on the spot, one kind at a time, lasting eight minutes of play.
+const PIE_TIME = 480, PIE_GOLD = 80, PIE_FRUIT = 3;
+const PIES = {
+  hearty: { name: 'Hearty pie', note: '25 more health' },
+  swift: { name: 'Quickberry pie', note: 'run 15% faster' },
+  miner: { name: 'Delver’s pasty', note: 'dig 30% faster' }
+};
+const pieIs = kind => player.pie?.kind === kind;
+function eatPie(kind) {
+  if (player.gold < PIE_GOLD || (player.inv[FRUIT] || 0) < PIE_FRUIT) return;
+  player.gold -= PIE_GOLD; player.inv[FRUIT] -= PIE_FRUIT; player.pie = { kind, left: PIE_TIME };
+  player.hp = Math.min(maxHp(), player.hp + 30); sfx.heart(); updateHotbar(); changed(); saveNow();
+  toast(PIES[kind].name + ': ' + PIES[kind].note + ' for ' + PIE_TIME / 60 + ' minutes');
+}
+function kitchen(greeting) {
+  const short = player.gold < PIE_GOLD || (player.inv[FRUIT] || 0) < PIE_FRUIT;
+  talk([...(greeting || ['Hungry?']),
+    'Each pie: ' + PIE_GOLD + ' gold and ' + PIE_FRUIT + ' fruit' + (short ? ' (not enough yet)' : '') + '. It lasts ' + PIE_TIME / 60 + ' minutes, one at a time.',
+    Object.values(PIES).map(pie => pie.name + ': ' + pie.note).join(' · ')],
+    [...(short ? [] : Object.entries(PIES).map(([kind, pie]) => [pie.name, () => eatPie(kind)])), ['Close', null]], ALDOUS);
+}
+
+const gateX = () => citadel().gateX;
+function aldousCamp() {
+  if (!aldous.camp) {
+    const side = gateX() < W / 2 ? 1 : -1;
+    let x = levelSpot(gateX() + side * 34);
+    const taken = [pipSites().camp, pipSites().stone];
+    if (taken.some(t => Math.abs(t - x) < 14)) x = levelSpot(gateX() + side * 62);
+    aldous.camp = x;
+  }
+  return { x: aldous.camp, y: groundAt(aldous.camp) };
+}
+// where the captain stands: beside the gatehouse, clear of the shaft, on the side the camp is
+const gatePost = () => { const x = gateX() + (aldousCamp().x > gateX() ? 10 : -8); return { x, y: groundAt(x) }; };
+function aldousPlace() {
+  if (aldous.step === 6 && homeStands()) {
+    const taken = bruna.step === 6 ? brunaPlace().x : -99; // never on top of Bruna
+    for (const dx of [-2, -3, -4, 4, 3, 5, -5, -1, 1]) {
+      const x = home.x + dx + .1, y = home.y + 1 - 1.61;
+      if (Math.abs(x - taken) > 1.4 && !hits(x, y, .8, 1.6) && hits(x, y + .1, .8, 1.6)) return { x, y };
+    }
+  }
+  const c = aldousCamp();
+  return { x: c.x + 1.1, y: c.y - 1.61 };
+}
+
+function aldousTalk() {
+  const step = aldous.step;
+  if (step === 0) { aldous.step = 1; aldous.item = hideAt(3301, ...FINDS[0].band, aldousCamp().x); pipNews('New quest: a knight’s dignity'); saveNow(); talk(ALDOUS_LINES.meet, [['I’ll look', null]], ALDOUS); return; }
+  if (step <= 2) {
+    if (!aldous.holding) { talk(['No ' + FINDS[step - 1].name + ' yet? I have marked your map. I was running, mind.'], null, ALDOUS); return; }
+    player.gold += 100 * step; aldous.holding = false; aldous.step++;
+    aldous.item = aldous.step === 2 ? hideAt(3302, ...FINDS[1].band, aldousCamp().x) : null;
+    countQuest(); sfx.coin(); pipNews('Returned to Aldous: +' + 100 * step + ' gold'); saveNow();
+    talk(ALDOUS_LINES.finds[step - 1], null, ALDOUS);
+    return;
+  }
+  if (step === 3) {
+    const list = FILLING.map(([id, n]) => counted(n, id) + ' (' + Math.min(n, player.inv[id] || 0) + '/' + n + ')').join(', ');
+    if (!FILLING.every(([id, n]) => (player.inv[id] || 0) >= n)) { talk(['For the filling I need ' + list + '.'], null, ALDOUS); return; }
+    talk(['Is that the filling? ' + list + '.'], [['Hand it over', () => {
+      for (const [id, n] of FILLING) player.inv[id] -= n;
+      aldous.step = 4; countQuest(); updateHotbar(); sfx.coin(); pipNews('The filling is delivered'); saveNow(); talk(ALDOUS_LINES.filling, null, ALDOUS);
+    }], ['Not yet', null]], ALDOUS);
+    return;
+  }
+  if (step === 4) talk(['Ready to face the captain? The gatehouse is marked on your map.'], [['March', () => { aldous.step = 5; pipNews('March on the gatehouse with Aldous'); saveNow(); }], ['Not yet', null]], ALDOUS);
+  else if (step === 5) talk(ALDOUS_LINES.march, null, ALDOUS);
+  else kitchen();
+}
+// The showdown. The captain and two archers come out; Aldous lends a hand by throwing pies.
+function updateWatch(dt) {
+  const post = gatePost(), px = player.x + PW / 2, py = player.y + PH / 2;
+  const off = Math.hypot(px - post.x, py - post.y);
+  if (off > 45) { if (watch) for (const m of watch.foes) { const i = mobs.indexOf(m); if (i >= 0) mobs.splice(i, 1); } watch = null; return; }
+  if (!watch) {
+    if (off > 11 || Math.hypot(sir.x - post.x, sir.y - post.y) > 18) return;
+    const captain = makeMob('sentinel', post.x, post.y - 2.2, true), hard = toughness();
+    Object.assign(captain, { name: 'Captain Gristle', rank: 2, hp: Math.round(240 * hard), maxHp: Math.round(240 * hard), damage: Math.round(11 * hard), gold: 120 });
+    const archers = [-3, 3].map(d => Object.assign(makeMob('crossbow', post.x + d, groundAt(post.x + d) - 2, true), { hp: 36, maxHp: 36, damage: Math.round(6 * hard) }));
+    watch = { foes: [captain, ...archers], next: 2 };
+    mobs.push(...watch.foes); toast('Captain Gristle: “Crumb! You never returned your spoon!”'); sfx.roar();
+    return;
+  }
+  const alive = watch.foes.filter(m => mobs.includes(m));
+  if (!alive.length) {
+    if (off > 18) return;
+    aldous.step = 6; watch = null; pies = []; sir = null; countQuest(); pipNews('Aldous can now bake for you'); saveNow();
+    kitchen([...ALDOUS_LINES.arrive, ...(homeStands() ? ALDOUS_LINES.home : ALDOUS_LINES.noHome)]);
+    return;
+  }
+  if ((watch.next -= dt) <= 0) { watch.next = 2.6; pies.push({ x: sir.x + .4, y: sir.y + .4, t: 0, foe: alive[0] }); sfx.spit(); }
+}
+function updateAldous(dt) {
+  if (player.pie && (player.pie.left -= dt) <= 0) { toast('The pie wears off'); player.pie = null; player.hp = Math.min(player.hp, maxHp()); changed(); }
+  if (!aldousOpen()) { sir = null; return; }
+  const px = player.x + PW / 2, py = player.y + PH / 2;
+  if (aldous.item && !aldous.holding && Math.hypot(px - aldous.item.x - .5, py - aldous.item.y) < 1.7) {
+    aldous.holding = true; sfx.heart(); pipNews('You found it. Take it back to Aldous'); saveNow();
+  }
+  const want = aldousPlace(), marching = aldous.step === 5;
+  if (!sir || (!marching && Math.hypot(sir.x - want.x, sir.y - want.y) > 12)) sir = { x: want.x, y: want.y, w: .8, h: 1.6, vy: 0, dir: 0, left: false, grounded: true };
+  const g = sir, gap = Math.hypot(px - g.x - .4, py - g.y - .8);
+  g.dir = 0;
+  if (marching) { const c = aldousCamp(); trail(g, c.x + 1.1, c.y, gap, dt); updateWatch(dt); if (!sir) return; }
+  else if (Math.abs(want.x - g.x) > .4) g.dir = Math.sign(want.x - g.x);
+  g.left = g.dir ? g.dir < 0 : px < g.x + .4;
+  stepWalker(g, dt, marching ? Math.min(7, 2 + gap * .7) : 2.2);
+  for (const pie of pies) {
+    pie.t += dt * 2;
+    if (pie.t >= 1 && mobs.includes(pie.foe)) {
+      const m = pie.foe; m.hp -= 14; m.flash = .12; number(m.x + m.w / 2, m.y, 14, '#ffd27a'); burst(m.x + m.w / 2, m.y + .4, '#f4c87a', 10, 4); if (m.hp <= 0) kill(m);
+    }
+  }
+  pies = pies.filter(pie => pie.t < 1 && mobs.includes(pie.foe));
+}
+const onSir = (x, y) => sir && x > sir.x - .9 && x < sir.x + sir.w + .9 && y > sir.y - 1.2 && y < sir.y + sir.h + .6
+  && Math.hypot(sir.x - player.x, sir.y - player.y) < 9;
+function sirTap(x, y) {
+  if (!onSir(x, y)) return false;
+  const body = x > sir.x && x < sir.x + sir.w && y > sir.y && y < sir.y + sir.h;
+  return body || !(mode() === 'place' && inReach(Math.floor(x), Math.floor(y)) && canPlace(Math.floor(x), Math.floor(y)));
+}
+function paintHelmet(x, y, u) { // a dented guard's helmet with a tired red plume
+  const bit = (color, a, b, w, h) => { ctx.fillStyle = color; ctx.fillRect(x + a * u, y + b * u, w * u, h * u); };
+  bit('#2a1d12', -4, -3.6, 8, 7); bit('#8e98b8', -3.4, -3, 6.8, 5.8); bit('#c4ccdf', -3.4, -3, 6.8, 1.4); bit('#14101a', -.6, -.4, 4, 1.2); bit('#c8403a', -2, -5.4, 3, 2.2);
+}
+function paintSir(now) {
+  const walking = sir.dir !== 0 && sir.grounded, helmed = aldous.step >= 2;
+  const { box, oval, line, curve, poly } = art;
+  person({ walk: walking ? Math.floor(Math.abs(sir.x) * 1.6) % 4 : undefined, breathe: Math.floor(now / 900) % 2, skin: '#e0a488', hair: '#d8d4cc', shirt: '#7c86a4', pants: '#565c74', boot: '#2e3040', legs: 3, torso: 6, head: 5, wide: 8,
+    clothe: ({ neck, crown, hip }) => {
+      oval(-2.8, neck + 1.2, 1.8, 1.5, lit('#8e98b8', -4, neck, 4, 3));
+      box(-1.8, neck + 2, 4.6, hip - neck, .8, '#f0ead8'); line([[-1.6, neck + 2], [-.8, neck]], '#c8c0ac', .6); oval(.8, neck + 4.6, .7, .5, '#c8702a'); // apron, with pie on it
+      blobPath([[-.2, crown + 3.5], [1.6, crown + 3], [4.4, crown + 3.4], [4.8, crown + 5.2], [3, crown + 4.4], [1.6, crown + 4.6], [-.6, crown + 5.6], [-1, crown + 4]], '#eeeae0'); // moustache
+      if (helmed) { box(-3.2, crown - .6, 6.6, 3.2, 1.3, lit('#8e98b8', -3, crown, 7, 4)); box(-3.2, crown + 2, 6.6, .8, .3, '#5c657c'); curve(-.6, crown - .4, -5, crown - 3.6, -5, crown + 1.6, '#c8403a', 1.8); }
+      else { box(-2.4, crown - .3, 4.6, 1.4, .7, '#e0a488'); glint(-.6, crown, .9, .5); } // bald on top
+    } });
+}
+function drawAldous() {
+  if (!aldousOpen()) return;
+  const now = performance.now(), known = (x, y) => inside(x, y) && explored[idx(x, y)], u = TS / 8;
+  const poly = (color, ...pts) => { ctx.fillStyle = color; ctx.beginPath(); pts.forEach(([a, b], i) => ctx[i ? 'lineTo' : 'moveTo'](a, b)); ctx.closePath(); ctx.fill(); };
+  const home6 = aldous.step === 6 && homeStands(), c = aldousCamp();
+  if (!home6 && known(c.x, c.y - 1)) { // a lean-to with a striped awning
+    const x = c.x * TS - camX, y = c.y * TS - camY;
+    ctx.fillStyle = '#5a3a1e'; ctx.fillRect(x - 24 * u, y - 16 * u, 1.6 * u, 16 * u); ctx.fillRect(x - 6 * u, y - 16 * u, 1.6 * u, 16 * u);
+    for (let i = 0; i < 6; i++) poly(i % 2 ? '#f0ead8' : '#c23a30', [x - (27 - i * 4) * u, y - 18 * u], [x - (23 - i * 4) * u, y - 18 * u], [x - (23.5 - i * 4) * u, y - 13 * u], [x - (26.5 - i * 4) * u, y - 13 * u]);
+    ctx.fillStyle = '#8a6236'; ctx.fillRect(x - 21 * u, y - 5 * u, 11 * u, 5 * u);
+  }
+  if (sir && known(Math.floor(sir.x + .4), Math.floor(sir.y + .8))) {
+    const x = sir.x * TS - camX, y = sir.y * TS - camY, w = sir.w * TS, h = sir.h * TS;
+    if (aldous.step !== 5) { // the cooking pot
+      const px = x + w + 9 * u, py = y + h;
+      poly('#ff7a2a', [px - 3 * u, py], [px + Math.sin(now / 90) * u, py - 4 * u], [px + 3 * u, py]);
+      ctx.fillStyle = '#2a2a30'; ctx.beginPath(); ctx.arc(px, py - 5 * u, 4 * u, 0, Math.PI); ctx.fill(); ctx.fillStyle = '#c8702a'; ctx.fillRect(px - 4 * u, py - 5.8 * u, 8 * u, u);
+      ctx.fillStyle = `rgba(230,225,210,${(.3 + .2 * Math.sin(now / 300)).toFixed(2)})`; ctx.beginPath(); ctx.arc(px + Math.sin(now / 250) * u, py - 10 * u, 1.8 * u, 0, 7); ctx.fill();
+    }
+    stamp(() => paintSir(now), x + w / 2, y + h, sir.left);
+    const want = aldous.step === 0 || aldous.holding || aldous.step === 4 || (aldous.step === 3 && FILLING.every(([id, n]) => (player.inv[id] || 0) >= n));
+    ctx.fillStyle = want ? '#ffd45a' : '#fff'; ctx.font = want ? 'bold 13px system-ui' : '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(want ? 'Aldous  !' : 'Aldous', x + w / 2, y - TS * .55);
+  }
+  if (aldous.item && !aldous.holding) {
+    const x = (aldous.item.x + .5) * TS - camX, y = (aldous.item.y + .45 + Math.sin(now / 350) * .12) * TS - camY;
+    ctx.fillStyle = `rgba(255,220,120,${(.22 + .1 * Math.sin(now / 200)).toFixed(2)})`; ctx.beginPath(); ctx.arc(x, y, 7 * u, 0, 7); ctx.fill();
+    if (aldous.step === 1) paintHelmet(x, y, u);
+    else { ctx.fillStyle = '#2a1d12'; ctx.fillRect(x - 4.2 * u, y - 3.4 * u, 8.4 * u, 6.8 * u); ctx.fillStyle = '#f4ecd0'; ctx.fillRect(x - 3.6 * u, y - 2.8 * u, 7.2 * u, 5.6 * u); ctx.fillStyle = '#c8702a'; ctx.beginPath(); ctx.arc(x, y + .6 * u, 2 * u, Math.PI, 0); ctx.fill(); }
+  }
+  for (const pie of pies) {
+    const x = (pie.x + (pie.foe.x + pie.foe.w / 2 - pie.x) * pie.t) * TS - camX, y = (pie.y + (pie.foe.y + .4 - pie.y) * pie.t - Math.sin(pie.t * Math.PI) * 2) * TS - camY;
+    ctx.fillStyle = '#8a5a24'; ctx.fillRect(x - 3 * u, y - u, 6 * u, 2.4 * u); ctx.fillStyle = '#e8b05a'; ctx.beginPath(); ctx.arc(x, y - u, 3 * u, Math.PI, 0); ctx.fill();
+  }
+}
+function aldousMarks() {
+  if (!aldousOpen()) return [];
+  if (aldous.step === 6 && homeStands()) return [[home.x - 2, home.y, 'Aldous']];
+  const c = aldousCamp(), list = [[c.x, c.y - 1, aldous.step ? 'Aldous’s camp' : 'Good smell']];
+  if (aldous.item && !aldous.holding) list.push([aldous.item.x, aldous.item.y, aldous.step === 1 ? 'Helmet' : 'Recipe']);
+  if (aldous.step === 5) { const g = gatePost(); list.push([g.x, g.y - 1, 'Captain']); }
+  return list;
+}
+function aldousCard() {
+  if (!aldousOpen()) return null;
+  const step = aldous.step;
+  if (step === 0) return questCard('A good smell', ['Someone is cooking on the surface near the Citadel gate. It is marked on your map.']);
+  if (step === 6) return el('div', { className: 'done', textContent: '✓ A knight’s dignity · tap Aldous ' + (homeStands() ? 'at home' : 'at camp') + ' for pie' + (player.pie ? ' · ' + PIES[player.pie.kind].name + ', ' + Math.ceil(player.pie.left / 60) + ' min left' : '') });
+  const line = step <= 2 ? (aldous.holding ? 'Take the ' + FINDS[step - 1].name + ' back to Aldous.' : 'Find the ' + FINDS[step - 1].name + '. It is marked on your map.')
+    : step === 3 ? 'Bring Aldous: ' + FILLING.map(([id, n]) => Math.min(n, player.inv[id] || 0) + '/' + n + ' ' + TILES[id].name.toLowerCase()).join(', ')
+    : step === 4 ? 'Talk to Aldous when you are ready to march.' : 'Go to the gatehouse with Aldous. It is marked on your map.';
+  return questCard('A knight’s dignity (' + Math.min(step, 4) + ' of 4)', [line]);
+}
+function loadAldous(s) {
+  aldous = freshAldous(); sir = null; watch = null; pies = [];
+  if (!HUGE || !s || !Number.isInteger(s.step) || s.step < 0 || s.step > 6) return;
+  aldous.step = s.step; aldous.holding = s.holding === true && s.step >= 1 && s.step <= 2;
+  if (Number.isInteger(s.camp) && s.camp >= 8 && s.camp < W - 8) aldous.camp = s.camp;
+  if (s.step === 1 || s.step === 2) aldous.item = Number.isInteger(s.item?.x) && Number.isInteger(s.item?.y) && inside(s.item.x, s.item.y) ? { x: s.item.x, y: s.item.y } : hideAt(3300 + s.step, ...FINDS[s.step - 1].band, aldousCamp().x);
+}
+
 // ---------- Jetpacks ----------
 // A pack on the back: tanks, a frame and nozzles, with a flame while it burns and a small blue one while you drift down.
 const PACK = { patch: { w: .52, tanks: 1, trim: '#6a5a40', rivets: true }, silver: { w: .64, tanks: 2, trim: '#8a96a8', glow: '#aee0ff' }, ember: { w: .74, tanks: 2, trim: '#5a2410', glow: '#ffb04a', fins: true } };
@@ -6921,6 +7157,7 @@ function draw() {
   drawPerches();
   drawPip();
   drawBruna();
+  drawAldous();
   if (trader) {
     const x = trader.x * TS - camX, y = trader.y * TS - camY, w = trader.w * TS, h = trader.h * TS;
     if (explored[idx(Math.floor(trader.x + .4), Math.floor(trader.y + .8))]) {
@@ -8029,7 +8266,7 @@ function updateDepth() {
   const text = d < 3 ? (raid ? 'Raid!' : (isNight() ? 'Night ' : 'Day ') + day) : 'Layer ' + (layerAt(player.y + PH / 2) + 1) + ' · depth ' + d;
   if (text !== hudText) $('depth').textContent = hudText = text;
   $('hp').style.width = Math.max(0, player.hp) / maxHp() * 100 + '%';
-  const vitals = Math.ceil(player.hp) + ' HP · ' + player.gold + ' gold';
+  const vitals = Math.ceil(player.hp) + ' HP · ' + player.gold + ' gold' + (player.pie ? ' · pie ' + Math.ceil(player.pie.left / 60) + 'm' : '');
   if ($('vitalText').textContent !== vitals) $('vitalText').textContent = vitals;
   $('boss').style.display = boss ? 'block' : 'none';
   if (boss) { $('bossHp').style.width = Math.max(0, boss.hp) / boss.max * 100 + '%'; const calm = ['wake', 'rest', 'exposed', 'fallen', 'circle', 'rise', 'burrow', 'stalk'].includes(boss.state);
@@ -8234,7 +8471,7 @@ function drawMinimap() {
   if (homeStands()) dot(home.x, home.y, '#ff6a6a');
   if (mark) dot(Math.floor(mark.x), Math.floor(mark.y), '#7dffc8');
   if (trader) dot(Math.floor(trader.x + trader.w / 2), Math.floor(trader.y + trader.h / 2), '#c8a0ff');
-  for (const [x, y] of [...pipMarks(), ...brunaMarks()]) dot(x, y, '#ffd45a');
+  for (const [x, y] of [...pipMarks(), ...brunaMarks(), ...aldousMarks()]) dot(x, y, '#ffd45a');
   dot(Math.floor(px), Math.floor(py), '#fff');
 }
 
@@ -8252,7 +8489,7 @@ function mapMarkers() {
   if (homeStands()) marks.push([home.x, home.y, 'Home', '#ff8a8a', true]);
   if (mark) marks.push([mark.x, mark.y, 'Waypoint', '#7dffc8', true]);
   if (trader) marks.push([trader.x, trader.y, 'Trader', '#c8a0ff', true]);
-  for (const [x, y, name] of [...pipMarks(), ...brunaMarks()]) marks.push([x, y, name, '#ffd45a', true]);
+  for (const [x, y, name] of [...pipMarks(), ...brunaMarks(), ...aldousMarks()]) marks.push([x, y, name, '#ffd45a', true]);
   marks.push([player.x + PW / 2, player.y + PH / 2, 'You', '#fff', true]);
   return marks;
 }
@@ -8559,7 +8796,9 @@ const NEWS = [
   { n: 19, notes: ['A traveller has made camp on the surface: Pip Marlowe, mapmaker, who could use a hand.',
     'Look for Pip in your Quests. Works in the world you already have.'] },
   { n: 20, notes: ['A second traveller, Bruna Coppervein the smith, turns up once Pip has moved on or a first great beast has fallen.',
-    'See Bruna’s job through and your weapons and armor can be tempered.'] }
+    'See Bruna’s job through and your weapons and armor can be tempered.'] },
+  { n: 21, notes: ['A third traveller, Sir Aldous Crumb, turns up once Bruna’s work is done or a keeper has fallen.',
+    'See Aldous right and there will be pie.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
