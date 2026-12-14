@@ -668,7 +668,7 @@ let mark = null, bombs = []; // your waypoint, and lit bombs
 let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
 // Story progress belongs to the world, not the character.
 let felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, citadelKey = false, worldName = 'World 1', slot = 1, storyTimer = 1;
-function resetStory() { felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; told = freshTold(); beatSeen = null; bruna = freshBruna(); smith = null; cannon = null; aldous = freshAldous(); sir = null; watch = null; pies = []; }
+function resetStory() { felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; told = freshTold(); beatSeen = null; wren = null; finale = null; bruna = freshBruna(); smith = null; cannon = null; aldous = freshAldous(); sir = null; watch = null; pies = []; }
 const QUESTS = [
   ['Forge a metal pickaxe at an anvil', () => player.pick >= 1],
   ['Silence what stirs beneath the surface', () => bossDead],
@@ -951,7 +951,7 @@ function mainCards() {
   if (!GATED) return [questCard('Story', [quest < QUESTS.length ? QUESTS[quest][0] : 'Every quest is done'])];
   if (!bossDead) return [questCard('No quests yet', ['Explore.'])];
   if (finalDead) return [questCard('All is quiet', ['The story of this world is finished.'])];
-  if (wardenDead) return [questCard('The Star Seed', ['Carry it up under open sky and use it from your Inventory.'])];
+  if (wardenDead) return [questCard('The Star Seed', ['Carry it up under open sky and use it from your Inventory.', 'Anyone whose story you have finished will stand with you.'])];
   const line = mainLine(), n = actOf(story.step);
   if (n >= 4 || !chapterOpen(n)) return [questCard('The way is open', ['Wake and defeat ' + bossName(n)])];
   const q = currentQuest(), act = line.acts[n], at = story.step - gateAt(n);
@@ -2076,6 +2076,8 @@ function tickTime(dt) {
   updatePip(dt);
   updateBruna(dt);
   updateAldous(dt);
+  updateWren(dt);
+  updateFinale(dt);
 }
 
 const homeStands = () => home && get(home.x, home.y) === BED;
@@ -6554,7 +6556,7 @@ function drawPip() {
     ctx.fillStyle = '#2a1d12'; ctx.fillRect(x - 3.4 * u, y - 4.2 * u, 6.8 * u, 8.4 * u); ctx.fillStyle = '#f4ecd0'; ctx.fillRect(x - 2.8 * u, y - 3.6 * u, 5.6 * u, 7.2 * u);
     ctx.fillStyle = '#8a6236'; for (const dy of [-2, 0, 2]) ctx.fillRect(x - 1.8 * u, y + dy * u, 3.6 * u, .7 * u); ctx.fillStyle = '#c23a30'; ctx.fillRect(x + .6 * u, y - 3 * u, 1.4 * u, 1.4 * u);
   }
-  if (guide && known(Math.floor(guide.x + .4), Math.floor(guide.y + .8))) {
+  if (guide && !fighting('pip') && known(Math.floor(guide.x + .4), Math.floor(guide.y + .8))) {
     const x = guide.x * TS - camX, y = guide.y * TS - camY, w = guide.w * TS, h = guide.h * TS;
     stamp(() => paintPip(now), x + w / 2, y + h, guide.left);
     const news = pip.step === 0 || pip.holding || pip.step === 4 || hasTale('pip');
@@ -6769,7 +6771,7 @@ function drawBruna() {
     ctx.fillStyle = `rgba(255,70,50,${(.2 + .4 * near).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(x, y, BLAST * TS * .8 * near, TS * .35 * near, 0, 0, 7); ctx.fill();
     ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(x, y - TS * (1 - near) * 6 - TS * .3, TS * .28, 0, 7); ctx.fill();
   }
-  if (smith && known(Math.floor(smith.x + .4), Math.floor(smith.y + .8))) {
+  if (smith && !fighting('bruna') && known(Math.floor(smith.x + .4), Math.floor(smith.y + .8))) {
     const x = smith.x * TS - camX, y = smith.y * TS - camY, w = smith.w * TS, h = smith.h * TS;
     stamp(() => paintSmith(now), x + w / 2, y + h, smith.left);
     const want = hasTale('bruna') || bruna.step === 0 || bruna.step === 4 || (bruna.step <= 3 && LOADS[bruna.step - 1].needs.every(([id, n]) => (player.inv[id] || 0) >= n));
@@ -6870,6 +6872,7 @@ function aldousPlace() {
 function aldousTalk() {
   const step = aldous.step;
   if (hasTale('aldous')) { tell('aldous', aldousTalk); return; }
+  if (newsOfWren()) { tellOfWren(aldousTalk); return; }
   if (step === 0) { aldous.step = 1; aldous.item = hideAt(3301, ...FINDS[0].band, aldousCamp().x); pipNews('New quest: a knight’s dignity'); saveNow(); talk(ALDOUS_LINES.meet, [['I’ll look', null]], ALDOUS); return; }
   if (step <= 2) {
     if (!aldous.holding) { talk(['No ' + FINDS[step - 1].name + ' yet? I have marked your map. I was running, mind.'], null, ALDOUS); return; }
@@ -6972,7 +6975,7 @@ function drawAldous() {
     for (let i = 0; i < 6; i++) poly(i % 2 ? '#f0ead8' : '#c23a30', [x - (27 - i * 4) * u, y - 18 * u], [x - (23 - i * 4) * u, y - 18 * u], [x - (23.5 - i * 4) * u, y - 13 * u], [x - (26.5 - i * 4) * u, y - 13 * u]);
     ctx.fillStyle = '#8a6236'; ctx.fillRect(x - 21 * u, y - 5 * u, 11 * u, 5 * u);
   }
-  if (sir && known(Math.floor(sir.x + .4), Math.floor(sir.y + .8))) {
+  if (sir && !fighting('aldous') && known(Math.floor(sir.x + .4), Math.floor(sir.y + .8))) {
     const x = sir.x * TS - camX, y = sir.y * TS - camY, w = sir.w * TS, h = sir.h * TS;
     if (aldous.step !== 5) { // the cooking pot
       const px = x + w + 9 * u, py = y + h;
@@ -6981,7 +6984,7 @@ function drawAldous() {
       ctx.fillStyle = `rgba(230,225,210,${(.3 + .2 * Math.sin(now / 300)).toFixed(2)})`; ctx.beginPath(); ctx.arc(px + Math.sin(now / 250) * u, py - 10 * u, 1.8 * u, 0, 7); ctx.fill();
     }
     stamp(() => paintSir(now), x + w / 2, y + h, sir.left);
-    const want = hasTale('aldous') || aldous.step === 0 || aldous.holding || aldous.step === 4 || (aldous.step === 3 && FILLING.every(([id, n]) => (player.inv[id] || 0) >= n));
+    const want = hasTale('aldous') || newsOfWren() || aldous.step === 0 || aldous.holding || aldous.step === 4 || (aldous.step === 3 && FILLING.every(([id, n]) => (player.inv[id] || 0) >= n));
     ctx.fillStyle = want ? '#ffd45a' : '#fff'; ctx.font = want ? 'bold 13px system-ui' : '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(want ? 'Aldous  !' : 'Aldous', x + w / 2, y - TS * .55);
   }
   if (aldous.item && !aldous.holding) {
@@ -7024,7 +7027,7 @@ function loadAldous(s) {
 // ---------- The story the travellers share ----------
 // Each beast that falls gives everyone you have met something new to say: the Rootbound, then a keeper of each
 // depth. By the fourth the way to the Warden is open. Anyone met late catches you up.
-const freshTold = () => ({ pip: 0, bruna: 0, aldous: 0, trader: 0 });
+const freshTold = () => ({ pip: 0, bruna: 0, aldous: 0, trader: 0, wren: 0, after: 0 });
 let told = freshTold(), beatSeen = null;
 const storyBeat = () => wardenDead ? 4 : [bossDead, keeperFelled(1), keeperFelled(2), keeperFelled(3)].filter(Boolean).length;
 const SPEAKERS = { pip: 'Pip Marlowe', bruna: 'Bruna Coppervein', aldous: 'Sir Aldous Crumb', trader: 'The trader' };
@@ -7077,10 +7080,119 @@ function taleCard() {
   const waiting = ['pip', 'bruna', 'aldous'].filter(hasTale);
   return waiting.length ? [questCard('Something to tell you', ['Visit ' + waiting.map(who => SPEAKERS[who]).join(', ') + '.'])] : [];
 }
-const heard = () => Object.entries(told).flatMap(([who, n]) => Array.from({ length: n }, (_, i) => [el('h4', { textContent: SPEAKERS[who] }), ...taleLines(who, i).map(l => el('p', { textContent: l }))])).flat();
+const heard = () => Object.keys(TALES).flatMap(who => Array.from({ length: told[who] }, (_, i) => [el('h4', { textContent: SPEAKERS[who] }), ...taleLines(who, i).map(l => el('p', { textContent: l }))])).flat();
 function loadTold(t) {
   told = freshTold(); beatSeen = null;
   for (const who of Object.keys(told)) if (Number.isInteger(t?.[who])) told[who] = Math.max(0, Math.min(4, t[who]));
+}
+
+// ---------- The finale ----------
+// Wren, the Warden, gets a last word. Then anyone whose story you finished stands with you under open sky.
+let wren = null, finale = null;
+const WREN = 'The Warden';
+function wrenScene() {
+  const knows = aldous.step > 0 && told.aldous >= 4, figure = 'A pale figure stands in the light of the seed, shading their eyes.';
+  const last = 'Wake that thing in daylight. And do not go alone.';
+  const done = () => { told.wren = 1; wren = null; changed(); saveNow(); };
+  if (!knows) { talk([figure, '“If you ever meet a knight who smells of pie, tell them Wren does not mind.”', '“' + last + '”'], [['I will', done]], WREN); return; }
+  talk([figure, '“Is it still daylight up there? It has been a long watch.”'], [['Crumb kept the other spoon.', () => talk([
+    '“Of course Crumb did.” The figure laughs, and it is a real laugh.',
+    '“Tell them I never minded the pantry. One of us had to go on living up there.”', '“' + last + '”'], [['I will', done]], WREN)]], WREN);
+}
+// what Aldous says once they hear of it
+const newsOfWren = () => wardenDead && told.wren === 1 && !told.after && aldous.step > 0 && told.aldous >= 4;
+function tellOfWren(then) {
+  told.after = 1; changed(); saveNow();
+  talk(['You saw Wren? And they said... they never minded?', 'Oh. Oh, that is the onions again.', 'Right. When you take that seed up, I am standing in front this time.'], [['Go on', then]], SPEAKERS.aldous);
+}
+function updateWren(dt) {
+  if (!wardenDead || told.wren || finalDead || boss) { wren = null; return; }
+  if (!wren) {
+    if (!player.grounded) return;
+    const x = player.x + (hits(player.x + 2.4, player.y, .8, 1.6) ? -2.4 : 2.4);
+    wren = { x, y: player.y + PH - 1.6, t: 2.2 };
+    sfx.heart(); return;
+  }
+  if ((wren.t -= dt) <= 0) { wren.t = 1; wrenScene(); }
+}
+
+const ALLIES = {
+  pip: { name: 'Pip', every: 13, first: 6, across: -7 },
+  bruna: { name: 'Bruna', every: 9, first: 4, across: 7 },
+  aldous: { name: 'Aldous', every: 11, first: 8, across: 3 }
+};
+const CANNON_HIT = 60, PIE_HIT = 25;
+const fighting = who => !!finale?.allies.some(a => a.who === who);
+function gatherAllies() {
+  const px = Math.floor(player.x + PW / 2), done = { pip, bruna, aldous };
+  const allies = Object.entries(ALLIES).filter(([who]) => done[who].step === 6).map(([who, a]) => {
+    const x = Math.max(4, Math.min(W - 5, px + a.across));
+    return { who, ...a, x, y: groundAt(x) - 1.61, w: .8, h: 1.6, dir: 0, left: a.across > 0, grounded: true, wait: a.first, shots: 0 };
+  });
+  finale = { allies, flying: [], won: 0 };
+  if (allies.length) toast(allies.map(a => a.name).join(allies.length > 2 ? ', ' : ' and ') + (allies.length > 1 ? ' are' : ' is') + ' with you');
+}
+function updateFinale(dt) {
+  if (boss?.kind !== 'unburied') {
+    if (!finale) return;
+    if (!finalDead || !finale.allies.length) { finale = null; return; }
+    if ((finale.won += dt) < 1.5) return;
+    const lines = { pip: 'Pip: “I got here on the first try. Write that down.”', bruna: 'Bruna: “It broke! Anything breaks if you bring enough star metal.”', aldous: 'Aldous: “That is the night shift over, Wren.”' };
+    const said = finale.allies.map(a => lines[a.who]);
+    finale = null; talk(said, [['We did it', null]], 'Morning'); return;
+  }
+  if (!finale) gatherAllies();
+  const b = boss, ready = b.state !== 'rise' && b.hp > 0;
+  for (const a of finale.allies) {
+    a.left = b.x + b.w / 2 < a.x + .4;
+    if (!ready || (a.wait -= dt) > 0) continue;
+    a.wait = a.every;
+    const from = { x: a.x + .4, y: a.y + .4 };
+    if (a.who === 'bruna') { finale.flying.push({ ...from, t: 0, rate: 1.1, kind: 'ball', stagger: ++a.shots % 3 === 0 }); sfx.slam(); }
+    else if (a.who === 'pip') { drops.push({ x: player.x + PW / 2, y: player.y - 2, vy: -4, heart: true, age: 0 }); player.mana = MAX_MANA; toast('Pip: “Found you something!”'); }
+    else if (player.hp < maxHp() * .7) { finale.flying.push({ ...from, t: 0, rate: 1.4, kind: 'snack' }); sfx.spit(); }
+    else { finale.flying.push({ ...from, t: 0, rate: 1.6, kind: 'pie' }); sfx.spit(); }
+  }
+  for (const f of finale.flying) {
+    if ((f.t += dt * f.rate) < 1) continue;
+    if (f.kind === 'snack') { player.hp = Math.min(maxHp(), player.hp + 18); sfx.heart(); changed(); continue; }
+    if (boss !== b || b.hp <= 0) continue;
+    const dealt = f.kind === 'ball' ? CANNON_HIT : PIE_HIT;
+    b.hp -= dealt; b.flash = .12; number(b.x + b.w / 2, b.y, dealt, '#ffd27a'); burst(b.x + b.w / 2, b.y + b.h / 2, f.kind === 'ball' ? '#ffb04a' : '#f4c87a', 16, 6);
+    if (b.hp <= 0) killBoss();
+    else if (f.stagger) { b.state = 'exposed'; b.time = 2.6; b.charges = 0; toast('Bruna’s shot staggers it!'); }
+  }
+  finale.flying = finale.flying.filter(f => f.t < 1);
+}
+function drawFinale() {
+  const now = performance.now(), u = TS / 8;
+  if (wren) {
+    const x = (wren.x + .4) * TS - camX, y = (wren.y + 1.6) * TS - camY;
+    ctx.fillStyle = `rgba(200,230,255,${(.2 + .08 * Math.sin(now / 300)).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(x, y - TS, TS, TS * 1.5, 0, 0, 7); ctx.fill();
+    ctx.globalAlpha = .65;
+    stamp(() => person({ breathe: Math.floor(now / 900) % 2, skin: '#d8ecff', hair: '#eef8ff', shirt: '#9ab8d8', pants: '#7c96b8', boot: '#5a7090', legs: 4, torso: 6, head: 5 }), x, y, player.x < wren.x);
+    ctx.globalAlpha = 1;
+  }
+  if (!finale) return;
+  for (const a of finale.allies) {
+    const x = (a.x + .4) * TS - camX, y = (a.y + 1.6) * TS - camY, keep = [guide, smith, sir];
+    // each painter reads its own traveller, so lend it this one while drawing
+    if (a.who === 'pip') guide = a; else if (a.who === 'bruna') smith = a; else sir = a;
+    stamp(() => (a.who === 'pip' ? paintPip : a.who === 'bruna' ? paintSmith : paintSir)(now), x, y, a.left);
+    [guide, smith, sir] = keep;
+    if (a.who === 'bruna') {
+      const d = a.left ? -1 : 1, poly = (color, ...pts) => { ctx.fillStyle = color; ctx.beginPath(); pts.forEach(([p, q], i) => ctx[i ? 'lineTo' : 'moveTo'](x + d * p * u, y + q * u)); ctx.closePath(); ctx.fill(); };
+      poly('#b8743a', [5, -7], [17, -14], [20, -9], [8, -3]);
+      for (const wx of [8, 15]) { ctx.fillStyle = '#2a1d12'; ctx.beginPath(); ctx.arc(x + d * wx * u, y - 2.6 * u, 2.6 * u, 0, 7); ctx.fill(); }
+    }
+    ctx.fillStyle = '#ffd45a'; ctx.font = '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(a.name, x, y - TS * 2.2);
+  }
+  for (const f of finale.flying) {
+    const to = f.kind === 'snack' ? { x: player.x + PW / 2, y: player.y + .6 } : boss ? { x: boss.x + boss.w / 2, y: boss.y + boss.h / 2 } : { x: f.x, y: f.y };
+    const x = (f.x + (to.x - f.x) * f.t) * TS - camX, y = (f.y + (to.y - f.y) * f.t - Math.sin(f.t * Math.PI) * 2.5) * TS - camY;
+    if (f.kind === 'ball') { ctx.fillStyle = 'rgba(255,170,70,.5)'; ctx.beginPath(); ctx.arc(x, y, 4.5 * u, 0, 7); ctx.fill(); ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(x, y, 3 * u, 0, 7); ctx.fill(); }
+    else { ctx.fillStyle = '#8a5a24'; ctx.fillRect(x - 3 * u, y - u, 6 * u, 2.4 * u); ctx.fillStyle = '#e8b05a'; ctx.beginPath(); ctx.arc(x, y - u, 3 * u, Math.PI, 0); ctx.fill(); }
+  }
 }
 
 // ---------- Jetpacks ----------
@@ -7227,6 +7339,7 @@ function draw() {
   drawPip();
   drawBruna();
   drawAldous();
+  drawFinale();
   if (trader) {
     const x = trader.x * TS - camX, y = trader.y * TS - camY, w = trader.w * TS, h = trader.h * TS;
     if (explored[idx(Math.floor(trader.x + .4), Math.floor(trader.y + .8))]) {
@@ -8869,7 +8982,8 @@ const NEWS = [
   { n: 21, notes: ['A third traveller, Sir Aldous Crumb, turns up once Bruna’s work is done.',
     'See Aldous right and there will be pie.'] },
   { n: 22, notes: ['The travellers and the trader now have more to say each time a great beast falls. A “!” means someone is waiting.',
-    'New traveller stories open one at a time. Conversations you have heard are kept in Lore notes.'] }
+    'New traveller stories open one at a time. Conversations you have heard are kept in Lore notes.'] },
+  { n: 23, notes: ['The story has its ending. Travellers whose tales you finish will stand with you in the last fight.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
