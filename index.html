@@ -152,7 +152,7 @@
   .slot b { font-size: 24px; color: #ffd27a; }
   #invBar { background: #221d15; border-radius: 10px; padding: 6px 0; }
   .slot.ghost { position: fixed; z-index: 5; width: 42px; height: 42px; pointer-events: none; transform: translate(-50%, -80%) scale(1.15); background: #4a3f2a; }
-  #minimap { top: calc(env(safe-area-inset-top) + 56px); right: calc(env(safe-area-inset-right) + 10px); width: 84px; height: 84px; image-rendering: pixelated;
+  #minimap { top: calc(env(safe-area-inset-top) + 56px); right: calc(env(safe-area-inset-right) + 10px); width: 140px; height: 84px; image-rendering: pixelated;
     border: 2px solid #6b5330; border-radius: 8px; background: #0d0b09; touch-action: none; }
   #map { inset: 0; display: none; z-index: 3; background: #0d0b09; }
   #mapView { width: 100%; height: 100%; touch-action: none; display: block; }
@@ -207,12 +207,26 @@
   @media (max-height: 500px) and (min-width: 640px) {
     #hotbar { grid-template-columns: repeat(10, 46px); }
     #openInv { top: calc(env(safe-area-inset-top) + 114px); }
-    #openQuests, #openBag { right: calc(env(safe-area-inset-right) + 104px); }
+    #openQuests, #openBag { right: calc(env(safe-area-inset-right) + 162px); }
     #openQuests { top: calc(env(safe-area-inset-top) + 56px); }
     #openBag { top: calc(env(safe-area-inset-top) + 106px); }
     #boss { top: calc(env(safe-area-inset-top) + 112px); }
     #toast { top: calc(env(safe-area-inset-top) + 148px); }
   }
+  /* A narrower phone has no room for the wide map beside the hotbar: the two buttons go up there and the map drops below. */
+  @media (max-width: 421px) and (min-height: 501px) {
+    #minimap { top: calc(env(safe-area-inset-top) + 162px); }
+    #openBag, #openQuests { top: calc(env(safe-area-inset-top) + 56px); }
+  }
+  @media (max-height: 500px) and (min-width: 640px) and (max-width: 850px) {
+    #openQuests, #openBag { top: calc(env(safe-area-inset-top) + 114px); right: auto; }
+    #openQuests { left: calc(env(safe-area-inset-left) + 62px); }
+    #openBag { left: calc(env(safe-area-inset-left) + 114px); }
+  }
+  @media (max-height: 500px) and (max-width: 700px) { #minimap { width: 134px; height: 80px; } }
+  /* the larger preview, offered on a tablet */
+  body.bigmap #minimap { width: 240px; height: 144px; }
+  body.bigmap #openBag, body.bigmap #openQuests { top: calc(env(safe-area-inset-top) + 208px); }
   #invGold, #questCount { white-space: nowrap; }
   #questCount { color: #f0d68a; font-weight: 600; }
   .defense { text-align: center; margin-top: 6px; }
@@ -247,10 +261,10 @@
 <button class="hud" id="openBag" aria-label="Craft"><svg viewBox="0 0 24 24"><g transform="rotate(45 12 12)"><rect x="10.3" y="8" width="3.4" height="15" rx="1.2" fill="#c9a06a" stroke="#17140f" stroke-width="1.1"/><rect x="4" y="2.5" width="16" height="6.5" rx="1.5" fill="#e8dfcc" stroke="#17140f" stroke-width="1.1"/><rect x="5.5" y="4" width="13" height="1.6" fill="#fff" opacity=".6"/></g></svg></button>
 <button class="hud" id="openQuests" aria-label="Quests"><svg viewBox="0 0 24 24"><path d="M6 4 H18 V18 Q18 21 15 21 H6 Q9 21 9 18 V4" fill="#e8dfcc" stroke="#17140f" stroke-width="1.2" stroke-linejoin="round"/><path d="M6 21 Q3.5 21 3.5 17.5 H9" fill="#c9b98a" stroke="#17140f" stroke-width="1.2" stroke-linejoin="round"/><path d="M11.5 8 H16 M11.5 11.5 H16 M11.5 15 H14.5" stroke="#6a5a3a" stroke-width="1.5" stroke-linecap="round"/></svg></button>
 <button class="hud" id="openInv" aria-label="Inventory"><svg viewBox="0 0 24 24"><path d="M9 4 H15 Q16 4 16 5 V7 H8 V5 Q8 4 9 4 Z" fill="#a89c82" stroke="#17140f" stroke-width="1.2" stroke-linejoin="round"/><path d="M6 8 Q6 7 8 7 H16 Q18 7 18 8 L19.5 19 Q19.5 21 17.5 21 H6.5 Q4.5 21 4.5 19 Z" fill="#e8dfcc" stroke="#17140f" stroke-width="1.2" stroke-linejoin="round"/><rect x="7.5" y="13" width="9" height="5" rx="1" fill="#c9b98a" stroke="#17140f" stroke-width="1"/></svg></button>
-<canvas class="hud" id="minimap" width="64" height="64" role="button" aria-label="Map"></canvas>
+<canvas class="hud" id="minimap" width="100" height="60" role="button" aria-label="Map"></canvas>
 <div class="hud" id="map">
   <canvas id="mapView"></canvas>
-  <div class="row" id="mapBar"><strong>Map · paused</strong><span><button id="mapCentre">Find me</button> <button id="closeMap">Close</button></span></div>
+  <div class="row" id="mapBar"><strong>Map · paused</strong><span><button id="mapCentre">Find me</button> <button id="mapSize" hidden></button> <button id="closeMap">Close</button></span></div>
 </div>
 <div class="hud" id="toast"></div>
 <div id="intro" hidden><canvas id="introShot"></canvas><canvas id="introTitle" role="img" aria-label="Strataria"></canvas><p>Tap to start</p></div>
@@ -9351,9 +9365,9 @@ let miniAt = 0;
 function drawMinimap() {
   if (performance.now() - miniAt < 150) return;
   miniAt = performance.now();
-  const size = 64, px = player.x + PW / 2, py = player.y + PH / 2;
-  const left = Math.max(0, Math.min(W - size, Math.round(px) - size / 2)), top = Math.max(0, Math.min(H - size, Math.round(py) - size / 2));
-  mini.drawImage(mapImage, left, top, size, size, 0, 0, size, size);
+  const { width: wide, height: tall } = mini.canvas, px = player.x + PW / 2, py = player.y + PH / 2;
+  const left = Math.max(0, Math.min(W - wide, Math.round(px) - wide / 2)), top = Math.max(0, Math.min(H - tall, Math.round(py) - tall / 2));
+  mini.drawImage(mapImage, left, top, wide, tall, 0, 0, wide, tall);
   const dot = (x, y, color) => { mini.fillStyle = '#000'; mini.fillRect(x - left - 2, y - top - 2, 4, 4); mini.fillStyle = color; mini.fillRect(x - left - 1, y - top - 1, 2, 2); };
   if (homeStands()) dot(home.x, home.y, '#ff6a6a');
   if (mark) dot(Math.floor(mark.x), Math.floor(mark.y), '#7dffc8');
@@ -9403,7 +9417,24 @@ function zoomMap(factor, sx, sy) {
   mapX += (sx - innerWidth / 2) * (1 / mapScale - 1 / next); mapY += (sy - innerHeight / 2) * (1 / mapScale - 1 / next);
   mapScale = next; drawMap();
 }
-function openMap() { saveNow(); stopInput(); mapFingers.clear(); $('map').style.display = 'block'; centreMap(); }
+// A tablet has room for a larger preview. The choice is remembered, and ignored on a phone-sized screen.
+let bigMap = false;
+try { bigMap = localStorage.getItem('strataria.bigmap') === '1'; } catch (e) {}
+const tablet = () => Math.min(innerWidth, innerHeight) >= 600;
+function sizeMinimap() {
+  const big = bigMap && tablet(), wide = big ? 150 : 100, tall = big ? 90 : 60;
+  document.body.classList.toggle('bigmap', big);
+  if (mini.canvas.width !== wide) { mini.canvas.width = wide; mini.canvas.height = tall; miniAt = 0; drawMinimap(); }
+  $('mapSize').hidden = !tablet();
+  $('mapSize').textContent = bigMap ? 'Smaller preview' : 'Bigger preview';
+}
+$('mapSize').onclick = () => {
+  bigMap = !bigMap;
+  try { localStorage.setItem('strataria.bigmap', bigMap ? '1' : '0'); } catch (e) {}
+  sizeMinimap();
+};
+addEventListener('resize', sizeMinimap);
+function openMap() { saveNow(); stopInput(); mapFingers.clear(); $('map').style.display = 'block'; sizeMinimap(); centreMap(); }
 $('minimap').addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); openMap(); });
 $('closeMap').onclick = () => { $('map').style.display = 'none'; };
 $('mapCentre').onclick = centreMap;
@@ -9701,7 +9732,8 @@ const NEWS = [
     'The standing stone at the entrance below ground has been removed.'] },
   { n: 31, notes: ['The ruined gatehouse now has a notice on its wall. Read it to learn when you can get in.'] },
   { n: 32, notes: ['The ground has been repainted: calmer dirt, stone, sand and snow, with natural edges where they meet.'] },
-  { n: 33, notes: ['Every ore now has its own shape, in the rock and in your bags.'] }
+  { n: 33, notes: ['Every ore now has its own shape, in the rock and in your bags.'] },
+  { n: 34, notes: ['The mini map is wider. On an iPad, open the map and tap Bigger preview to enlarge it.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
 function showNews(returning) {
@@ -9743,6 +9775,7 @@ load();
 enterWorld();
 startIntro(() => showNews(returning)); // what changed is told once the opening is over
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
+sizeMinimap();
 readyPaintings();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
