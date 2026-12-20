@@ -90,6 +90,7 @@
   #mountBtn canvas { width: 34px; height: 34px; image-rendering: pixelated; }
   #openBag { top: calc(env(safe-area-inset-top) + 148px); right: calc(env(safe-area-inset-right) + 10px); }
   #openQuests { top: calc(env(safe-area-inset-top) + 148px); right: calc(env(safe-area-inset-right) + 62px); }
+  #openBag.new::after { content: ''; position: absolute; top: 4px; right: 4px; width: 11px; height: 11px; border-radius: 6px; background: #ff6a4a; border: 2px solid #17140f; }
   #openQuests.new::after { content: ''; position: absolute; top: 4px; right: 4px; width: 11px; height: 11px; border-radius: 6px; background: #ff6a4a; border: 2px solid #17140f; }
   .quest { background: rgba(255,255,255,.05); border: 1px solid #6b5330; border-radius: 10px; padding: 10px 12px; margin: 6px 0; }
   .quest p { margin: 6px 0; color: #c9b98a; font-style: italic; }
@@ -395,6 +396,8 @@ const MOSS = 26, SAND = 27, SNOW = 28, MUD = 29, BRICK = 30, VINE = 31, CACTUS =
 const WOOD_WALL = 38, STONE_WALL = 39, PLATFORM = 40, DOOR = 41, DOOR_TOP = 42, STAIR_R = 43, STAIR_L = 44, ROOF_R = 45, ROOF_L = 46, BED = 47, ARROW = 48, ENCHANTER = 49, POTION = 50, WATER = 51, LAVA = 52, OBSIDIAN = 53;
 const CBRICK = 54, CGATE = 55, SPIKES = 56, DARTER = 57, VENT = 58, CCHEST = 59, BANNER = 60;
 const GEL = 61, FANG = 62, HIDE = 63, ESSENCE = 64, SAC = 65, SHELL = 66, GLAND = 67, SHARD = 68, PLATE = 69, CREST = 70, STEEL = 71, BED_END = 72, RECALL = 73, ROPE = 74, WAYSTONE = 75, COMPASS = 76, BOMB = 77, BUCKET = 78, WATER_BUCKET = 79, LAVA_BUCKET = 80, ORE_POTION = 81, WARD_POTION = 82, BREATH_POTION = 83, NOTICE = 84, COIN = 85, VAULT = 86;
+// Summoning items: each wakes the keeper of a biome that has no keeper of its own, once the keeper of its layer has fallen.
+const LURE = { jungle: 87, desert: 88, marsh: 89, tundra: 90 }, LURE_IDS = Object.values(LURE);
 // Pools lie still: they never flow, and a block placed into one takes its place.
 const isLiquid = t => t === WATER || t === LAVA;
 // A potion heals far more than fruit, but you can't gulp them one after another.
@@ -468,7 +471,11 @@ const TILES = [
   ...['Waypoint stone', 'Treasure compass', 'Bomb', 'Bucket', 'Water bucket', 'Lava bucket', 'Ore-sight potion', 'Lava ward potion', 'Water-breathing potion'].map(name => ({ name, solid: false, time: 0, gives: 0 })),
   { name: 'Notice', solid: false, time: Infinity, gives: 0 }, // nailed up outside the Citadel gatehouse
   { name: 'Gold coins', solid: false, time: Infinity, gives: 0 },
-  { name: 'Citadel vault', solid: false, time: Infinity, gives: 0, chest: true } // fixed in place, and sealed until its quest is done
+  { name: 'Citadel vault', solid: false, time: Infinity, gives: 0, chest: true }, // fixed in place, and sealed until its quest is done
+  { name: 'Thorn seedpod', solid: false, time: Infinity, gives: 0 },
+  { name: 'Sand horn', solid: false, time: Infinity, gives: 0 },
+  { name: 'Mire lantern', solid: false, time: Infinity, gives: 0 },
+  { name: 'Rime bell', solid: false, time: Infinity, gives: 0 }
 ];
 // Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
 const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
@@ -489,7 +496,7 @@ function cooling(key) {
 }
 const ORE_COLORS = { [COPPER]: '#d4804a', [TIN]: '#cfd8d6', [IRON]: '#c9a58c' };
 for (let id = SILVER; id <= VOID; id++) ORE_COLORS[id] = TILES[id].color;
-const ITEMS = [FRUIT, POTION, RECALL, WAYSTONE, COMPASS, ROPE, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET, ORE_POTION, WARD_POTION, BREATH_POTION, ARROW, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS, COIN];
+const ITEMS = [FRUIT, POTION, RECALL, WAYSTONE, COMPASS, ROPE, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET, ORE_POTION, WARD_POTION, BREATH_POTION, ARROW, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS, COIN, ...LURE_IDS];
 const PLACEABLE = [ROPE, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN];
 // Best pickaxe is used automatically. Order matters: saves store the position in this list.
 const PICKS = [
@@ -573,6 +580,10 @@ const RECIPES = [
   { mount: 'hare', at: TABLE, grid: put([HIDE, 6], [FRUIT, 12], [GEL, 10], [IRON, 4]) },
   { mount: 'cart', at: ANVIL, grid: put([IRON, 20], [PLANK, 14], [COPPER, 8], [GEL, 4]) },
   { mount: 'skiff', at: ANVIL, grid: put([SILVER, 12], [COBALT, 10], [JADE, 8], [PLANK, 20], [ESSENCE, 8]) },
+  { gives: LURE.jungle, lure: 'jungle', at: ANVIL, grid: put([SAC, 10], [FRUIT, 8], [SILVER, 6], [ESSENCE, 4]) },
+  { gives: LURE.desert, lure: 'desert', at: ANVIL, grid: put([SHELL, 10], [SAND, 20], [SILVER, 6], [ESSENCE, 4]) },
+  { gives: LURE.marsh, lure: 'marsh', at: ANVIL, grid: put([GLAND, 12], [MUD, 20], [COBALT, 6], [ESSENCE, 6]) },
+  { gives: LURE.tundra, lure: 'tundra', at: ANVIL, grid: put([SHARD, 12], [SNOW, 20], [COBALT, 6], [ESSENCE, 6]) },
   { mount: 'wing', at: ANVIL, grid: put([EMBER, 12], [VOID, 6], [ESSENCE, 14], [HIDE, 16], [FRUIT, 10]) },
   ...PICKS.slice(1).flatMap((p, i) => [
     { sword: i + 1, at: ANVIL, grid: put([p.ore, 6], [PLANK, 2], ...BINDERS[i]) },
@@ -765,8 +776,8 @@ let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
 let mark = null, bombs = []; // your waypoint, and lit bombs
 let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
 // Story progress belongs to the world, not the character.
-let felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, citadelKey = false, worldName = 'World 1', slot = 1, storyTimer = 1;
-function resetStory() { felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; told = freshTold(); beatSeen = null; wren = null; finale = null; bruna = freshBruna(); smith = null; cannon = null; aldous = freshAldous(); sir = null; watch = null; pies = []; }
+let lateHalls = [], lateFelled = [], felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, citadelKey = false, worldName = 'World 1', slot = 1, storyTimer = 1;
+function resetStory() { lateHalls = []; lateFelled = []; felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; told = freshTold(); beatSeen = null; wren = null; finale = null; bruna = freshBruna(); smith = null; cannon = null; aldous = freshAldous(); sir = null; watch = null; pies = []; }
 const QUESTS = [
   ['Forge a metal pickaxe at an anvil', () => player.pick >= 1],
   ['Silence what stirs beneath the surface', () => bossDead],
@@ -824,7 +835,7 @@ $('openLore').onclick = openLore;
 // ---------- Quests ----------
 // Worlds with unlocking ores also have a story of their own, written from the seed. Each chapter opens once
 // the boss before it has fallen, and finishing it lets you wake the next one. Side quests run alongside.
-const freshStory = () => ({ step: 0, have: 0, kills: 0, sides: [], vaults: [], found: [], dens: [], unread: false });
+const freshStory = () => ({ step: 0, have: 0, kills: 0, sides: [], vaults: [], found: [], dens: [], unread: false, newCraft: false });
 let story = freshStory(), lineMemo = null, lineFor = '', sealedAt = 0;
 const WRITERS = ['Maren, the last surveyor', 'Old Tobin, a delver', 'Sister Ilse, keeper of the stones', 'Corvin, who fled the Citadel', 'Wenna, a ferry hand'];
 const CHAPTERS = [
@@ -1095,7 +1106,7 @@ function loadStory(s) {
   if (count(s.step) && GATED) story.step = Math.min(s.step, gateAt(4));
   if (count(s.have)) story.have = s.have;
   if (count(s.kills)) story.kills = s.kills;
-  story.unread = s.unread === true;
+  story.unread = s.unread === true; story.newCraft = s.newCraft === true;
   if (Array.isArray(s.dens)) story.dens = s.dens.filter(k => typeof k === 'string' && /^\d+,\d+$/.test(k)).slice(0, 400);
   if (Array.isArray(s.found)) story.found = s.found.filter(k => typeof k === 'string' && /^\d+,\d+$/.test(k)).slice(0, CHEST_NOTES);
   const good = q => q && ['deliver', 'hunt', 'search'].includes(q.type) && count(q.have) && typeof q.done === 'boolean'
@@ -2562,6 +2573,7 @@ function settle() {
   bits = []; floats = []; shake = freeze = ease = 0;
   player.fallTop = player.y; player.hurtFor = 1.5;
   mobs = []; drops = []; spawnTimer = 6;
+  if (boss) leaveBoss(); // a summoned one that you lose to gives its item back
   boss = null; hazards = []; shots = []; spellBits = []; bolts = []; player.slow = 0; petBody = null;
 }
 
@@ -2586,7 +2598,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, mounts: player.mounts, mount: player.mount, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -2681,6 +2693,7 @@ function apply(w, p) {
   if (w.v < 9 && quest >= KEY_QUEST && quest < QUESTS.length) quest++;
   wardenDead = w.wardenDead === true; finalDead = w.finalDead === true;
   if (Array.isArray(w.felled)) felled = POCKETS.map(p => p.key).filter(k => w.felled.includes(k));
+  lateHalls = Object.keys(LURE).filter(k => w.late?.halls?.includes(k)); lateFelled = Object.keys(LURE).filter(k => w.late?.felled?.includes(k));
   resetTime();
   if (Number.isFinite(w.clock) && w.clock >= 0 && w.clock < CYCLE) clock = w.clock;
   if (Number.isSafeInteger(w.day) && w.day > 0) day = w.day;
@@ -2693,7 +2706,8 @@ function apply(w, p) {
   citadelKey = w.citadelKey === true && HUGE;
   postNotices();
   lockVaults();
-  loadStory(w.story); loadPip(w.pip); loadBruna(w.bruna); loadAldous(w.aldous); loadTold(w.told); updateQuestBadge();
+  loadStory(w.story);
+  syncLate(); loadPip(w.pip); loadBruna(w.bruna); loadAldous(w.aldous); loadTold(w.told); updateQuestBadge();
   for (let i = idx(0, H >> 1) - 1; i >= 0; i--) if (world[i] === RUNE) world[i] = AIR; // older worlds lose the stone that stood at the first lair
   if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
   if (w.v < 3) buildArena();
@@ -3094,6 +3108,29 @@ function paintThing(g, id) {
   }
   else if (id === SPIKES) { rect(0, 28, 32, 4, '#4a5060'); for (const x of [5, 16, 27]) { poly([[x - 5, 29], [x, 8], [x + 5, 29]], metal(x - 4, 10, x + 5, 28)); line([[x, 10], [x - 2.4, 25]], '#fff', .8); } }
   else if (id === BANNER) { rect(6, 0, 20, 3, '#c8a850'); poly([[8, 2], [24, 2], [24, 29], [20, 25], [16, 30], [12, 25], [8, 29]], fade(8, 0, 24, 0, '#8a2c48', '#6a2038', '#471426')); line([[10, 4], [10, 25]], '#e8c860', 1); line([[22, 4], [22, 25]], '#e8c860', 1); poly([[16, 8], [20, 13], [16, 19], [12, 13]], '#e8c860'); oval(16, 13.5, 1.6, 2, '#6a2038'); }
+  else if (id === LURE.jungle) {
+    for (let a = 0; a < 8; a++) { const t = a / 8 * 6.283; poly([[16 + Math.cos(t - .22) * 8, 17 + Math.sin(t - .22) * 9], [16 + Math.cos(t) * 14.5, 17 + Math.sin(t) * 15], [16 + Math.cos(t + .22) * 8, 17 + Math.sin(t + .22) * 9]], '#c8e07a'); }
+    oval(16, 17, 9.5, 10.5, fade(7, 7, 25, 27, '#8fd060', '#3f8a38', '#1f4a22'));
+    curve(16, 7, 11, 17, 16, 27.4, '#18381a', 1.4); curve(16, 7, 21, 17, 16, 27.4, '#18381a', 1.4);
+    oval(16, 15, 3, 4, '#e8506a'); gleam(12, 11, 2.4, 1.4);
+  }
+  else if (id === LURE.desert) {
+    poly([[4, 25], [3, 16], [8, 8], [17, 4], [27, 5], [29, 9], [20, 10], [13, 15], [11, 22], [10, 27]], fade(3, 4, 29, 27, '#f4e4b0', '#d8a850', '#8a5e22'));
+    line([[9, 18], [13, 12], [20, 8]], 'rgba(255,255,255,.45)', 1.2);
+    for (const [x, y, x2, y2] of [[6, 22, 11, 23], [6.6, 16, 12, 18], [12, 10, 15, 13]]) line([[x, y], [x2, y2]], '#7a4e1c', 1.6);
+    oval(7.4, 28, 5, 2.6, '#3a2410'); oval(7.4, 27.6, 3.4, 1.6, '#120a04');
+  }
+  else if (id === LURE.marsh) {
+    curve(11, 7, 16, -1, 21, 7, '#3a3a30', 1.6); rect(10, 7, 12, 2.4, '#4a4a3c');
+    oval(16, 19, 11, 11, 'rgba(160,220,90,.16)'); box(8, 10, 16, 17, 2, 'rgba(150,200,90,.35)');
+    oval(16, 19, 5.6, 6.4, fade(10, 12, 22, 26, '#e6f6a0', '#8fc040', '#456a20')); oval(16, 19, 2.4, 3, '#f8ffd0');
+    line([[8, 10], [8, 27]], '#3a3a30', 1.6); line([[24, 10], [24, 27]], '#3a3a30', 1.6); rect(7, 26, 18, 3, '#4a4a3c');
+  }
+  else if (id === LURE.tundra) {
+    rect(14, 1, 4, 4, '#8ab8d8'); poly([[6, 26], [8, 17], [11, 8], [16, 4], [21, 8], [24, 17], [26, 26]], fade(4, 4, 28, 26, '#f0fbff', '#8fd0f0', '#3c80b8'));
+    rect(5, 25, 22, 3, '#6aa8d0'); oval(16, 29, 3, 2.4, '#dff6ff'); line([[12, 10], [10, 20]], 'rgba(255,255,255,.7)', 1.4);
+    for (const [x, y] of [[22, 13], [9, 24], [19, 22]]) { line([[x - 2, y], [x + 2, y]], '#fff', .9); line([[x, y - 2], [x, y + 2]], '#fff', .9); }
+  }
   else if (id === COIN) {
     for (const [x, y, rx] of [[10.5, 25, 8], [22, 24, 7.5], [16, 15.5, 9]]) {
       oval(x, y + 2, rx, rx * .5, '#7a5410'); oval(x, y + .9, rx, rx * .5, '#b88418');
@@ -4207,6 +4244,7 @@ function use() {
   else if (key === BUCKET || key === WATER_BUCKET || key === LAVA_BUCKET) useBucket();
   else if (key === ORE_POTION || key === WARD_POTION || key === BREATH_POTION) quaff(key);
   else if (key === 'star') summon();
+  else if (LURE_IDS.includes(key)) useLure(key);
   else if (wearable(key)) wear(key);
 }
 
@@ -5167,7 +5205,12 @@ function drawPerches() {
     ctx.globalAlpha = 1;
   }
 }
-function leaveBoss(text) { boss = null; hazards = []; mobs = mobs.filter(m => m.kind !== 'pylon'); if (text) toast(text); }
+function leaveBoss(text) {
+  if (boss?.late && !boss.won) { // a summoning that came to nothing gives its item back
+    player.inv[LURE[boss.key]] = (player.inv[LURE[boss.key]] || 0) + 1; updateHotbar();
+    text = (text ? text + '. ' : '') + 'The summoning item is returned';
+  }
+  boss = null; hazards = []; mobs = mobs.filter(m => m.kind !== 'pylon'); if (text) toast(text); }
 function updateUnburied(dt) {
   const px = player.x + PW / 2, py = player.y + PH / 2, b = boss, rage = b.hp < b.max / 2;
   if (py > surface[Math.floor(px)] + 14) { leaveBoss('It loses you in the dark. The seed remains'); return; }
@@ -5246,11 +5289,41 @@ const KEEPERS = {
 };
 const hallOf = p => ({ left: p.cx - HALL, right: p.cx + HALL + 1, top: p.cy - HH, floor: p.cy + HH });
 const sleeping = p => !felled.includes(p.key) && !(boss && boss.key === p.key);
-function wakeKeeper(p) {
+// ---------- Summoned keepers ----------
+// A new world gives a keeper to only one biome in each layer. Once that one has fallen, the others of its layer can be called:
+// a hall is cut in the heart of their biome, and a summoning item made at the anvil wakes what sleeps there.
+const LURES = {
+  jungle: { boss: 'jungle', note: 'Plant it in the hall at the heart of the Sunken Jungle and the Thorn Mother stirs.' },
+  desert: { boss: 'desert', note: 'Sound it in the hall at the heart of the Buried Desert and the Sand Tyrant rises.' },
+  marsh: { boss: 'marsh', note: 'Light it in the hall at the heart of the Black Marsh and the Bog King answers.' },
+  tundra: { boss: 'tundra', note: 'Ring it in the hall at the heart of the Frozen Hollow and the Rime Widow wakes.' }
+};
+const lateKinds = () => !HUGE ? [] : Object.keys(LURE).filter(k => pockets().some(p => p.key === k) && !pockets().some(p => p.key === k && p.boss));
+const latePocket = k => pockets().filter(p => p.key === k).sort((a, b) => Math.abs(a.layer - KEEPER_LAYER[k]) - Math.abs(b.layer - KEEPER_LAYER[k]) || b.lore - a.lore)[0];
+const lureOpen = k => lateHalls.includes(k) && lateKinds().includes(k);
+const updateCraftBadge = () => $('openBag').classList.toggle('new', !!story.newCraft);
+function syncLate() {
+  const fresh = lateKinds().filter(k => released(KEEPER_LAYER[k]) && !lateHalls.includes(k));
+  if (!fresh.length) return;
+  for (const k of fresh) { carveHall(latePocket(k)); lateHalls.push(k); }
+  forgetArt(); plotAll();
+  story.newCraft = true; updateCraftBadge(); changed();
+  setTimeout(() => { toast(fresh.length > 1 ? fresh.length + ' more keepers can be summoned' : KEEPERS[fresh[0]].name + ' can be summoned'); setTimeout(() => toast('New items are in your crafting list'), 3200); sfx.heart(); }, 3200);
+}
+function useLure(id) {
+  const key = Object.keys(LURE).find(k => LURE[k] === id);
+  if (boss) { toast('Not while something hunts you'); return; }
+  const p = key && lateHalls.includes(key) ? latePocket(key) : null;
+  if (!p || (player.inv[id] || 0) < 1) { toast('Nothing answers it here'); return; }
+  const a = hallOf(p), px = player.x + PW / 2, py = player.y + PH / 2;
+  if (px < a.left || px > a.right || py < a.top || py > a.floor + 1) { toast('Take it to ' + placeHint(p) + ' and use it in the hall at its heart'); return; }
+  player.inv[id]--; updateHotbar(); wakeKeeper(p, true);
+}
+function wakeKeeper(p, late) {
   const k = KEEPERS[p.key], a = hallOf(p);
   const sc = BIG ? 1 : .6;
   boss = { kind: 'keeper', key: p.key, name: k.name, max: k.hp, hp: k.hp, w: k.w * sc, h: k.h * sc, x: p.cx + .5 - k.w * sc / 2, y: a.floor - k.h * sc,
-    vx: 0, vy: 0, state: 'wake', time: 1.2, step: 0, flash: 0, left: false, hall: a };
+    vx: 0, vy: 0, state: 'wake', time: 1.2, step: 0, flash: 0, left: false, hall: a, late: !!late };
   hazards = []; mining = null; mobs = mobs.filter(m => Math.hypot(m.x - p.cx, m.y - p.cy) > 20);
   for (let y = a.top - 1; y <= a.floor; y++) for (let x = a.left - 1; x <= a.right; x++)
     if (inside(x, y) && !explored[idx(x, y)]) { explored[idx(x, y)] = 1; invalidate(x, y); }
@@ -5694,7 +5767,8 @@ function keeperScale(b) { return b.h / KEEPERS[b.key].h; }
 function drawKeepers() {
   const now = performance.now();
   for (const p of pockets()) { // the ones still asleep
-    if (!p.boss || !sleeping(p) || !explored[idx(p.cx, p.cy + HH - 1)]) continue;
+    const lateHere = lateHalls.includes(p.key) && p === latePocket(p.key) && !(boss && boss.key === p.key);
+    if (!((p.boss && sleeping(p)) || lateHere) || !explored[idx(p.cx, p.cy + HH - 1)]) continue;
     const x = (p.cx + .5) * TS - camX, y = (p.cy + HH) * TS - camY;
     if (x < -TS * 8 || x > width + TS * 8 || y < -TS || y > height + TS * 8) continue;
     bigStamp(() => paintKeeper(p.key, 'sleep', false, 0, true), x, y, false, false, BIG ? 1 : .6);
@@ -5784,6 +5858,13 @@ function killBoss() {
     leaveBoss(); wardenDead = true; spill(x, y, 8, 30, 3); dropBossLoot('warden', x, y); stir(); leaveNote(x, y);
     sfx.roar(); toast('The Warden rests. You hold the Star Seed (see Inventory)'); saveNow(); changed(); return;
   }
+  if (boss.kind === 'keeper' && boss.late) { // one summoned: the loot and the ore of its layer, and nothing else changes
+    const key = boss.key, k = KEEPERS[key], prize = ORE_TIERS[KEEPER_LAYER[key]];
+    boss.won = true; leaveBoss(); if (!lateFelled.includes(key)) lateFelled.push(key);
+    spill(x, y, 6, 12 + POCKETS.findIndex(p => p.key === key) * 4, 3); dropBossLoot(key, x, y);
+    for (const ore of prize) player.inv[ore] = (player.inv[ore] || 0) + 4;
+    sfx.roar(); toast(k.name + ' falls. You take ' + prize.map(id => '4 ' + TILES[id].name.toLowerCase()).join(' and ')); updateHotbar(); saveNow(); changed(); return;
+  }
   if (boss.kind === 'keeper') {
     const key = boss.key, n = POCKETS.findIndex(p => p.key === key), k = KEEPERS[key];
     const tier = KEEPER_LAYER[key], fresh = GATED && !released(tier);
@@ -5793,7 +5874,7 @@ function killBoss() {
     const prize = GATED ? ORE_TIERS[tier] : k.prize, each = GATED ? 4 : 8;
     spill(x, y, 6, 12 + n * 4, 3); dropBossLoot(key, x, y); stir(ores); leaveNote(x, y);
     for (const ore of prize) player.inv[ore] = (player.inv[ore] || 0) + each;
-    sfx.roar(); toast(k.name + ' falls. You take ' + prize.map(id => each + ' ' + TILES[id].name.toLowerCase()).join(' and ')); updateHotbar(); saveNow(); changed(); return;
+    sfx.roar(); toast(k.name + ' falls. You take ' + prize.map(id => each + ' ' + TILES[id].name.toLowerCase()).join(' and ')); updateHotbar(); syncLate(); saveNow(); changed(); return;
   }
   if (boss.kind === 'unburied') {
     leaveBoss(); finalDead = true; mobs = []; player.gold += 500; addNote(12); dropBossLoot('unburied', x, y);
@@ -8697,6 +8778,7 @@ function takeOff(spot) {
 // The same screen is the trader's: goods to buy are shelved above, and anything you own can be sold from it.
 let drag = null, inspect = null, shopMode = false, chestMode = false, confirmSell = null;
 const ITEM_NOTES = {
+  [LURE.jungle]: LURES.jungle.note, [LURE.desert]: LURES.desert.note, [LURE.marsh]: LURES.marsh.note, [LURE.tundra]: LURES.tundra.note,
   [COIN]: 'Your gold. The trader takes it for goods and gear, and you lose a quarter of it if you fall.',
   [GEL]: 'Sticky and slightly sweet. Mixes into potions.', [FANG]: 'A sharp little fang. Makes arrows by the double handful.',
   [HIDE]: 'Thick, scarred hide. Armor can be made of it.', [ESSENCE]: 'A cold wisp that was a shade. Traders pay well for it.',
@@ -8747,6 +8829,7 @@ function describe(key) {
     out.kind = [RECALL, WAYSTONE, COMPASS, BUCKET, WATER_BUCKET, LAVA_BUCKET, BOMB, ROPE].includes(key) ? 'Tool' : key === ORE_POTION || key === WARD_POTION || key === BREATH_POTION ? 'Potion' : key === FRUIT ? 'Food' : key === POTION ? 'Potion' : key === ARROW ? 'Ammo' : ORE_COLORS[key] ? 'Ore'
       : TILES[key].chest || [TABLE, ANVIL, ENCHANTER, BED].includes(key) ? 'Furniture' : 'Block';
     if (![RECALL, WAYSTONE, COMPASS].includes(key)) out.lines.push('You have ' + (player.inv[key] || 0));
+    if (LURE_IDS.includes(key)) { out.kind = 'Summoning item'; out.lines.push('Used up when it wakes the keeper', 'Returned if the fight ends without a winner'); }
     if (EFFECT[key]) out.lines.push(EFFECT[key] === 'heal' ? 'Healing food and potions share a ' + USE_WAIT + ' second cooldown' : USE_WAIT + ' second cooldown');
     if (key === FRUIT) out.lines.push('Heals ' + Math.round(healing(FRUIT_HEAL)) + ' health');
     if (key === POTION) out.lines.push('Heals ' + Math.round(healing(POTION_HEAL)) + ' health');
@@ -9078,7 +9161,7 @@ $('sortPack').onclick = () => { tidyPack(); packPage = 0; inspect = null; confir
 
 // ---------- Putting the backpack in order ----------
 // Like sits with like, the best first. The hotbar is left exactly as you set it.
-const TOOLS = [RECALL, WAYSTONE, COMPASS, BUCKET, WATER_BUCKET, LAVA_BUCKET, BOMB, ROPE];
+const TOOLS = [RECALL, WAYSTONE, COMPASS, BUCKET, WATER_BUCKET, LAVA_BUCKET, BOMB, ROPE, ...LURE_IDS];
 const FOODS = [FRUIT, POTION, ORE_POTION, WARD_POTION, BREATH_POTION];
 const ORES = [COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID];
 function sortRank(key) {
@@ -9139,6 +9222,7 @@ function useLabel() {
   if (key === RECALL) return 'Go home';
   if (key === WAYSTONE) return 'Waypoint';
   if (key === COMPASS) return 'Search';
+  if (LURE_IDS.includes(key)) return 'Summon';
   if (key === BOMB) return 'Throw';
   if (key === BUCKET) return 'Scoop';
   if (key === WATER_BUCKET || key === LAVA_BUCKET) return 'Pour';
@@ -9355,6 +9439,7 @@ function cost(recipe) {
 }
 // Returns why a recipe cannot be made, or an empty string if it can.
 function blocker(r) {
+  if (r.lure && !lureOpen(r.lure)) return 'Not yet unlocked';
   if (r.piece && player.pieces.includes(r.piece)) return 'You have this';
   if ([RECALL, WAYSTONE, COMPASS].includes(r.gives) && player.inv[r.gives]) return 'You have this';
   for (const gear of ['pick', 'sword'])
@@ -9429,7 +9514,7 @@ function renderGear() {
 }
 function renderBag() {
   const list = $('recipes'), scroll = list.scrollTop, want = $('search').value.trim().toLowerCase();
-  const rows = RECIPES.filter(r => recipeName(r).toLowerCase().includes(want)).map(recipe => {
+  const rows = RECIPES.filter(r => (!r.lure || lureOpen(r.lure)) && recipeName(r).toLowerCase().includes(want)).sort((a, b) => !!b.lure - !!a.lure).map(recipe => {
     const why = blocker(recipe);
     const gear = recipe.sword ? SWORDS[recipe.sword] : BOWS[recipe.bow] || WANDS[recipe.wand];
     const does = recipe.mount ? MOUNTS[recipe.mount].about + ' · ' : recipe.piece ? 'Defense ' + defPoints(recipe.piece.split(':')[1], recipe.piece.split(':')[0]) + ' · ' : gear ? gear.damage + ' damage' + (gear.note ? ', ' + gear.note : '') + ' · ' : recipe.flight ? (FLIGHT[recipe.flight].hover ? 'Hovers for as long as you like' : FLIGHT[recipe.flight].time + 's of flight') + ' · ' : recipe.charm ? CHARMS[recipe.charm].note + ' · ' : '';
@@ -9445,6 +9530,7 @@ function renderBag() {
 $('search').addEventListener('input', () => { $('recipes').scrollTop = 0; renderBag(); });
 $('search').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); }); // puts the keyboard away
 function openBag() {
+  story.newCraft = false; updateCraftBadge();
   saveNow(); stopInput();
   $('search').value = '';
   $('bag').style.display = 'flex'; renderBag();
@@ -9678,7 +9764,7 @@ let mapX = 0, mapY = 0, mapScale = 4;
 const mapFingers = new Map();
 function mapMarkers() {
   const marks = [], seen = (x, y) => inside(x, y) && explored[idx(x, y)];
-  for (const p of pockets()) if (seen(p.cx, p.cy)) marks.push([p.cx, p.cy - RY, p.name + (felled.includes(p.key) ? ' ✓' : ''), '#e8dfcc']);
+  for (const p of pockets()) if (seen(p.cx, p.cy)) marks.push([p.cx, p.cy - RY, p.name + (felled.includes(p.key) || (p === latePocket(p.key) && lateFelled.includes(p.key)) ? ' ✓' : ''), '#e8dfcc']);
   if (HUGE) { const c = citadel(); if (seen(c.gateX, c.y0)) marks.push([c.gateX, c.y0 - 6, 'Citadel gate', '#c8b8e8']); }
   const a = arena(), h = hollow();
   if (seen(a.cx, a.floor - 3)) marks.push([a.cx, a.floor - 5, bossDead ? 'Old lair' : 'Lair', '#b8d04a']);
@@ -10034,6 +10120,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 37, notes: ['Defeat the keeper of a layer and the other biomes of that layer can be fought too. Their summoning items appear in your crafting list, marked with a red dot.'] },
   { n: 36, notes: ['The Citadel’s chests are now sealed vaults. Each opens only with a key, earned by a quest that joins your log when you walk up to it, with a note beside it that tracks it.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
