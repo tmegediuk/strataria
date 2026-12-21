@@ -2483,30 +2483,114 @@ function skyChunk(cx, cy) {
     const x = cx * CHUNK + i, y = cy * CHUNK + j;
     if (!inSky(x, y)) continue;
     const t = get(x, y);
-    if (y < SPACE_Y ? t || inStation(x, y) : t) (y < SPACE_Y ? drawSpaceTile : drawTreeTile)(g, t, x, y, i * 16, j * 16);
+    if (y < SPACE_Y ? t || inStation(x, y) || insideRock(x, y) : t) (y < SPACE_Y ? drawSpaceTile : drawTreeTile)(g, t, x, y, i * 16, j * 16);
   }
   chunks.set(key, c);
   if (chunks.size > 40) chunks.delete(chunks.keys().next().value); // iOS limits canvas memory
   return c;
 }
+// The painted parts of deep space are made once: clouds of glowing gas, a ringed giant and a cratered moon.
+const spaceArt = {};
+function nebulaImage() {
+  if (spaceArt.nebula) return spaceArt.nebula;
+  const N = 512, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), r = rng(4141);
+  const cloud = (x, y, rad, color, a) => { for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+    if (x + ox + rad < 0 || x + ox - rad > N || y + oy + rad < 0 || y + oy - rad > N) continue;
+    const f = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rad); f.addColorStop(0, 'rgba(' + color + ',' + a + ')'); f.addColorStop(1, 'rgba(' + color + ',0)'); g.fillStyle = f; g.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2); } };
+  // three great drifts, each built from many soft puffs
+  for (const [cx, cy, color] of [[120, 130, '126,74,200'], [380, 300, '40,130,170'], [200, 420, '186,70,140']]) {
+    cloud(cx, cy, 190, color, .2);
+    for (let i = 0; i < 46; i++) cloud(cx + (r() - .5) * 240, cy + (r() - .5) * 150 + Math.sin(i) * 20, 14 + r() * 50, color, .06 + r() * .09);
+  }
+  for (let i = 0; i < 26; i++) cloud(r() * N, r() * N, 20 + r() * 40, '255,190,130', .035);
+  for (let i = 0; i < 30; i++) cloud(r() * N, r() * N, 16 + r() * 44, '6,4,18', .22); // dark lanes of dust
+  for (let i = 0; i < 700; i++) { g.fillStyle = 'rgba(' + ['220,230,255', '255,224,190', '190,220,255'][i % 3] + ',' + (.15 + r() ** 2 * .7).toFixed(2) + ')'; const d = r() < .93 ? 1 : 2; g.fillRect(Math.floor(r() * N), Math.floor(r() * N), d, d); }
+  return spaceArt.nebula = c;
+}
+function giantImage() {
+  if (spaceArt.giant) return spaceArt.giant;
+  const c = document.createElement('canvas'); c.width = 384; c.height = 256;
+  const g = c.getContext('2d'), r = rng(515), x = 192, y = 128, R = 84;
+  const ring = front => {
+    g.save(); g.translate(x, y); g.rotate(-.3);
+    g.beginPath(); g.rect(-200, front ? 0 : -200, 400, 200); g.clip();
+    for (const [rx, wide, color] of [[132, 7, 'rgba(236,204,160,.55)'], [146, 12, 'rgba(216,170,130,.75)'], [163, 4, 'rgba(160,190,230,.5)'], [172, 6, 'rgba(236,204,160,.35)']]) { g.strokeStyle = color; g.lineWidth = wide; g.beginPath(); g.ellipse(0, 0, rx, rx * .22, 0, 0, 7); g.stroke(); }
+    g.restore();
+  };
+  let f = g.createRadialGradient(x, y, R * .9, x, y, R * 1.45); f.addColorStop(0, 'rgba(255,170,120,.3)'); f.addColorStop(1, 'rgba(255,170,120,0)'); g.fillStyle = f; g.fillRect(0, 0, 384, 256);
+  ring(false);
+  g.save(); g.beginPath(); g.arc(x, y, R, 0, 7); g.clip();
+  g.fillStyle = '#c4784e'; g.fillRect(x - R, y - R, R * 2, R * 2);
+  g.translate(x, y); g.rotate(-.24);
+  for (let by = -R; by < R; by += 5 + r() * 11) { g.fillStyle = ['#e8b074', '#a85a48', '#f0cc98', '#8c4656', '#d08a58'][Math.floor(r() * 5)]; g.beginPath(); g.moveTo(-R, by); for (let bx = -R; bx <= R; bx += 12) g.lineTo(bx, by + Math.sin(bx / 17 + by) * 2.4); g.lineTo(R, by + 7); g.lineTo(-R, by + 7); g.fill(); }
+  g.fillStyle = '#f4d4a8'; g.beginPath(); g.ellipse(R * .3, R * .28, R * .2, R * .1, 0, 0, 7); g.fill();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  f = g.createRadialGradient(x - R * .5, y - R * .55, R * .2, x - R * .1, y - R * .1, R * 1.3); f.addColorStop(0, 'rgba(255,240,210,.34)'); f.addColorStop(.45, 'rgba(60,20,50,0)'); f.addColorStop(1, 'rgba(10,4,30,.9)'); g.fillStyle = f; g.fillRect(x - R, y - R, R * 2, R * 2);
+  g.restore();
+  ring(true);
+  return spaceArt.giant = c;
+}
+function moonImage() {
+  if (spaceArt.moon) return spaceArt.moon;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), r = rng(626);
+  g.beginPath(); g.arc(64, 64, 54, 0, 7); g.clip();
+  g.fillStyle = '#b8b0d0'; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 26; i++) { const x = 14 + r() * 100, y = 14 + r() * 100, s = 2 + r() ** 2 * 13; g.fillStyle = 'rgba(255,250,255,.45)'; g.beginPath(); g.arc(x + 1, y + 1.6, s, 0, 7); g.fill(); g.fillStyle = 'rgba(90,76,130,.55)'; g.beginPath(); g.arc(x, y, s, 0, 7); g.fill(); }
+  const f = g.createRadialGradient(40, 36, 8, 56, 56, 86); f.addColorStop(0, 'rgba(255,248,230,.3)'); f.addColorStop(.45, 'rgba(40,20,70,0)'); f.addColorStop(1, 'rgba(8,4,28,.92)'); g.fillStyle = f; g.fillRect(0, 0, 128, 128);
+  return spaceArt.moon = c;
+}
+// far-off rubble, three shapes of it
+function rubbleImage(n) {
+  const key = 'rubble' + n;
+  if (spaceArt[key]) return spaceArt[key];
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), r = rng(700 + n);
+  const pts = [...Array(11)].map((_, i) => { const a = i / 11 * 6.283, k = 18 + r() * 12; return [32 + Math.cos(a) * k, 32 + Math.sin(a) * k * .75]; });
+  g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); g.clip();
+  const f = g.createLinearGradient(14, 10, 46, 52); f.addColorStop(0, '#5c4c78'); f.addColorStop(.5, '#2c2448'); f.addColorStop(1, '#100c24'); g.fillStyle = f; g.fillRect(0, 0, 64, 64);
+  for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(8,4,22,.4)'; g.beginPath(); g.arc(14 + r() * 36, 18 + r() * 28, 1.5 + r() * 4, 0, 7); g.fill(); }
+  return spaceArt[key] = c;
+}
 function drawSpace() {
   if (!sky) return;
   const row = (camY + height / 2) / TS, a = Math.max(0, Math.min(1, (-row - 130) / 90));
   if (a <= 0) return;
-  ctx.fillStyle = 'rgba(4,6,24,' + (a * .97).toFixed(3) + ')'; ctx.fillRect(0, 0, width, height);
-  const now = performance.now();
+  ctx.fillStyle = 'rgba(6,6,28,' + (a * .97).toFixed(3) + ')'; ctx.fillRect(0, 0, width, height);
+  const now = performance.now(), wrap = (v, m) => ((v % m) + m) % m;
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha = a;
+  const cloud = Math.max(width, height) * .95;
+  for (let x = wrap(-camX * .012, cloud) - cloud; x < width; x += cloud) for (let y = wrap(-camY * .012, cloud) - cloud; y < height; y += cloud) ctx.drawImage(nebulaImage(), x, y, cloud + 1, cloud + 1);
   ctx.fillStyle = '#e8eeff';
-  for (const [fx, fy, size, phase] of STARS) {
-    ctx.globalAlpha = a * (.45 + .55 * Math.sin(now / 600 + phase * 3));
-    ctx.beginPath(); ctx.arc(((fx * width - camX * .03) % width + width) % width, ((fy * height - camY * .03) % height + height) % height, size + .3, 0, 7); ctx.fill();
+  for (const [i, [fx, fy, size, phase]] of STARS.entries()) {
+    const x = wrap(fx * width - camX * .03, width), y = wrap(fy * height - camY * .03, height), shine = .45 + .55 * Math.sin(now / 600 + phase * 3);
+    ctx.globalAlpha = a * Math.max(0, shine);
+    ctx.beginPath(); ctx.arc(x, y, size + .2, 0, 7); ctx.fill();
+    if (i % 13 === 0) { ctx.fillRect(x - size * 4, y - .4, size * 8, .8); ctx.fillRect(x - .4, y - size * 4, .8, size * 8); }
   }
   ctx.globalAlpha = a;
-  const px = width * .78 - camX * .02, py = height * .26 - camY * .015, r = Math.min(width, height) * .09;
-  ctx.fillStyle = '#c98a4a'; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill();
-  ctx.fillStyle = '#a86a32'; ctx.beginPath(); ctx.arc(px - r * .3, py - r * .2, r * .45, 0, 7); ctx.fill();
-  ctx.strokeStyle = 'rgba(240,208,154,.8)'; ctx.lineWidth = Math.max(2, r * .12); ctx.beginPath(); ctx.ellipse(px, py, r * 1.7, r * .3, -.3, 0, 7); ctx.stroke();
-  ctx.fillStyle = '#c9c3e8'; ctx.beginPath(); ctx.arc(width * .16 - camX * .01, height * .62 - camY * .01, r * .22, 0, 7); ctx.fill();
-  ctx.globalAlpha = 1;
+  // the worlds hang almost still, coming round again only after a very long way
+  const size = Math.min(width, height), across = width + size * 2;
+  const gw = size * .82, gx = wrap(width * .72 - camX * .025 + size, across) - size;
+  ctx.drawImage(giantImage(), gx - gw / 2, height * .24 - (camY / TS + 500) * .5 - gw / 3, gw, gw * 2 / 3);
+  const mw = size * .15, mx = wrap(width * .14 - camX * .05 + size, across) - size;
+  ctx.drawImage(moonImage(), mx, height * .6 - (camY / TS + 500) * .9, mw, mw);
+  for (let i = 0; i < 16; i++) {
+    const deep = .08 + lump(i * 41) * .16, w = 14 + lump(i * 67) * 46, field = width * 2.2, tall = height * 1.8;
+    const x = wrap(lump(i * 131) * field - camX * deep + now * .002 * (i % 2 ? 1 : -1), field) - w, y = wrap(lump(i * 211) * tall - camY * deep + Math.sin(now / 2600 + i) * 5, tall) - w;
+    ctx.globalAlpha = a * (.55 + deep * 2);
+    ctx.drawImage(rubbleImage(i % 3), x, y, w, w);
+  }
+  // now and then something streaks past
+  const beat = Math.floor(now / 7000), into = (now % 7000) / 700;
+  if (into < 1) {
+    const x = lump(beat * 17) * width + into * 150, y = lump(beat * 29) * height * .6 + into * 70;
+    const tail = ctx.createLinearGradient(x - 60, y - 28, x, y); tail.addColorStop(0, 'rgba(190,220,255,0)'); tail.addColorStop(1, 'rgba(235,245,255,.9)');
+    ctx.globalAlpha = a * Math.sin(into * Math.PI); ctx.strokeStyle = tail; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x - 60, y - 28); ctx.lineTo(x, y); ctx.stroke();
+  }
+  ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
 }
 
 // The seed: a level place at the edge, and a glowing seed on it.
@@ -2806,7 +2890,7 @@ function rebuildTree() {
 
 // ---------- Outer space ----------
 // Above the Heartwood lies a still field of asteroids, and in the middle of it a station of four decks. The star gates lead up and back.
-const SPACE_VER = 2;
+const SPACE_VER = 3;
 const stationPlan = () => { const cx = Math.floor(W / 2); return { cx, L: cx - 76, R: cx + 76, F: [-530, -510, -492, -474], top: -557, bottom: -471 }; };
 const inStation = (x, y) => { const s = stationPlan(); return x >= s.L && x <= s.R && y >= s.top && y <= s.bottom; };
 const SPACE_POCKET = { key: 'space', name: 'The Still Field', ground: ROCK, wall: '#12162a', chest: TCHEST, mobs: ['saucer', 'dart'] };
@@ -2822,6 +2906,101 @@ function stationLoot(r, rich) {
   if (r() < .25 + rich * .2) { const k = 'u:' + ['leaf', 'maul', 'star'][Math.floor(r() * 3)]; loot['g:' + k] = r() < .8 ? rollEnchant(k, r) : ''; }
   if (r() < .35) { const k = 'a:' + ['head', 'body', 'feet'][Math.floor(r() * 3)] + ':9'; loot['g:' + k] = r() < .9 ? rollEnchant(k, r) : ''; }
   return loot;
+}
+
+const rockAt = (x, y) => { const t = treeRaw(x, y); return t === ROCK || t === METORE; };
+// The still field: a few great rocks, many of them hollow, some middling ones, and pebbles to hop between them.
+// Where they lie follows from the world's seed alone, so the inside of a rock can be told from open sky.
+let rockPlanFor = null, rockList = [];
+function rockPlan() {
+  if (rockPlanFor === seed) return rockList;
+  const r = rng(seed + 9200), rnd = n => Math.floor(r() * n), s = stationPlan(), placed = [];
+  const floor = SPACE_Y - 6, roof = -TREE_UP + 8;
+  const free = (x, y, rx, ry, gap) => !(x + rx > s.L - 30 && x - rx < s.R + 30 && y + ry > s.top - 18 && y - ry < s.bottom + 10) &&
+    placed.every(p => ((x - p.x) / (rx + p.rx + gap)) ** 2 + ((y - p.y) / (ry + p.ry + gap * .7)) ** 2 >= 1);
+  const place = (tries, count, size, gap) => {
+    for (let i = 0, n = 0; i < tries && n < count; i++) {
+      const [rx, ry] = size(), x = 6 + rx + rnd(W - 12 - rx * 2), y = roof + ry + rnd(floor - roof - ry * 2);
+      if (!free(x, y, rx, ry, gap)) continue;
+      placed.push({ x, y, rx, ry }); n++;
+    }
+  };
+  place(900, 24, () => [16 + rnd(9), 9 + rnd(6)], 6);
+  place(900, 30, () => [8 + rnd(5), 5 + rnd(3)], 6);
+  const great = placed.length;
+  // pebbles wherever there would otherwise be too far to leap
+  for (let gy = floor - 4; gy > roof + 4; gy -= 11) for (let gx = 10; gx < W - 10; gx += 16) {
+    const x = gx + rnd(7) - 3, y = gy + rnd(5) - 2, rx = 2 + rnd(2), ry = 1 + rnd(2);
+    if (free(x, y, rx, ry, 4)) placed.push({ x, y, rx, ry, small: true });
+  }
+  rockPlanFor = seed; rockList = placed;
+  return placed;
+}
+const insideRock = (x, y) => rockPlan().some(p => !p.small && ((x - p.x) / p.rx) ** 2 + ((y - p.y) / p.ry) ** 2 <= .7);
+// Rock only ever grows into empty sky.
+function asteroidField(stocked) {
+  const r = rng(seed + 9201), lr = rng(seed + 9101), rnd = n => Math.floor(r() * n), placed = rockPlan();
+  const grow = (x, y, rx, ry) => {
+    for (let dy = -Math.ceil(ry * 1.4); dy <= ry * 1.4; dy++) for (let dx = -Math.ceil(rx * 1.3); dx <= rx * 1.3; dx++)
+      if (x + dx > 1 && x + dx < W - 2 && y + dy < SPACE_Y - 2 && y + dy > -TREE_UP + 2 && treeRaw(x + dx, y + dy) === AIR &&
+        (dx / rx) ** 2 + (dy / ry) ** 2 <= .66 + treeNoise(x + dx, y + dy, 6, 91) * .75 + treeNoise(x + dx, y + dy, 3, 93) * .2) spaceSet(x + dx, y + dy, ROCK);
+  };
+  for (const p of placed) {
+    grow(p.x, p.y, p.rx, p.ry);
+    if (p.small) continue;
+    // a lobe or two, so that no two are the same shape
+    for (let i = 0; i < (p.rx > 14 ? 3 : 1); i++) { const a = r() * 6.28; grow(Math.round(p.x + Math.cos(a) * p.rx * .7), Math.round(p.y + Math.sin(a) * p.ry * .65), Math.round(p.rx * (.35 + r() * .2)), Math.round(p.ry * (.4 + r() * .2))); }
+  }
+  // meteor iron, then winding caves through the big ones, lined with more of it
+  const ore = (x, y, n, spread) => { for (let i = 0; i < n; i++) { const mx = x + rnd(spread * 2 + 1) - spread, my = y + rnd(spread + 1) - (spread >> 1); if (treeRaw(mx, my) === ROCK) spaceSet(mx, my, METORE); } };
+  const hollow = (x, y, rad) => { for (let dy = -Math.ceil(rad); dy <= rad; dy++) for (let dx = -Math.ceil(rad); dx <= rad; dx++) if (dx * dx + dy * dy <= rad * rad && rockAt(x + dx, y + dy)) spaceSet(x + dx, y + dy, AIR); };
+  let chestsLeft = 14;
+  for (const p of placed) {
+    if (p.rx < 4) continue;
+    for (let i = 0; i < p.rx / 2; i++) ore(p.x + rnd(p.rx * 2) - p.rx, p.y + rnd(p.ry * 2) - p.ry, 6, 1);
+    if (p.rx < 14 || r() > .8) continue;
+    const rooms = [[p.x + rnd(7) - 3, p.y + rnd(3) - 1]];
+    if (p.rx > 18) rooms.push([p.x + (r() < .5 ? -1 : 1) * Math.round(p.rx * .5), p.y + rnd(5) - 2]);
+    const dig = (from, to) => {
+      let [x, y] = from;
+      for (let k = 0; k < 90 && Math.hypot(to[0] - x, to[1] - y) > 1; k++) {
+        const a = Math.atan2(to[1] - y, to[0] - x) + Math.sin(k * .5 + p.x) * .7;
+        x += Math.cos(a); y += Math.sin(a) * .7;
+        hollow(Math.round(x), Math.round(y), 1.9);
+      }
+    };
+    const side = r() < .5 ? -1 : 1;
+    dig([p.x + side * (p.rx + 3), p.y + rnd(5) - 2], rooms[0]);
+    dig([p.x + rnd(p.rx) - (p.rx >> 1), p.y - p.ry - 3], rooms[rooms.length - 1]);
+    if (rooms.length > 1) dig(rooms[0], rooms[1]);
+    for (const [i, [rx0, ry0]] of rooms.entries()) {
+      for (let dy = -3; dy <= 2; dy++) for (let dx = -6; dx <= 6; dx++) if ((dx / 5.5) ** 2 + (dy / 2.8) ** 2 <= 1 && rockAt(rx0 + dx, ry0 + dy)) spaceSet(rx0 + dx, ry0 + dy, AIR);
+      ore(rx0, ry0 + 3, 16, 6); ore(rx0, ry0 - 3, 10, 5);
+      if (i === 0 && stocked && chestsLeft > 0) {
+        let y = ry0;
+        while (y < ry0 + 6 && treeRaw(rx0, y + 1) === AIR) y++;
+        if (treeRaw(rx0, y) === AIR && rockAt(rx0, y + 1)) { spaceSet(rx0, y, TCHEST); chests[rx0 + ',' + y] = stationLoot(lr, 0); chestsLeft--; }
+      }
+    }
+  }
+  for (let pass = 0; pass < 2; pass++) { // knock off the single-tile pegs
+    const pegs = [];
+    for (let y = -TREE_UP + 1; y < SPACE_Y - 1; y++) for (let x = 1; x < W - 1; x++)
+      if (rockAt(x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => rockAt(x + a, y + b)).length < 2) pegs.push([x, y]);
+    for (const [x, y] of pegs) spaceSet(x, y, AIR);
+  }
+}
+// A sky from before the great rocks: the old ones drift off and new ones take their place. The station, every
+// chest and anything built out there stay where they are.
+function renewField() {
+  const s = stationPlan(), kept = [];
+  for (let y = -TREE_UP; y < SPACE_Y; y++) for (let x = 0; x < W; x++) {
+    if (x > s.L - 30 && x < s.R + 30 && y > s.top - 18 && y < s.bottom + 10) continue;
+    if (rockAt(x, y)) spaceSet(x, y, AIR); else if (treeRaw(x, y) === TCHEST) kept.push([x, y]);
+  }
+  asteroidField(!kept.length);
+  for (const [x, y] of kept) for (let dx = -2; dx <= 2; dx++) if (treeRaw(x + dx, y + 1) === AIR) spaceSet(x + dx, y + 1, ROCK);
+  tree.space = SPACE_VER; chunks.clear(); skySeen?.fill(0, 0, (SPACE_Y + TREE_UP) * W);
 }
 
 // Veins that break the surface, so the meteor iron can be seen and dug at once.
@@ -2843,27 +3022,7 @@ function buildSpace() {
   const rect = (x0, x1, y0, y1, t) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) spaceSet(x, y, t); };
   const chest = (x, y, rich) => { spaceSet(x, y, TCHEST); chests[x + ',' + y] = stationLoot(lr, rich); };
 
-  // the field: rocks on a loose lattice, close enough to hop between under a weak pull
-  let n = 0;
-  for (let gy = SPACE_Y - 8; gy > -TREE_UP + 8; gy -= 7) for (let gx = 6 + ((gy / 7) % 2 ? 6 : 0); gx < W - 6; gx += 13) {
-    const x = gx + rnd(5) - 2, y = gy + rnd(3) - 1;
-    if (x > L - 11 && x < R + 11 && y > s.top - 8 && y < s.bottom + 8) continue;
-    if (r() < .14) continue;
-    const big = r() < .1, rx = big ? 7 + rnd(3) : 2 + rnd(3), ry = big ? 3 + rnd(2) : 1.3 + r() * 1.4;
-    for (let dy = -Math.ceil(ry) - 1; dy <= ry + 1; dy++) for (let dx = -rx - 1; dx <= rx + 1; dx++)
-      if ((dx / rx) ** 2 + (dy / ry) ** 2 <= .82 + treeNoise(x + dx, y + dy, 3, 91) * .55) spaceSet(x + dx, y + dy, ROCK);
-    if (r() < .5 || big) for (let i = 0; i < (big ? 8 : 4); i++) { const mx = x + rnd(rx) - (rx >> 1), my = y + rnd(2); if (at(mx, my) === ROCK) spaceSet(mx, my, METORE); }
-    if (big && r() < .7) { let top = y - Math.ceil(ry) - 2; while (top < y && at(x, top + 1) === AIR) top++; if (at(x, top) === AIR && n < 9) { chest(x, top, 0); n++; } }
-  }
-
-  for (let pass = 0; pass < 2; pass++) { // knock off the single-tile pegs
-    const pegs = [];
-    for (let y = -TREE_UP + 1; y < SPACE_Y - 1; y++) for (let x = 1; x < W - 1; x++) {
-      const t = at(x, y);
-      if ((t === ROCK || t === METORE) && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => { const v = at(x + a, y + b); return v === ROCK || v === METORE; }).length < 2) pegs.push([x, y]);
-    }
-    for (const [x, y] of pegs) spaceSet(x, y, AIR);
-  }
+  asteroidField(true);
   // the station: a solid hull, then decks and rooms cut out of it
   rect(L, R, s.top, s.bottom, HULL);
   for (let x = L; x <= R; x++) for (const [y, dir] of [[s.top, -1], [s.bottom, 1]]) { const d = Math.max(0, 14 - Math.min(x - L, R - x)) >> 1; for (let k = 0; k < d; k++) spaceSet(x, y - dir * k, AIR); }
@@ -3117,17 +3276,43 @@ function drawSpaceTile(g, t, x, y, px, py) {
   const dot = (c, ax, ay, r) => { g.fillStyle = c; g.beginPath(); g.arc(px + ax, py + ay, r, 0, 7); g.fill(); };
   if (rocky(t)) {
     const up = !rocky(at(0, -1)), down = !rocky(at(0, 1)), left = !rocky(at(-1, 0)), right = !rocky(at(1, 0));
-    const n = treeNoise(x, y, 4, 83) * .7 + treeNoise(x, y, 2, 85) * .3, v = Math.round(52 + n * 46);
-    g.fillStyle = `rgb(${v + 8},${v},${v + 4})`;
-    g.beginPath(); g.roundRect(px, py, 16, 16, [up && left ? 9 : 0, up && right ? 9 : 0, down && right ? 9 : 0, down && left ? 9 : 0]); g.fill();
-    if (up) box('rgba(235,225,255,.3)', left ? 6 : 0, 0, 16 - (left ? 6 : 0) - (right ? 6 : 0), 2);
-    if (down) box('rgba(6,4,14,.5)', left ? 4 : 0, 11, 16 - (left ? 4 : 0) - (right ? 4 : 0), 5);
-    if (left) box('rgba(220,215,255,.14)', 0, up ? 6 : 0, 2, 16 - (up ? 6 : 0) - (down ? 6 : 0));
-    if (right) box('rgba(6,4,14,.35)', 13, up ? 6 : 0, 3, 16 - (up ? 6 : 0) - (down ? 6 : 0));
-    if (h < .22) { const cx = 4 + treeHash(x, y, 72) * 8, cy = 4 + treeHash(x, y, 73) * 8, r = 2 + treeHash(x, y, 74) * 2.5; dot('rgba(10,8,18,.4)', cx, cy, r); dot('rgba(255,245,255,.14)', cx + .6, cy + 1, r * .6); }
-    else if (h > .7) dot('rgba(12,8,20,.3)', 3 + h * 9, 12 - h * 7, 1);
-    if (t === METORE) for (let i = 0; i < 3; i++) { const a = 3 + treeHash(x, y, 75 + i) * 10, b = 3 + treeHash(x, y, 78 + i) * 10; dot('rgba(110,230,255,.3)', a, b, 3); g.fillStyle = '#bff6ff'; g.beginPath(); g.moveTo(px + a, py + b - 2.4); g.lineTo(px + a + 1.8, py + b); g.lineTo(px + a, py + b + 2.4); g.lineTo(px + a - 1.8, py + b); g.fill(); }
+    g.save();
+    g.beginPath(); g.roundRect(px, py, 16, 16, [up && left ? 7 : 0, up && right ? 7 : 0, down && right ? 7 : 0, down && left ? 7 : 0]); g.clip();
+    g.drawImage(sheetImage(STONE, 3), ((x % SPAN + SPAN) % SPAN) * 32, ((y % SPAN + SPAN) % SPAN) * 32, 32, 32, px, py, 16, 16);
+    // great patches of slate, rust and verdigris drift across the field
+    const warm = soften(.46, .62, treeNoise(x, y, 34, 83)), cool = soften(.5, .66, treeNoise(x, y, 27, 85));
+    g.globalCompositeOperation = 'multiply';
+    box(mix(blend(blend([150, 128, 190], [224, 134, 100], warm), [96, 176, 176], cool), [0, 0, 0], 0), 0, 0, 16, 16);
+    g.globalCompositeOperation = 'source-over';
+    if (h < .1) { const cx = 4 + treeHash(x, y, 72) * 8, cy = 4 + treeHash(x, y, 73) * 8, r = 2 + treeHash(x, y, 74) * 2.6; dot('rgba(255,226,210,.3)', cx + .4, cy + .9, r); dot('rgba(16,8,28,.62)', cx, cy, r); dot('rgba(16,8,28,.4)', cx - .5, cy - .6, r * .55); }
+    // the sun is up and to the left: a warm rim there, deep shade opposite, and a cold reflected edge underneath
+    const glaze = (x0, y0, x1, y1, color, a, b, w, hh) => { const f = g.createLinearGradient(px + x0, py + y0, px + x1, py + y1); f.addColorStop(0, color); f.addColorStop(1, color.replace(/[\d.]+\)$/, '0)')); box(f, a, b, w, hh); };
+    if (up) glaze(0, 0, 0, 7, 'rgba(255,214,170,.62)', 0, 0, 16, 7);
+    if (left) glaze(0, 0, 6, 0, 'rgba(255,206,170,.36)', 0, 0, 6, 16);
+    if (down) { glaze(0, 16, 0, 6, 'rgba(8,4,22,.72)', 0, 6, 16, 10); box('rgba(130,150,255,.34)', 0, 15, 16, 1); }
+    if (right) { glaze(16, 0, 8, 0, 'rgba(8,4,22,.62)', 8, 0, 8, 16); box('rgba(130,150,255,.24)', 15, 0, 1, 16); }
+    g.restore();
+    if (t === METORE) {
+      let edge = 0;
+      [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dy], i) => { if (at(dx, dy) === ROCK) edge |= 1 << i; });
+      g.drawImage(oreBlock(METORE, ((x % 3) + 3) % 3, ((y % 3) + 3) % 3, edge), px, py, 16, 16);
+    } else if (up && at(0, -1) === AIR && treeHash(x, y, 76) < .07) { // a little stand of crystals
+      const hue = treeHash(x, y, 77) < .5 ? ['110,230,255', '#bff4ff', '#3aa8d0'] : ['200,140,255', '#e8d0ff', '#7a4ac0'];
+      dot('rgba(' + hue[0] + ',.2)', 8, 3, 8);
+      for (const [cx, long, lean] of [[5, 6, -1.5], [8, 9, 0], [11, 5, 1.8]]) {
+        g.fillStyle = hue[2]; g.beginPath(); g.moveTo(px + cx - 1.6, py + 4); g.lineTo(px + cx + lean, py + 4 - long); g.lineTo(px + cx + 1.6, py + 4); g.fill();
+        g.fillStyle = hue[1]; g.beginPath(); g.moveTo(px + cx - 1.6, py + 4); g.lineTo(px + cx + lean, py + 4 - long); g.lineTo(px + cx, py + 4); g.fill();
+      }
+    }
     return;
+  }
+  // deep inside a hollow rock, the far side of it shows
+  if (!inStation(x, y) && insideRock(x, y)) {
+    g.drawImage(sheetImage(STONE, 3), (((x + 5) % SPAN + SPAN) % SPAN) * 32, (((y + 3) % SPAN + SPAN) % SPAN) * 32, 32, 32, px, py, 16, 16);
+    box('rgba(12,8,34,.82)', 0, 0, 16, 16);
+    for (const [dx, dy, ax, ay, w, hh] of [[0, -1, 0, 0, 16, 5], [-1, 0, 0, 0, 5, 16], [1, 0, 11, 0, 5, 16], [0, 1, 0, 12, 16, 4]]) if (rocky(at(dx, dy))) box('rgba(4,2,14,.42)', ax, ay, w, hh);
+    if (h < .025) { dot('rgba(110,230,255,.16)', 8, 8, 6); dot('#aef0ff', 8, 8, .9); }
+    if (t === AIR) return;
   }
   if (t === HULL) {
     const n = treeNoise(x, y, 7, 87), v = Math.round(70 + n * 24);
@@ -4149,7 +4334,7 @@ function apply(w, p) {
   lockVaults();
   loadStory(w.story);
   if (tree?.grown && tree.ver !== TREE_VER) rebuildTree();
-  if (tree?.grown && tree.space !== SPACE_VER) tree.space === 1 ? addVeins() : buildSpace(); // an older sky keeps what you have done there
+  if (tree?.grown && tree.space !== SPACE_VER) tree.space === 1 ? (addVeins(), renewField()) : tree.space === 2 ? renewField() : buildSpace(); // an older sky keeps what you have done there
   syncLate(); if (finalDead && !tree) plantSeed(); loadPip(w.pip); loadBruna(w.bruna); loadAldous(w.aldous); loadTold(w.told); updateQuestBadge();
   returnMeteorArmor(p);
   for (let i = idx(0, H >> 1) - 1; i >= 0; i--) if (world[i] === RUNE) world[i] = AIR; // older worlds lose the stone that stood at the first lair
@@ -4257,68 +4442,48 @@ function wrapCells(r, n) {
 const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const soften = (lo, hi, v) => { const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo))); return t * t * (3 - 2 * t); };
 function paintSheet(g, r, id, layer) {
-  const N = SHEET, img = g.createImageData(N, N), d = img.data;
-  const broad = wrapNoise(r, 7), mid = wrapNoise(r, 19), fine = wrapNoise(r, 128), bend = wrapNoise(r, 14), bend2 = wrapNoise(r, 14), small = wrapNoise(r, 44);
-  const cells = { [STONE]: 9, [DIRT]: 17, [MOSS]: 22, [MUD]: 10, [OBSIDIAN]: 8, [BEDROCK]: 11 }[id], cell = cells && wrapCells(r, cells);
-  const base = rgbOf({ [DIRT]: '#73482b', [STONE]: LAYERS[layer].stone, [MOSS]: '#47762c', [SAND]: '#d2a95c', [SNOW]: '#cfe0ee', [MUD]: '#4c3a26', [OBSIDIAN]: '#231838', [BEDROCK]: '#2a262d' }[id]);
-  // first how high each dot stands and what shade it is, then light falls across that
-  const high = new Float32Array(N * N), flat = new Float32Array(N * N);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const t = broad(x, y) * .65 + mid(x, y) * .35, wash = soften(.53, .62, t) - soften(.47, .38, t), o = y * N + x;
-    let h = 0, k = (fine(x, y) - .5) * .09 + (small(x, y) - .5) * .07;
+  const img = g.createImageData(SHEET, SHEET), d = img.data;
+  const broad = wrapNoise(r, 7), mid = wrapNoise(r, 19), fine = wrapNoise(r, 96), bend = wrapNoise(r, 14), bend2 = wrapNoise(r, 14), hue = wrapNoise(r, 5);
+  const cells = { [STONE]: 9, [MOSS]: 16, [OBSIDIAN]: 8, [BEDROCK]: 11 }[id], cell = cells && wrapCells(r, cells);
+  const warmStone = ['#83705f', '#706a66', '#5d6a61', '#625675', '#72465c'][layer];
+  const base = rgbOf({ [DIRT]: '#80502f', [STONE]: warmStone, [MOSS]: '#4f7a32', [SAND]: '#d6ab63', [SNOW]: '#d6e4ee', [MUD]: '#57432d', [OBSIDIAN]: '#2a1c40', [BEDROCK]: '#2e282c' }[id]);
+  // light leans toward honey and shade toward plum, so that nothing goes grey
+  const lit = rgbOf(id === SNOW ? '#ffffff' : '#ffdca6'), dim = rgbOf(id === SNOW ? '#6b83b8' : id === SAND ? '#7c4030' : '#2a1226');
+  for (let y = 0; y < SHEET; y++) for (let x = 0; x < SHEET; x++) {
+    const t = broad(x, y) * .65 + mid(x, y) * .35, wash = soften(.52, .66, t) - soften(.48, .34, t);
+    let k = (fine(x, y) - .5) * .03 + (hue(x, y) - .5) * .14;
     if (cell) {
-      const warp = id === OBSIDIAN ? 10 : id === DIRT || id === STONE ? 44 : 24, c = cell(x + (bend(x, y) - .5) * warp, y + (bend2(x, y) - .5) * warp);
-      if (id === STONE) { const show = .12 + .88 * soften(.38, .66, mid(x + 91, y + 37)); h = soften(0, 14, c.edge) * 6 * show + small(x, y) * 3 + broad(x + 60, y) * 9; k += (c.tone - .5) * .15 + wash * .09 - (1 - soften(0, 4, c.edge)) * .34 * show; }
-      else if (id === DIRT) { const show = soften(.42, .68, mid(x + 17, y + 71)); h = soften(0, 12, c.edge) * (.6 + c.tone * 2.2) * (.3 + .7 * show) + small(x, y) * 3.2 + mid(x + 200, y) * 5; k += (c.tone - .5) * .09 + wash * .13 - (1 - soften(0, 3, c.edge)) * .13 * show; }
-      else if (id === MOSS) { h = soften(0, 11, c.edge) * 4.5 + small(x, y) * 2; k += (c.tone - .5) * .22 + wash * .12 - (1 - soften(0, 4, c.edge)) * .22; }
-      else if (id === MUD) { h = soften(0, 16, c.edge) * 4 + mid(x, y) * 3; k += (c.tone - .5) * .1 + wash * .12 - (1 - soften(0, 4, c.edge)) * .26; }
-      else if (id === OBSIDIAN) { h = soften(0, 7, c.edge) * 3 + (c.tone - .5) * ((x % 61) - 30) * .14; k += (c.tone - .5) * .34 + wash * .08 - (1 - soften(0, 4, c.edge)) * .34; }
-      else { h = soften(0, 9, c.edge) * 6 + small(x, y) * 2; k += (c.tone - .5) * .24 + wash * .06 - (1 - soften(0, 6, c.edge)) * .5; }
+      // rounded stones: a soft dip between them, a little light on the upper side of each
+      const c = cell(x + (bend(x, y) - .5) * 22, y + (bend2(x, y) - .5) * 22);
+      const rim = 1 - soften(0, 13, c.edge), bevel = (1 - soften(4, 22, c.edge)) * soften(0, 7, c.edge);
+      if (id === STONE) { const show = .4 + .6 * soften(.3, .7, mid(x + 91, y + 37)); k += (c.tone - .5) * .12 + wash * .05 - rim * .19 * show + bevel * (c.above ? .12 : -.08) * show; }
+      else if (id === MOSS) k += (c.tone - .5) * .1 + wash * .1 - rim * .08 + bevel * (c.above ? .1 : -.03);
+      else if (id === OBSIDIAN) k += (c.tone - .5) * .2 + wash * .07 - rim * .22 + bevel * (c.above ? .14 : -.04);
+      else k += (c.tone - .5) * .18 + wash * .05 - rim * .36 + bevel * (c.above ? .12 : -.09);
     } else if (id === SAND) {
-      const wave = Math.sin((y + (broad(x, y) - .5) * 70 + (bend(x, y) - .5) * 14) * Math.PI * 2 * 14 / N), show = .35 + .65 * soften(.35, .65, mid(x + 53, y + 11));
-      h = wave * 2.1 * show + small(x, y); k += wash * .08 + wave * .035 * show + (fine(x, y) - .5) * .08;
-    } else { h = broad(x + 40, y) * 16 + mid(x, y + 90) * 6 + small(x, y); k = (fine(x, y) - .5) * .03 + wash * .05; }
-    high[o] = h; flat[o] = k;
-  }
-  const lightTo = rgbOf('#ffe6bc'), darkTo = rgbOf(id === SNOW ? '#3d5c96' : id === SAND ? '#5c2c24' : '#170c2a');
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const o = y * N + x, lit = high[((y + 2) % N) * N + (x + 2) % N] - high[((y + N - 2) % N) * N + (x + N - 2) % N];
-    let k = flat[o] + Math.max(-.34, Math.min(.3, lit * (id === SNOW ? .09 : .115)));
-    const to = k > 0 ? lightTo : darkTo; k = Math.min(.85, Math.abs(k));
-    for (let i = 0; i < 3; i++) d[o * 4 + i] = base[i] + (to[i] - base[i]) * k;
-    d[o * 4 + 3] = 255;
+      const wave = Math.sin((y + (broad(x, y) - .5) * 70 + (bend(x, y) - .5) * 14) * Math.PI * 2 * 9 / SHEET), show = soften(.35, .65, mid(x + 53, y + 11));
+      k += wash * .07 + (soften(.6, 1, wave) * .09 - soften(.7, 1, -wave) * .05) * show;
+    } else if (id === SNOW) k += wash * .06 - soften(.6, .82, bend(x, y)) * .07;
+    else k += wash * (id === MUD ? .14 : .12);
+    k = Math.max(-.6, Math.min(.5, k));
+    const to = k > 0 ? lit : dim, much = Math.abs(k), o = (y * SHEET + x) * 4;
+    for (let i = 0; i < 3; i++) d[o + i] = base[i] + (to[i] - base[i]) * much;
+    d[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-  // things set into it, drawn again across the edges so that it still wraps
-  const b = brush(g), wrapped = (x, y, paint) => { for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) if (x + ox > -40 && x + ox < N + 40 && y + oy > -40 && y + oy < N + 40) paint(x + ox, y + oy); };
-  const scatter = (n, paint) => { for (let i = 0; i < n; i++) { const x = r() * N, y = r() * N, s = r(), turn = r() - .5; wrapped(x, y, (px, py) => paint(px, py, s, turn, i)); } };
-  const pebble = (x, y, w, turn, body, shine) => { b.oval(x + 1.2, y + 2, w, w * .7, 'rgba(20,8,20,.45)', turn); b.oval(x, y, w, w * .68, body, turn); b.oval(x - w * .22, y - w * .2, w * .5, w * .24, shine, turn); };
-  const crack = (n, color) => scatter(n, (x, y, s, turn) => { const long = 12 + s * 30; g.strokeStyle = color; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + long * .35, y + turn * 18); g.lineTo(x + long * .6, y + turn * 9 + 5); g.lineTo(x + long, y + turn * 30); g.stroke();
-    g.strokeStyle = 'rgba(255,235,210,.16)'; g.lineWidth = .8; g.beginPath(); g.moveTo(x, y + 1.6); g.lineTo(x + long * .35, y + turn * 18 + 1.6); g.lineTo(x + long * .6, y + turn * 9 + 6.6); g.stroke(); });
-  if (id === DIRT) {
-    scatter(20, (x, y, s, turn) => b.curve(x, y, x + 8 + s * 10, y + turn * 22, x + 18 + s * 22, y + turn * 8 + 7, 'rgba(196,150,96,.4)', 1 + s));
-    scatter(70, (x, y, s, turn, i) => pebble(x, y, 2.6 + s * s * 7, turn * 2, ['#94704f', '#7c6452', '#a08460', '#6a4a38'][i % 4], 'rgba(255,228,190,.38)'));
-    scatter(130, (x, y, s) => b.oval(x, y, 1 + s, 1 + s, s > .5 ? 'rgba(232,194,140,.32)' : 'rgba(30,12,8,.4)'));
-  } else if (id === STONE) {
-    crack(26, 'rgba(18,10,28,.5)');
-    scatter(90, (x, y, s) => b.oval(x, y, .8 + s * 1.6, .8 + s * 1.4, s > .5 ? 'rgba(240,236,224,.26)' : 'rgba(20,12,30,.35)'));
-    if (layer === 0) scatter(16, (x, y, s) => { for (let j = 0; j < 9; j++) b.oval(x + (j % 3) * 4 - 4 + s * 3, y + Math.floor(j / 3) * 2.4 + (j % 2), 2.4, 1.7, ['rgba(108,142,62,.75)', 'rgba(84,116,48,.75)', 'rgba(140,170,80,.65)'][j % 3]); });
-    else { const tint = ['', '214,226,234', '96,222,196', '176,140,255', '255,110,180'][layer]; // each deeper layer glitters in its own colour
-      scatter(layer === 1 ? 26 : 20, (x, y, s, turn) => { const w = 1.6 + s * 2.6; b.oval(x, y, w * 2.2, w * 2.2, 'rgba(' + tint + ',.1)'); b.poly([[x, y - w * 1.7], [x + w * .8, y], [x, y + w], [x - w * .8, y]], 'rgba(' + tint + ',.7)'); b.rect(x - .8, y - w, 1.6, 1.6, 'rgba(255,255,255,.85)'); }); }
-  } else if (id === MOSS) {
-    scatter(230, (x, y, s, turn, i) => b.oval(x, y, 2 + s * 3, 1.2 + s * 1.4, ['#6fa83c', '#8cc24e', '#35601f', '#58902f'][i % 4], turn * 3));
-    scatter(16, (x, y, s) => b.oval(x, y, 1.6, 1.6, s > .5 ? '#f2e890' : '#e8f4c8'));
-  } else if (id === SAND) {
-    scatter(46, (x, y, s, turn, i) => pebble(x, y, 1.6 + s * 3.4, turn * 2, ['#b88c50', '#e8c988', '#a8763e'][i % 3], 'rgba(255,244,214,.55)'));
-    scatter(8, (x, y, s, turn) => { b.oval(x, y + 1.5, 6, 4, 'rgba(92,44,36,.35)', turn); b.oval(x, y, 5.5, 4, '#f4dcc0', turn); for (let j = -2; j <= 2; j++) b.curve(x, y + 3, x + j * 1.4, y, x + j * 2.4, y - 2.4, 'rgba(176,112,86,.8)', .8); });
-  } else if (id === MUD) {
-    scatter(40, (x, y, s, turn) => { b.oval(x, y, 6 + s * 13, 2 + s * 2.4, 'rgba(178,160,110,.2)', turn * .5); b.oval(x - 2, y - 1, 2 + s * 3, 1, 'rgba(240,232,190,.3)', turn * .5); });
-    scatter(24, (x, y, s, turn) => b.curve(x, y, x + 3, y - 6 - s * 6, x + turn * 12, y - 9 - s * 8, 'rgba(112,128,60,.55)', 1.2));
-  } else if (id === SNOW) {
-    scatter(60, (x, y, s) => { const l = 1.5 + s * 2.5; b.rect(x - l, y, l * 2, 1, 'rgba(255,255,255,.95)'); b.rect(x, y - l, 1, l * 2, 'rgba(255,255,255,.95)'); });
-    scatter(70, (x, y, s) => b.oval(x, y, 1.4 + s * 2, 1 + s, 'rgba(120,160,214,.28)'));
-  } else if (id === OBSIDIAN) scatter(34, (x, y, s, turn) => { b.curve(x, y, x + 8, y - 6 + turn * 8, x + 16 + s * 10, y - 9, 'rgba(184,150,255,.34)', 1); if (s > .72) b.rect(x, y - 1, 2, 2, 'rgba(255,255,255,.8)'); });
-  else crack(30, 'rgba(0,0,0,.6)');
+  // a few small things set into it, drawn again across the edges so that it still wraps
+  const b = brush(g), wrapped = (x, y, paint) => { for (const ox of [-SHEET, 0, SHEET]) for (const oy of [-SHEET, 0, SHEET]) if (x + ox > -40 && x + ox < SHEET + 40 && y + oy > -40 && y + oy < SHEET + 40) paint(x + ox, y + oy); };
+  const scatter = (n, paint) => { for (let i = 0; i < n; i++) { const x = r() * SHEET, y = r() * SHEET, s = r(), turn = r() - .5; wrapped(x, y, (px, py) => paint(px, py, s, turn, i)); } };
+  const pebble = (x, y, w, turn, body) => { b.oval(x + .8, y + 2, w, w * .72, 'rgba(48,18,20,.32)', turn); b.oval(x, y, w, w * .7, body, turn); b.oval(x - w * .18, y - w * .22, w * .56, w * .26, 'rgba(255,226,180,.28)', turn); };
+  if (id === DIRT) scatter(38, (x, y, s, turn, i) => pebble(x, y, 3 + s * s * 7, turn, ['#9a6c48', '#8a5c42', '#a57a50'][i % 3]));
+  else if (id === STONE && layer === 0) scatter(9, (x, y, s) => { for (let j = 0; j < 7; j++) b.oval(x + (j % 3) * 4 - 4 + s * 3, y + Math.floor(j / 3) * 2.6 + (j % 2), 3, 2, ['rgba(112,142,62,.55)', 'rgba(146,170,82,.5)'][j % 2]); });
+  else if (id === STONE) { const tint = ['', '214,226,234', '116,222,196', '186,150,255', '255,130,180'][layer];
+    scatter(12, (x, y, s) => { const w = 1.8 + s * 2.2; b.oval(x, y, w * 2.4, w * 2.4, 'rgba(' + tint + ',.1)'); b.poly([[x, y - w * 1.5], [x + w * .8, y], [x, y + w], [x - w * .8, y]], 'rgba(' + tint + ',.62)'); }); }
+  else if (id === MOSS) scatter(110, (x, y, s, turn, i) => b.oval(x, y, 2.4 + s * 3, 1.4 + s * 1.4, ['rgba(128,178,70,.7)', 'rgba(150,196,84,.6)', 'rgba(56,100,34,.6)'][i % 3], turn * 3));
+  else if (id === MUD) scatter(30, (x, y, s, turn) => b.oval(x, y, 7 + s * 14, 2 + s * 2, 'rgba(188,156,104,.2)', turn * .5));
+  else if (id === SAND) scatter(26, (x, y, s, turn, i) => pebble(x, y, 1.8 + s * 2.6, turn * 2, ['#c0945a', '#e6c686'][i % 2]));
+  else if (id === SNOW) scatter(26, (x, y, s) => { b.rect(x - 2 - s, y, 4 + s * 2, 1, 'rgba(255,255,255,.9)'); b.rect(x, y - 2 - s, 1, 4 + s * 2, 'rgba(255,255,255,.9)'); });
+  else if (id === OBSIDIAN) scatter(16, (x, y, s, turn) => b.curve(x, y, x + 8, y - 6 + turn * 8, x + 16 + s * 10, y - 9, 'rgba(196,164,255,.3)', 1));
 }
 // The turf that lies over the soil of a grass block.
 function paintTurf(g, r) {
@@ -4331,115 +4496,95 @@ function paintTurf(g, r) {
   for (let i = 0; i < 5; i++) { const x = rand(32), y = 3 + rand(7); curve(x, y + 3, x + rand(2) - 1, y + 1, x + rand(4) - 2, y - 1, ['#86b650', '#4e7a30'][i % 2], 1); }
   rect(0, 0, 32, 1.6, '#93c058');
 }
-// Each ore has its own habit, so it can be told by shape as well as colour. These are the pieces they are made of.
-function oreShapes(g) {
-  const b = brush(g), { oval, poly, line, curve, fade } = b;
-  return {
-    // copper: knobbly rounded lumps, going green in places
-    lump(x, y, s, color) {
-      const bumps = [[-.45, .15, .68], [.42, .25, .6], [0, -.25, .78], [.05, .3, .66]];
-      for (const [dx, dy, k] of bumps) oval(x + dx * s + .7, y + dy * s + 1.3, s * k + .5, s * k * .9 + .5, 'rgba(0,0,0,.32)');
-      for (const [dx, dy, k] of bumps) oval(x + dx * s, y + dy * s, s * k, s * k * .9, shade(color, -.18));
-      for (const [dx, dy, k] of bumps) { oval(x + dx * s - s * .08, y + dy * s - s * .1, s * k * .7, s * k * .6, color); oval(x + dx * s - s * .2, y + dy * s - s * .24, s * k * .28, s * k * .2, shade(color, .5)); }
-      oval(x + s * .45, y - s * .05, s * .3, s * .2, '#5cb894'); oval(x - s * .25, y + s * .5, s * .26, s * .16, '#4a9c7c');
-    },
-    // tin: little square-cut blocks
-    cube(x, y, s, color) {
-      const h = s * .55;
-      poly([[x - s, y - h + 1.4], [x + 1, y - s - h + 1.4], [x + s + 1, y - h + 1.4], [x + s + 1, y + h + 1.4], [x + 1, y + s + h + 1.4], [x - s + 1, y + h + 1.4]], 'rgba(0,0,0,.3)');
-      poly([[x - s, y - h * .4], [x, y - s], [x + s, y - h * .4], [x, y + h * .4]], shade(color, .5));
-      poly([[x - s, y - h * .4], [x, y + h * .4], [x, y + s * 1.05], [x - s, y + h]], color);
-      poly([[x + s, y - h * .4], [x, y + h * .4], [x, y + s * 1.05], [x + s, y + h]], shade(color, -.34));
-    },
-    // iron: a flat slab, banded with rust
-    slab(x, y, w, h, color) {
-      const pts = [[x - w, y - h * .5], [x - w * .7, y - h], [x + w * .85, y - h * .85], [x + w, y], [x + w * .75, y + h], [x - w * .85, y + h * .8]];
-      poly(pts.map(([px, py]) => [px + .6, py + 1.5]), 'rgba(0,0,0,.34)'); poly(pts, '#8d8a90');
-      line([[x - w * .85, y - h * .25], [x + w * .85, y - h * .1]], '#b0522c', Math.max(1.3, h * .55));
-      line([[x - w * .7, y + h * .5], [x + w * .65, y + h * .55]], color, Math.max(1, h * .3));
-      line([[x - w * .65, y - h * .82], [x + w * .75, y - h * .72]], '#dcd8dc', 1);
-    },
-    // silver: bright wire, branching like frost
-    sprig(x, y, s, turn, color) {
-      const at = (dx, dy) => [x + (dx * Math.cos(turn) - dy * Math.sin(turn)) * s, y + (dx * Math.sin(turn) + dy * Math.cos(turn)) * s];
-      const paths = [[[0, 1], [-.08, .35], [.12, -.3], [0, -1]], [[-.08, .35], [-.65, 0], [-.75, -.55]], [[.12, -.3], [.7, -.45], [.85, -.9]], [[-.03, .05], [.6, .2], [.85, .55]]];
-      const wide = Math.max(1.2, s * .2);
-      for (const p of paths) line(p.map(([dx, dy]) => { const [px, py] = at(dx, dy); return [px + .7, py + 1.2]; }), 'rgba(0,0,0,.4)', wide + .8);
-      for (const p of paths) line(p.map(([dx, dy]) => at(dx, dy)), color, wide);
-      for (const p of paths) { const [dx, dy] = p[p.length - 1], [px, py] = at(dx, dy); oval(px, py, wide * .85, wide * .85, shade(color, .6)); }
-    },
-    // gold: smooth fat nuggets, and a glint
-    nugget(x, y, s, turn, color) {
-      oval(x + .7, y + 1.4, s * 1.05, s * .8, 'rgba(0,0,0,.34)', turn);
-      oval(x, y, s, s * .76, fade(x - s, y - s, x + s, y + s, shade(color, .55), color, shade(color, -.42)), turn);
-      oval(x - s * .32, y - s * .28, s * .34, s * .17, 'rgba(255,255,255,.8)', turn - .3);
-    },
-    glint(x, y, s) { line([[x - s, y], [x + s, y]], '#fff', .9); line([[x, y - s], [x, y + s]], '#fff', .9); },
-    // cobalt: tall pointed crystals fanning up from one root
-    spire(x, y, len, wide, lean, color) {
-      const at = (across, up) => [x + across * Math.cos(lean) + up * Math.sin(lean), y + across * Math.sin(lean) - up * Math.cos(lean)];
-      poly([at(-wide, 0), at(-wide, len * .7), at(0, len), at(wide, len * .7), at(wide, 0)].map(([px, py]) => [px + .8, py + 1.2]), 'rgba(0,0,0,.34)');
-      poly([at(-wide, 0), at(-wide, len * .7), at(0, len), at(0, 0)], shade(color, .34));
-      poly([at(0, 0), at(0, len), at(wide, len * .7), at(wide, 0)], shade(color, -.24));
-      line([at(-wide * .55, len * .15), at(-wide * .55, len * .68)], 'rgba(255,255,255,.75)', .8);
-    },
-    // jade: water-worn stones with a pale swirl through them
-    pebble(x, y, rx, ry, turn, color) {
-      oval(x + .7, y + 1.4, rx * 1.05, ry * 1.05, 'rgba(0,0,0,.34)', turn);
-      oval(x, y, rx, ry, fade(x - rx, y - ry, x + rx, y + ry, shade(color, .4), color, shade(color, -.36)), turn);
-      curve(x - rx * .6, y + ry * .25, x - rx * .1, y - ry * .65, x + rx * .25, y - ry * .05, 'rgba(225,255,232,.75)', 1.1);
-      curve(x + rx * .25, y - ry * .05, x + rx * .45, y + ry * .4, x + rx * .65, y + ry * .05, 'rgba(225,255,232,.55)', .9);
-    },
-    // ember: rock split open, with fire showing through
-    fissure(x, y, s, turn, color) {
-      const arms = [0, 1.35, 2.5, 3.6, 4.95].map((a, i) => { const t = a + turn, far = s * (i % 2 ? .75 : 1.15);
-        return [[x, y], [x + Math.cos(t + .35) * far * .55, y + Math.sin(t + .35) * far * .55], [x + Math.cos(t) * far, y + Math.sin(t) * far]]; });
-      for (const p of arms) line(p, 'rgba(40,8,0,.75)', s * .42);
-      for (const p of arms) line(p, color, s * .22);
-      oval(x, y, s * .5, s * .46, color); oval(x, y, s * .3, s * .27, '#ffd23a'); oval(x - s * .05, y - s * .05, s * .14, s * .13, '#fff6c8');
-    },
-    // void: a black bead that holds the light, with splinters hanging round it
-    orb(x, y, s, turn, color, reach = 1.6) {
-      oval(x, y, s * 1.55, s * 1.55, 'rgba(170,90,255,.2)');
-      oval(x, y, s * 1.08, s * 1.08, color); oval(x, y, s * .86, s * .86, '#12051f');
-      curve(x - s * .5, y - s * .1, x - s * .45, y - s * .6, x + s * .1, y - s * .55, '#e4c8ff', 1);
-      for (let i = 0; i < 3; i++) {
-        const a = turn + i * 2.09, cx = x + Math.cos(a) * s * reach, cy = y + Math.sin(a) * s * reach, out = [Math.cos(a), Math.sin(a)];
-        poly([[cx + out[0] * s * .55, cy + out[1] * s * .55], [cx - out[1] * s * .22, cy + out[0] * s * .22], [cx - out[0] * s * .25, cy - out[1] * s * .25], [cx + out[1] * s * .22, cy - out[0] * s * .22]], shade(color, .3));
-      }
+// Ore is drawn as a tight cluster of small cut nuggets on a 16 dot grid, filling its block. Each ore has its
+// own cut and size, so it can be told apart by more than colour. A field three blocks wide wraps on itself,
+// which lets a vein run on without a seam.
+const ORE_CUT = {
+  [COPPER]: { n: 10 }, [TIN]: { n: 10, shape: 'square', tone: '#bdbb8c' }, [IRON]: { n: 10, wide: 1.45, matrix: '#5a3324' },
+  [SILVER]: { n: 12, gap: .65 }, [GOLD]: { n: 9, gap: .7 }, [COBALT]: { n: 9, shape: 'diamond', wide: .75 },
+  [JADE]: { n: 8, gap: 1.2 }, [METORE]: { n: 9, gap: 1.15, tone: '#43a8c8', matrix: '#14182f' }, [EMBER]: { n: 8, gap: 1.25, hot: true }, [VOID]: { n: 9, gap: 1.1, matrix: '#160726' }
+};
+const oreRamps = new Map(), oreFields = new Map(), oreArt = new Map();
+function oreRamp(id) {
+  let ramp = oreRamps.get(id);
+  if (ramp) return ramp;
+  const cut = ORE_CUT[id] || {}, color = cut.tone || ORE_COLORS[id];
+  ramp = [cut.matrix || shade(color, -.68), shade(color, -.4), shade(color, -.12), shade(color, .2), shade(color, .62)];
+  if (cut.hot) ramp = ['#e0701c', '#2c1614', '#4a2320', '#8c3420', '#e8642a'];
+  oreRamps.set(id, ramp);
+  return ramp;
+}
+function oreField(id) {
+  let field = oreFields.get(id);
+  if (field) return field;
+  const cut = ORE_CUT[id] || { n: 10 }, r = rng(id * 977 + 11), N = 48, size = N / cut.n, gap = cut.gap ?? .85, wide = cut.wide || 1;
+  const pts = Array.from({ length: cut.n * cut.n }, () => [.08 + r() * .84, .08 + r() * .84, r()]);
+  field = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const ci = Math.floor(x / size), cj = Math.floor(y / size);
+    let d1 = 1e9, d2 = 1e9, bx = 0, by = 0, tone = 0;
+    for (let j = cj - 2; j <= cj + 2; j++) for (let i = ci - 2; i <= ci + 2; i++) {
+      const p = pts[((j % cut.n + cut.n) % cut.n) * cut.n + (i % cut.n + cut.n) % cut.n];
+      const dx = x + .5 - (i + p[0]) * size, dy = y + .5 - (j + p[1]) * size, u = Math.abs(dx) / wide, v = Math.abs(dy) * wide;
+      const d = cut.shape === 'square' ? Math.max(u, v) : cut.shape === 'diamond' ? (u + v) * .76 : Math.hypot(u, v);
+      if (d < d1) { d2 = d1; d1 = d; bx = dx; by = dy; tone = p[2]; } else if (d < d2) d2 = d;
     }
-  };
+    const light = (bx / wide + by * wide) / size;
+    let k = d2 - d1 < gap || d1 > size * .6 ? 0 : light < -.42 ? 4 : light < -.08 ? 3 : light < .34 ? 2 : 1;
+    if (k && k < 4 && tone > .8) k++; else if (k > 1 && tone < .18) k--;
+    field[y * N + x] = k;
+  }
+  oreFields.set(id, field);
+  return field;
+}
+// One block of a vein. `edge` marks the sides that meet something else solid: 1 above, 2 right, 4 below, 8 left.
+// There the cluster breaks off raggedly and the rock shows through.
+function oreBlock(id, px, py, edge) {
+  const key = id + ':' + px + ':' + py + ':' + edge;
+  let c = oreArt.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'), field = oreField(id), ramp = oreRamp(id);
+  const ragged = (side, u) => { const h = lump(u * 131 + side * 977 + px * 31 + py * 57 + id * 7); return (u < 2 || u > 13 ? 2 : 1) + (h > .62 ? 1 : 0) - (h < .2 ? 1 : 0); };
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    let inset = 99;
+    if (edge & 1) inset = Math.min(inset, y - ragged(0, x));
+    if (edge & 2) inset = Math.min(inset, 15 - x - ragged(1, y));
+    if (edge & 4) inset = Math.min(inset, 15 - y - ragged(2, x));
+    if (edge & 8) inset = Math.min(inset, x - ragged(3, y));
+    if (inset < 0) continue;
+    g.fillStyle = ramp[inset === 0 ? 0 : field[(py * 16 + y) * 48 + px * 16 + x]];
+    g.fillRect(x * 2, y * 2, 2, 2);
+  }
+  const h = lump(id * 53 + px * 7 + py * 13);
+  if (h < .6 && id !== EMBER) { const x = 8 + Math.floor(h * 20), y = 6 + Math.floor(lump(px + py * 5 + id) * 14); g.fillStyle = '#ffffff'; g.fillRect(x, y, 2, 2); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(x - 2, y, 6, 2); g.fillRect(x, y - 2, 2, 6); }
+  oreArt.set(key, c);
+  return c;
+}
+function oreImage(id, x, y) {
+  let edge = 0;
+  [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dy], i) => { if (full(x + dx, y + dy) && world[idx(x + dx, y + dy)] !== id) edge |= 1 << i; });
+  return oreBlock(id, x % 3, ((y % 3) + 3) % 3, edge);
 }
 // Ore as it shows in the rock.
-function paintOre(g, r, id) {
-  const o = oreShapes(g), color = ORE_COLORS[id], j = n => r() * n - n / 2;
-  if (id === COPPER) { o.lump(10 + j(3), 10 + j(3), 5.4, color); o.lump(23 + j(3), 18 + j(3), 4.6, color); o.lump(11 + j(3), 25 + j(2), 3.6, color); }
-  else if (id === TIN) for (const [x, y, s] of [[9, 10, 4.4], [15.5, 14, 3.4], [23, 22, 4.6], [9, 24, 3]]) o.cube(x + j(2), y + j(2), s, color);
-  else if (id === IRON) { const tilt = j(3); o.slab(14 + j(3), 8 + tilt, 10, 3.2, color); o.slab(19 + j(3), 17, 10.5, 3.6, color); o.slab(12 + j(3), 26 - tilt, 8.5, 2.8, color); }
-  else if (id === SILVER) { o.sprig(12 + j(3), 14 + j(3), 10, j(1), color); o.sprig(23 + j(3), 23 + j(2), 7.5, .5 + j(1), color); }
-  else if (id === GOLD) {
-    const y = 16 + j(8);
-    g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(2, y + 6); g.quadraticCurveTo(14, y - 8, 30, y - 2); g.stroke();
-    g.strokeStyle = color; g.lineWidth = 1.8; g.stroke();
-    o.nugget(9 + j(3), y - 1 + j(2), 5, j(1), color); o.nugget(21 + j(3), y - 4 + j(2), 4, j(1), color); o.nugget(20 + j(4), Math.min(27, y + 8), 3.2, j(1), color); o.glint(24 + j(3), y - 9, 2.4);
-  }
-  else if (id === COBALT) { const x = 16 + j(5), y = 27 + j(3); o.spire(x - 4, y, 14, 2.8, -.62 + j(.2), color); o.spire(x + 5, y, 15, 2.8, .55 + j(.2), color); o.spire(x, y, 22 + j(3), 3.8, j(.2), color); o.spire(x + 2, y + 1, 8, 2.4, .2, color); }
-  else if (id === JADE) { o.pebble(11 + j(3), 11 + j(3), 7, 5, -.5 + j(.6), color); o.pebble(22 + j(3), 21 + j(3), 6, 7.2, .3 + j(.6), color); o.pebble(9 + j(2), 25, 4, 3, j(.8), color); }
-  else if (id === EMBER) { o.fissure(12 + j(3), 12 + j(3), 9, j(6), color); o.fissure(23 + j(3), 23 + j(3), 7, j(6), color); }
-  else { o.orb(12 + j(3), 12 + j(3), 5, j(6), color); o.orb(23 + j(3), 22 + j(3), 3.8, j(6), color); }
-}
-// The same ore dug out and held: one bold piece of it, for bags and hands.
+function paintOre(g, r, id) { g.drawImage(oreBlock(id, Math.floor(r() * 3), Math.floor(r() * 3), 15), 0, 0); }
+// The same ore dug out and held: a knobbly lump of it, for bags and hands.
 function paintOreItem(g, id) {
-  const o = oreShapes(g), color = ORE_COLORS[id], { poly, line } = brush(g);
-  if (id === COPPER) { o.lump(13, 15, 11, color); o.lump(24, 24, 6, color); }
-  else if (id === TIN) { o.cube(9.5, 20, 8, color); o.cube(22.5, 21, 7.5, color); o.cube(16, 8.5, 7.5, color); }
-  else if (id === IRON) { o.slab(16, 24, 14, 5, color); o.slab(15, 15, 12, 4.6, color); o.slab(18, 7, 9, 3.6, color); }
-  else if (id === SILVER) { poly([[6, 27], [12, 23], [22, 24], [27, 28], [22, 31], [10, 31]], '#6f685e'); o.sprig(16, 15, 13, 0, color); }
-  else if (id === GOLD) { o.nugget(11, 22, 9, -.35, color); o.nugget(23, 21, 7.5, .5, color); o.nugget(17, 11, 7.5, .1, color); o.glint(26, 7, 4); }
-  else if (id === COBALT) { o.spire(10, 29, 18, 4.2, -.55, color); o.spire(23, 29, 19, 4.2, .5, color); o.spire(16, 30, 28, 5.6, .02, color); poly([[4, 31], [9, 25], [24, 25], [29, 31]], '#5a5f70'); }
-  else if (id === JADE) { o.pebble(15, 14, 11.5, 12.5, -.25, color); o.pebble(23, 25, 6.5, 5, .35, color); }
-  else if (id === EMBER) { poly([[4, 19], [9, 7], [20, 4], [28, 12], [29, 24], [19, 30], [8, 28]], '#3a2a28'); poly([[9, 7], [20, 4], [28, 12], [19, 11]], '#5c4440'); o.fissure(16, 18, 12, .5, color); line([[18, 4], [21, 1]], '#ffb040', 2); }
-  else o.orb(16, 17, 10.5, -1.2, color, 1.3);
+  const ramp = oreRamp(id), r = rng(id * 389 + 3);
+  const knobs = [[8, 9.5, 4.6], [5.2, 8, 3], [10.8, 8.2, 3.2], [8, 5.6, 3.1], [11, 11.4, 2.7], [5, 11.2, 2.8]].map(([x, y, k]) => [x + r() * 1.4 - .7, y + r() * 1.4 - .7, k]);
+  const which = (x, y) => { for (let i = knobs.length - 1; i >= 0; i--) if (Math.hypot(x + .5 - knobs[i][0], y + .5 - knobs[i][1]) < knobs[i][2]) return i; return -1; };
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const i = which(x, y);
+    if (i < 0) {
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => which(x + a, y + b) >= 0)) { g.fillStyle = 'rgba(24,10,18,.92)'; g.fillRect(x * 2, y * 2, 2, 2); }
+      continue;
+    }
+    const [cx, cy, size] = knobs[i], light = (x + .5 - cx + y + .5 - cy) / size, over = which(x, y - 1) > i || which(x - 1, y) > i;
+    let k = light < -.55 ? 4 : light < -.1 ? 3 : light < .5 ? 2 : 1;
+    if (over) k = 1;
+    if (id === EMBER && (which(x + 1, y) !== i && which(x + 1, y) >= 0)) k = 0;
+    g.fillStyle = ramp[k]; g.fillRect(x * 2, y * 2, 2, 2);
+  }
 }
 const overlays = new Map();
 function overlayImage(id, version) {
@@ -4448,7 +4593,7 @@ function overlayImage(id, version) {
   if (c) return c;
   c = document.createElement('canvas'); c.width = c.height = 32;
   const g = c.getContext('2d'), r = rng(key * 613 + 5);
-  if (id === GRASS) paintTurf(g, r); else paintOre(g, r, id);
+  paintTurf(g, r);
   overlays.set(key, c);
   return c;
 }
@@ -4458,7 +4603,7 @@ const groundOf = t => t === GRASS ? DIRT : ORE_COLORS[t] ? STONE : t;
 function drawNatural(g, t, x, y, px, py, layer, version) {
   g.drawImage(sheetImage(groundOf(t), layer), (x % SPAN) * 32, (y % SPAN) * 32, 32, 32, px, py, 16, 16);
   drawSpill(g, x, y, px, py);
-  if (groundOf(t) !== t) g.drawImage(overlayImage(t, version), px, py, 16, 16); // last, so that nothing hides ore or turf
+  if (groundOf(t) !== t) g.drawImage(t === GRASS ? overlayImage(t, version) : oreImage(t, x, y), px, py, 16, 16); // last, so that nothing hides ore or turf
 }
 // Where two materials meet, the softer one spills over the other in an uneven line, so that patches
 // of ground have natural outlines instead of square ones. The higher number spills over the lower.
@@ -4759,16 +4904,10 @@ const full = (x, y) => !inside(x, y) || TERRAIN.has(world[idx(x, y)]);
 function drawEdges(g, x, y, px, py) {
   const up = !full(x, y - 1), down = !full(x, y + 1), left = !full(x - 1, y), right = !full(x + 1, y);
   const glaze = (x0, y0, x1, y1, color, a, b, w, h) => { const f = g.createLinearGradient(px + x0, py + y0, px + x1, py + y1); f.addColorStop(0, color); f.addColorStop(1, color.replace(/[\d.]+\)$/, '0)')); g.fillStyle = f; g.fillRect(px + a, py + b, w, h); };
-  if (up && world[idx(x, y)] !== GRASS) glaze(0, 0, 0, 4, 'rgba(255,255,255,.32)', 0, 0, 16, 4);
-  if (down) glaze(0, 16, 0, 10, 'rgba(0,0,0,.55)', 0, 10, 16, 6);
-  if (left) glaze(0, 0, 3.5, 0, 'rgba(0,0,0,.38)', 0, 0, 3.5, 16);
-  if (right) glaze(16, 0, 12, 0, 'rgba(0,0,0,.45)', 12, 0, 4, 16);
-  const r = rng(idx(x, y) * 97 + 13), turf = world[idx(x, y)] === GRASS;
-  const lip = (color, wide, at) => { g.strokeStyle = color; g.lineWidth = wide; g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i <= 4; i++) { const [a, b] = at(i * 4, i % 4 ? r() * 1.3 : .35); g[i ? 'lineTo' : 'moveTo'](px + a, py + b); } g.stroke(); };
-  if (up && !turf) { lip('rgba(255,234,196,.34)', 1.1, (u, v) => [u, 1.5 + v]); lip('rgba(14,7,20,.8)', 1.1, (u, v) => [u, v * .8]); }
-  if (down) lip('rgba(10,5,18,.85)', 1.5, (u, v) => [u, 16 - v]);
-  if (left) { lip('rgba(255,230,196,.14)', 1, (u, v) => [1.6 + v, u]); lip('rgba(14,7,20,.8)', 1.2, (u, v) => [v, u]); }
-  if (right) lip('rgba(10,5,18,.82)', 1.4, (u, v) => [16 - v, u]);
+  if (up && world[idx(x, y)] !== GRASS) glaze(0, 0, 0, 5, 'rgba(255,226,178,.36)', 0, 0, 16, 5);
+  if (down) glaze(0, 16, 0, 9, 'rgba(36,12,28,.6)', 0, 9, 16, 7);
+  if (left) glaze(0, 0, 4.5, 0, 'rgba(36,12,28,.36)', 0, 0, 4.5, 16);
+  if (right) glaze(16, 0, 11, 0, 'rgba(36,12,28,.46)', 11, 0, 5, 16);
   return [up && left && [0, 0], up && right && [1, 0], down && left && [0, 1], down && right && [1, 1]].filter(Boolean);
 }
 // What hangs from a cave ceiling into the space below it.
@@ -4783,31 +4922,26 @@ function drawHanging(g, x, y, px, py) {
 }
 // The wall behind the caves: a dim, cool piece of the rock itself, so the blocks in front stand clear of it.
 const wallDot = document.createElement('canvas'); wallDot.width = wallDot.height = 32;
+const wallArt = new Map();
 function wallImage(layer, soil, x, y) {
-  const g = wallDot.getContext('2d');
-  g.drawImage(sheetImage(soil ? DIRT : STONE, layer), ((x + 7) % SPAN) * 32, ((y + 5) % SPAN + SPAN) % SPAN * 32, 32, 32, 0, 0, 32, 32);
-  g.fillStyle = soil ? 'rgba(22,10,14,.74)' : 'rgba(10,8,22,.78)'; g.fillRect(0, 0, 32, 32);
-  return wallDot;
+  const version = versionAt(x, y), key = (layer * 2 + soil) * VERSIONS + version;
+  let c = wallArt.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'), r = rng(key * 131 + 7), b = brush(g);
+  b.rect(0, 0, 32, 32, soil ? '#432b1e' : ['#34291f', '#2a2628', '#1f2a26', '#261f33', '#2f1826'][layer]);
+  for (let i = 0; i < 4; i++) {
+    const at = 3 + r() * 26, up = 3 + r() * 26, rx = 7 + r() * 6;
+    for (const ox of [-32, 0, 32]) for (const oy of [-32, 0, 32]) {
+      b.oval(at + ox, up + oy + 1.6, rx, rx * .68, 'rgba(12,4,10,.08)');
+      b.oval(at + ox, up + oy, rx * .94, rx * .62, i % 2 ? 'rgba(255,214,160,.02)' : 'rgba(255,214,160,.01)');
+    }
+  }
+  wallArt.set(key, c);
+  return c;
 }
 // Ragged gaps in that wall, looking through to the caverns beyond.
-const HOLE_GRID = 8;
-function punchHoles(g, cx, cy) {
-  const left = cx * CHUNK, top = cy * CHUNK, over = 5;
-  for (let gy = Math.floor((top - over) / HOLE_GRID); gy * HOLE_GRID < top + CHUNK + over; gy++)
-    for (let gx = Math.floor((left - over) / HOLE_GRID); gx * HOLE_GRID < left + CHUNK + over; gx++) {
-      const roll = k => lump(gx * 7919 + gy * 104729 + k * 31);
-      if (roll(0) > .82) continue;
-      const hx = (gx + .15 + roll(1) * .7) * HOLE_GRID, hy = (gy + .15 + roll(2) * .7) * HOLE_GRID, col = Math.max(0, Math.min(W - 1, Math.floor(hx)));
-      if (hy < surface[col] + 9) continue;
-      const rx = 2 + roll(3) * 2.8, ry = 1.4 + roll(4) * 2;
-      const ring = k => { const pts = [...Array(17)].map((_, i) => { const a = i / 17 * 6.283, w = k * (.48 + roll(10 + i) * .9); return [(hx - left + Math.cos(a) * rx * w) * 16, (hy - top + Math.sin(a) * ry * w) * 16]; });
-        const half = (i, n) => [(pts[i][0] + pts[n][0]) / 2, (pts[i][1] + pts[n][1]) / 2];
-        g.beginPath(); g.moveTo(...half(16, 0)); for (let i = 0; i < 17; i++) g.quadraticCurveTo(...pts[i], ...half(i, (i + 1) % 17)); g.closePath(); };
-      g.globalCompositeOperation = 'source-atop'; ring(1.12); g.strokeStyle = 'rgba(0,0,0,.34)'; g.lineWidth = 13; g.stroke(); g.lineWidth = 6; g.stroke();
-      g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,.6)'; ring(1); g.fill(); g.fillStyle = '#000'; ring(.82); g.fill();
-    }
-  g.globalCompositeOperation = 'source-over';
-}
+
 const wallSheet = document.createElement('canvas');
 
 // Take the corner off a block in a smooth curve, leaving whatever is behind it.
@@ -4999,7 +5133,6 @@ function chunkImage(cx, cy) {
     const pocket = pocketAt(x, y);
     if (pocket) { wg.globalAlpha = .6; wg.fillStyle = pocket.wall; wg.fillRect(i * 16, j * 16, 16, 16); wg.globalAlpha = 1; }
   }
-  punchHoles(wg, cx, cy);
   g.drawImage(wallSheet, 0, 0, CHUNK * 16, CHUNK * 16);
   for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
     const x = cx * CHUNK + i, y = cy * CHUNK + j, px = i * 16, py = j * 16;
@@ -8275,7 +8408,7 @@ function drawMist() {
     const h = lump(k * 331), x = k * step + drift + h * 2, c = Math.floor(x);
     if (c < 0 || c >= W || (tree && inTree(c, surface[c] - 1))) continue;
     const wide = TS * (5 + h * 4), y = (surface[c] - .1 - lump(k * 97) * .9 + Math.sin(t * .3 + k) * .25) * TS - camY;
-    ctx.globalAlpha = much * (.26 + .2 * lump(k * 53));
+    ctx.globalAlpha = much * (.1 + .1 * lump(k * 53));
     ctx.drawImage(puffArt, x * TS - camX - wide / 2, y - wide * .14, wide, wide * .3);
   }
   ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
@@ -11987,7 +12120,9 @@ function widenBeds() {
     else if (ok(x - 1)) { world[i - 1] = BED; world[i] = BED_END; if (home?.x === x && home?.y === y) home = { x: x - 1, y }; }
   }
 }
-function enterWorld() { perches = []; player.softLand = player.y + PH < surface[Math.floor(player.x + PW / 2)] - 8; player.asleep = null; player.oreSight = player.ward = player.gills = player.under = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); scanTraps(); shedLeaves(); forgetArt(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
+function enterWorld() {
+  if (tree?.grown && player.y < SPACE_Y && hits(player.x, player.y)) { const [x, y] = dockSpot(); player.x = x + 2.5 - PW / 2; player.y = y + 1 - PH - .001; } // a new rock drifted in where you stood
+  perches = []; player.softLand = player.y + PH < surface[Math.floor(player.x + PW / 2)] - 8; player.asleep = null; player.oreSight = player.ward = player.gills = player.under = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); scanTraps(); shedLeaves(); forgetArt(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
 $('openMenu').onclick = openMenu;
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 // Up to three worlds. The character is saved on its own and travels between them.
@@ -12459,6 +12594,7 @@ function artJobs() {
   const jobs = [[DIRT], [STONE, 0], [SAND], [MOSS], [SNOW], [MUD], [STONE, 1], [STONE, 2], [BEDROCK], [OBSIDIAN], [STONE, 3], [STONE, 4]].map(job => () => sheetImage(...job));
   for (const id of TERRAIN) if (!SOFT.has(id)) for (let v = 0; v < VERSIONS; v++) jobs.push(() => tileImage(id, 0, v));
   jobs.push(clouds);
+  if (tree?.grown) jobs.push(nebulaImage, giantImage, moonImage);
   for (let layer = 0; layer < LAYERS.length; layer++) for (let n = 0; n < DEEP_PLANES; n++) jobs.push(() => deepPlane(layer, n));
   return jobs;
 }
@@ -12598,6 +12734,9 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 49, notes: ['The ground and rock are calmer and warmer, with one soft shadow along their edges again, and quieter cave walls and mist.',
+    'Ores have a new look: rich clusters of cut nuggets that join into veins, and new lumps for your bags.',
+    'Far above: a new painted sky, richer asteroid rock, and fewer but much larger asteroids, many with caves to explore. Your station, chests and anything built out there are kept.'] },
   { n: 48, notes: ['The game now paints the world behind a loading bar before you start, so it runs more smoothly. The distant scenery is lighter and moves less.',
     'New: background walls (timber, stone, brick and windows), made at a crafting table. Place them behind rooms; dig them out with your pickaxe.',
     'New: raids and special events on the surface: Brute Invasion, the Rootbound’s Revenge, Queen Bee Bonanza and Sasquatch Strike. They can arrive on their own, or be called with items from the 3D printer.'] },
