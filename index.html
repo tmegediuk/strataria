@@ -217,11 +217,34 @@
   .slider output { width: 30px; text-align: right; color: #a89c82; font-size: 12px; }
   #panel textarea { box-sizing: border-box; width: 100%; height: 70px; margin-top: 8px; font: 16px ui-monospace, monospace;
     -webkit-user-select: text; user-select: text; }
+  #wiki { inset: 0; display: none; flex-direction: column; z-index: 3; background: #17140f; box-sizing: border-box; color: #e8dfcc;
+    padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px) 0 calc(env(safe-area-inset-left) + 12px); }
+  #wikiBar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  #wikiBar strong { font: 700 18px Georgia, serif; color: #fff0c0; }
+  #wiki button { touch-action: manipulation; }
+  #wikiSearch { margin: 10px 0 0; padding: 10px 12px; font-size: 16px; color: #e8dfcc; background: #221d15; border: 1px solid #4a3f2c; border-radius: 10px; -webkit-appearance: none; }
+  #wikiBody { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 4px 0 calc(env(safe-area-inset-bottom) + 30px); max-width: 620px; width: 100%; margin: 0 auto; line-height: 1.5; font-size: 14px; user-select: text; -webkit-user-select: text; }
+  #wikiBody h2 { font: 700 22px Georgia, serif; color: #fff0c0; margin: 12px 0 4px; border-bottom: 1px solid #4a3f2c; padding-bottom: 4px; }
+  #wikiBody h3 { font: 700 15px Georgia, serif; color: #e8c878; margin: 18px 0 6px; padding: 5px 9px; background: #2a241a; border-radius: 6px; }
+  #wikiBody p { margin: 8px 0; }
+  #wikiBody .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+  #wikiBody .tile, #wikiBody .entry { display: flex; align-items: center; gap: 9px; text-align: left; background: #221d15; border: 1px solid #3a3224; border-radius: 9px; padding: 7px 9px; min-height: 46px; color: #e8dfcc; font-size: 14px; }
+  #wikiBody .entry { width: 100%; margin-bottom: 5px; }
+  #wikiBody .entry small { display: block; color: #a89c82; font-size: 12px; }
+  #wikiBody canvas.icon, #wikiBody .entry canvas { width: 30px; height: 30px; flex: none; image-rendering: pixelated; }
+  #wikiBody .box { background: #221d15; border: 1px solid #4a3f2c; border-radius: 10px; padding: 10px; margin: 10px 0; }
+  #wikiBody .portrait { display: flex; justify-content: center; margin: 2px 0 8px; }
+  #wikiBody .portrait canvas { width: 76px; height: 76px; image-rendering: pixelated; }
+  #wikiBody table { width: 100%; border-collapse: collapse; }
+  #wikiBody td { padding: 5px 4px; border-top: 1px solid #3a3224; vertical-align: top; }
+  #wikiBody td:first-child { color: #a89c82; width: 38%; }
+  #wikiBody button.link { display: inline; background: none; border: none; padding: 0; min-height: 0; color: #8ecbff; font-size: inherit; text-decoration: underline; }
+  #wikiBody label { display: flex; align-items: center; gap: 8px; margin: 16px 0 4px; color: #a89c82; }
   #looks { inset: 0; display: none; flex-direction: column; z-index: 3; background: #17140f; box-sizing: border-box; overflow: auto;
     padding: calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 14px); }
   #looks > * { flex: none; }
   #looks button { touch-action: manipulation; }
-  #preview { align-self: center; width: 128px; height: 136px; image-rendering: pixelated; background: #2c3640; border-radius: 12px; margin: 8px 0; }
+  #preview { position: sticky; top: 0; z-index: 1; box-shadow: 0 0 0 100vmax transparent, 0 8px 14px #17140f; align-self: center; width: 128px; height: 136px; image-rendering: pixelated; background: #2c3640; border-radius: 12px; margin: 8px 0; }
   #randomLook { align-self: center; }
   #lookRows h4 { margin: 12px 0 6px; font-size: 13px; color: #a89c82; }
   #lookRows div { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -358,6 +381,7 @@
   <div id="menuMain">
     <button id="resume">Resume</button>
     <div class="pair"><button id="openLooks">Character</button><button id="openSound">Sound</button></div>
+    <button id="openWiki">Wiki</button>
     <div class="pair"><button id="openLore">Lore notes</button><button id="openBackup">Backup</button></div>
     <h4>Worlds <small>your character goes with you</small></h4>
     <div id="worlds"></div>
@@ -382,6 +406,11 @@
     <button class="back">Back</button>
   </div>
 </div></div>
+<div class="hud" id="wiki">
+  <div id="wikiBar"><button id="wikiBack">Back</button><strong>Strataria Wiki</strong><button id="wikiClose">Close</button></div>
+  <input id="wikiSearch" type="search" placeholder="Search the wiki" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Search the wiki">
+  <div id="wikiBody"></div>
+</div>
 <div class="hud" id="looks">
   <div class="row"><strong>Your character</strong><button id="closeLooks">Done</button></div>
   <canvas id="preview" width="160" height="170"></canvas>
@@ -2954,7 +2983,7 @@ function updateUfo(dt) {
       else if (move === 'volley') { b.shots = rage ? 4 : 3; b.time = b.shots * .5 + .1; }
       else if (move === 'scouts') {
         b.time = 1.4;
-        if (mobs.length < 5) for (let i = 0; i < (rage ? 3 : 2); i++) scoutIn(a, i % 2 ? 'dart' : 'saucer', cx + (i - 1) * 5, b.y + b.h);
+        if (mobs.length < 3) for (let i = 0; i < (rage ? 2 : 1); i++) scoutIn(a, i % 2 ? 'dart' : 'saucer', cx + (i - 1) * 5, b.y + b.h);
         sfx.roar();
       } else if (move === 'sweep') { b.time = 1.1; b.mark = { kind: 'lane', x: a.left, y: a.floor, w: a.right - a.left, h: 1 }; }
       else { b.time = 2; for (let i = 0; i < 11; i++) dropShard(a.left + 3 + Math.random() * (a.right - a.left - 6), a.top + .3, .7 + i * .11); dropShard(px, a.top + .3, .9); }
@@ -2995,16 +3024,16 @@ function moveScout(m, k, dt) {
   m.slow = Math.max(0, m.slow - dt); m.flash = Math.max(0, m.flash - dt);
   m.side ??= Math.random() < .5 ? -1 : 1; m.clock = (m.clock ?? 1 + Math.random()) - dt;
   const steer = (tx, ty, speed, grip) => { const d = Math.hypot(tx - mx, ty - my) || 1, v = Math.min(speed, d * 3) * slow; m.vx += ((tx - mx) / d * v - m.vx) * grip * dt; m.vy += ((ty - my) / d * v - m.vy) * grip * dt; };
-  const near = dist < 20;
+  const near = dist < 12; // they leave you be until you come fairly close
   if (k.ai === 'dive') {
-    if (m.mode === 'dive') { if (m.clock <= 0) { m.mode = null; m.clock = 1.6 + Math.random(); m.side *= -1; } }
-    else if (m.mode === 'aim') { m.vx *= 1 - 6 * dt; m.vy *= 1 - 6 * dt; if (Math.sin(performance.now() / 40) > 0) m.flash = .02; if (m.clock <= 0) { const d = dist || 1; m.vx = (px - mx) / d * 17 * slow; m.vy = (py - my) / d * 17 * slow; m.mode = 'dive'; m.clock = .6; sfx.spit(); } }
-    else { if (near) steer(px + m.side * 6, py - 4.5 + Math.sin(performance.now() / 300 + m.wait * 9), k.speed * 2, 2.5); if (near && m.clock <= 0 && clearLine(mx, my, px, py)) { m.mode = 'aim'; m.clock = .55; } }
+    if (m.mode === 'dive') { if (m.clock <= 0) { m.mode = null; m.clock = 4.5 + Math.random() * 2; m.side *= -1; } }
+    else if (m.mode === 'aim') { m.vx *= 1 - 6 * dt; m.vy *= 1 - 6 * dt; if (Math.sin(performance.now() / 40) > 0) m.flash = .02; if (m.clock <= 0) { const d = dist || 1; m.vx = (px - mx) / d * 12 * slow; m.vy = (py - my) / d * 12 * slow; m.mode = 'dive'; m.clock = .6; sfx.spit(); } }
+    else { if (near) steer(px + m.side * 6, py - 4.5 + Math.sin(performance.now() / 300 + m.wait * 9), k.speed * 2, 2.5); if (near && m.clock <= 0 && clearLine(mx, my, px, py)) { m.mode = 'aim'; m.clock = .9; } }
   } else {
     if (near) steer(px + m.side * 7 + Math.sin(performance.now() / 700 + m.wait * 9) * 2, py - 3.5 + Math.cos(performance.now() / 520) * 1.5, k.speed, 2.2);
-    if (m.clock <= 0) { m.clock = 2.6 + Math.random(); m.burst = 3; if (Math.random() < .5) m.side *= -1; }
+    if (m.clock <= 0) { m.clock = 5 + Math.random() * 2; m.burst = 2; if (Math.random() < .5) m.side *= -1; }
     if (m.burst > 0 && near && (m.gap = (m.gap ?? 0) - dt) <= 0 && clearLine(mx, my, px, py)) {
-      m.gap = .16; m.burst--; fireBolt(mx, my + .2, Math.atan2(py - my, px - mx), 13, Math.round(m.damage * .7), '#7affc0', {}); sfx.spit();
+      m.gap = .3; m.burst--; fireBolt(mx, my + .2, Math.atan2(py - my, px - mx), 9, Math.round(m.damage * .7), '#7affc0', {}); sfx.spit();
     }
   }
   if (!near) { m.vx *= 1 - 2 * dt; m.vy *= 1 - 2 * dt; }
@@ -3039,11 +3068,11 @@ function drawScout(m, x, y, w, h) {
 }
 function spawnSpace(px, py) {
   const inside_ = inStation(Math.floor(px), Math.floor(py));
-  if (mobs.length >= (inside_ ? 4 : 3)) return;
+  if (mobs.length >= 2 || Math.random() < .65) return; // long quiet spells between visitors
   const pool = inside_ ? ['drone', 'drone', 'saucer'] : ['saucer', 'dart', 'dart', 'saucer'];
   const kind = pool[Math.floor(Math.random() * pool.length)], k = KINDS[kind];
   for (let attempt = 0; attempt < 70; attempt++) {
-    const angle = Math.random() * Math.PI * 2, far = 11 + Math.random() * 9;
+    const angle = Math.random() * Math.PI * 2, far = 13 + Math.random() * 8;
     const x = Math.floor(px + Math.cos(angle) * far), y = Math.floor(py + Math.sin(angle) * far);
     if (y >= SPACE_Y || y < -TREE_UP + 2 || treeRaw(x, y) !== (inStation(x, y) ? PANEL : AIR) || inStation(x, y) !== inside_) continue;
     const top = y + 1 - k.h - .001;
@@ -4799,7 +4828,7 @@ const mode = () => {
   return key === 'pick' ? 'dig' : key === 'bow' || key === 'wand' ? 'shoot' : player.weapon === 'sword' ? 'melee' : PLACEABLE.includes(key) && player.inv[key] > 0 ? 'place' : null;
 };
 const keys = new Set();
-const inMenu = () => ['news', 'menu', 'looks', 'inv', 'bag', 'forge', 'enchant', 'lore', 'quests', 'map', 'talk'].some(id => ['flex', 'block'].includes($(id).style.display));
+const inMenu = () => ['news', 'menu', 'looks', 'wiki', 'inv', 'bag', 'forge', 'enchant', 'lore', 'quests', 'map', 'talk'].some(id => ['flex', 'block'].includes($(id).style.display));
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
@@ -5711,7 +5740,7 @@ const KINDS = {
   // Out in space.
   saucer: { name: 'Scout saucer', ai: 'strafe', w: 1.4, h: .7, hp: 95, damage: 14, gold: 34, speed: 6.5, flies: true, tint: '#8a94bc', space: true },
   dart: { name: 'Scout dart', ai: 'dive', w: 1, h: .6, hp: 70, damage: 17, gold: 28, speed: 4.5, flies: true, tint: '#8a6ad0', space: true },
-  drone: { name: 'Station drone', ai: 'walk', w: 1, h: 1.2, hp: 130, damage: 15, gold: 36, speed: 2.4, tint: '#7a86ae', space: true, shoot: { rate: 2.4, speed: 12, range: 13, keep: 5, color: '#ff7a8a' } },
+  drone: { name: 'Station drone', ai: 'walk', w: 1, h: 1.2, hp: 130, damage: 15, gold: 36, speed: 1.7, tint: '#7a86ae', space: true, shoot: { rate: 4.8, speed: 8.5, range: 10, keep: 5, color: '#ff7a8a' } },
   heartwood: { name: 'Heartwood warden', ai: 'walk', w: 1, h: 1.8, hp: 150, damage: 16, gold: 48, speed: 2, tint: '#6a8a4a', tree: true }
 };
 // Every boss felled for the first time makes everything that lives in the world a little tougher.
@@ -5792,13 +5821,13 @@ function makeMob(kind, x, y, surfaceMob) {
   const k = KINDS[kind], layer = k.tree || k.space ? 3 : layerAt(y);
   const topside = (kind === 'raider' ? 1 + Math.min(1, day * .08) : isNight() ? 1.6 : 1), rare = k.tint ? 1.1 : 1;
   const grown = by => (surfaceMob ? topside : by[layer] * rare) * toughness();
-  const soft = k.space ? .65 : 1; // the things in space were hitting far too hard
+  const soft = k.space ? .45 : 1; // the things in space were hitting far too hard
   const hp = Math.round(k.hp * grown(VIGOR) * soft);
   // the Citadel's guard are never of the lowest rank
-  const rank = k.ai === 'still' ? 0 : surfaceMob ? 0 : k.tree || k.space ? 2 : Math.max(RANK[layer], ['sentinel', 'crossbow', 'mage'].includes(kind) ? 1 : 0);
+  const rank = k.ai === 'still' ? 0 : surfaceMob || k.space ? 0 : k.tree ? 2 : Math.max(RANK[layer], ['sentinel', 'crossbow', 'mage'].includes(kind) ? 1 : 0);
   const tint = k.tint || TINTS[surfaceMob ? 0 : layer];
   return { rank, quick: FIERCE[rank].speed, alert: 0, leap: 0, leapRest: 2 + Math.random() * 3, kind, x, y, w: k.w, h: k.h, vx: 0, vy: 0, kx: 0, hp, maxHp: hp,
-    damage: Math.round(k.damage * grown(BITE) * (k.space ? .65 : 1)), gold: Math.round(k.gold * grown(PURSE)), tint: rank === 2 ? darker(tint, .18) : tint, poison: 0, tick: 0, slow: 0,
+    damage: Math.round(k.damage * grown(BITE) * (k.space ? .38 : 1)), gold: Math.round(k.gold * grown(PURSE)), tint: rank === 2 ? darker(tint, .18) : tint, poison: 0, tick: 0, slow: 0,
     grounded: false, wait: Math.random(), flash: 0 };
 }
 
@@ -7772,15 +7801,15 @@ function drawLife() {
     const top = surface[x];
     if (top < y0 - 9 || top > y1 + 9 || (tree && inTree(x, top - 1))) continue;
     const h = lump(x * 127), h2 = lump(x * 311 + 5);
-    if (isNight()) { if (h < .8) { // fireflies
+    if (isNight()) { if (h < .16) { // fireflies
       const fx = x + h2 + Math.sin(t * .5 + x * 1.7) * 1.3, fy = top - .5 - lump(x * 71) * 3.2 + Math.sin(t * .8 + x) * .45, on = Math.max(0, Math.sin(t * (1.1 + h2) + x * 2.3));
-      if (on > .05) { ctx.globalCompositeOperation = 'lighter'; glow(fx, fy, 1.1, '#c8f060', .65 * on); ctx.globalCompositeOperation = 'source-over'; dot(fx - .08, fy - .08, .16, .16, '#f8ffc0', Math.min(1, on * 1.4)); } } }
+      if (on > .05) { ctx.globalCompositeOperation = 'lighter'; glow(fx, fy, .7, '#c8f060', .4 * on); ctx.globalCompositeOperation = 'source-over'; dot(fx - .05, fy - .05, .1, .1, '#f8ffc0', on); } } }
     else {
-      if (h < .09) { // butterflies
+      if (h < .03) { // butterflies
         const fx = x + Math.sin(t * .35 + x) * 2.4, fy = top - 1.3 - h2 * 1.6 + Math.sin(t * 2.1 + x * 3) * .35, flap = Math.abs(Math.sin(t * 11 + x)), c = ['#f4d060', '#f08cb4', '#9cc8ff', '#ffffff'][x % 4];
         for (const side of [-1, 1]) { const wide = .05 + .13 * flap; dot(fx + (side < 0 ? -wide : .04), fy - .1, wide, .11, c, .95); dot(fx + (side < 0 ? -wide * .7 : .04), fy + .01, wide * .7, .08, c, .85); } dot(fx, fy - .09, .04, .2, '#2a1d12', 1);
       }
-      if (h2 < .3) { const fx = x + h + Math.sin(t * .3 + x) * 1.5, fy = top - 1 - lump(x * 17) * 5 + Math.sin(t * .5 + x * 2) * .6; dot(fx, fy, .07, .07, '#fff4c0', .4 + .35 * Math.sin(t * 1.6 + x)); } // pollen
+      if (h2 < .08) { const fx = x + h + Math.sin(t * .3 + x) * 1.5, fy = top - 1 - lump(x * 17) * 5 + Math.sin(t * .5 + x * 2) * .6; dot(fx, fy, .07, .07, '#fff4c0', .4 + .35 * Math.sin(t * 1.6 + x)); } // pollen
     }
   }
   // what happens cell by cell: falling leaves, drips, trickling grit, embers
@@ -7788,28 +7817,28 @@ function drawLife() {
     for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) {
       const at = world[idx(x, y)], h = lump(x * 7411 + y * 1297);
       if (at === LEAVES) {
-        if (h < .03 && world[idx(x, y + 1)] === AIR && lit(x, y)) { const life = wrapAt(t * .28 + h * 97, 1), fy = y + 1 + life * 6; if (fy < surface[x]) dot(x + .5 + Math.sin(life * 9 + x) * .7, fy, .2 * Math.abs(Math.sin(life * 17)) + .06, .13, h < .015 ? '#c8b040' : '#7cb048', Math.min(1, (1 - life) * 3)); }
+        if (h < .012 && world[idx(x, y + 1)] === AIR && lit(x, y)) { const life = wrapAt(t * .28 + h * 97, 1), fy = y + 1 + life * 6; if (fy < surface[x]) dot(x + .5 + Math.sin(life * 9 + x) * .7, fy, .2 * Math.abs(Math.sin(life * 17)) + .06, .13, h < .015 ? '#c8b040' : '#7cb048', Math.min(1, (1 - life) * 3)); }
         continue;
       }
       if (y < y0 || y <= surface[x] || at !== AIR || !lit(x, y)) {
-        if (at === LAVA && y >= y0 && world[idx(x, y - 1)] === AIR && h < .4 && lit(x, y - 1)) { const life = wrapAt(t * (.4 + h) + h * 31, 1); dot(x + h * 2 + Math.sin(life * 7 + x) * .25, y - life * 3.4, .1, .1, life < .5 ? '#ffd060' : '#ff6a20', 1 - life); }
+        if (at === LAVA && y >= y0 && world[idx(x, y - 1)] === AIR && h < .2 && lit(x, y - 1)) { const life = wrapAt(t * (.4 + h) + h * 31, 1); dot(x + h * 2 + Math.sin(life * 7 + x) * .25, y - life * 3.4, .1, .1, life < .5 ? '#ffd060' : '#ff6a20', 1 - life); }
         continue;
       }
       if (!full(x, y - 1)) continue;
       const over = groundOf(world[idx(x, y - 1)]);
-      if (h < .05 && (over === STONE || over === MOSS || over === MUD || over === SNOW)) { // a drop gathers, falls and splashes
+      if (h < .025 && (over === STONE || over === MOSS || over === MUD || over === SNOW)) { // a drop gathers, falls and splashes
         let floorAt = y + 1; while (floorAt < y + 12 && inside(x, floorAt) && world[idx(x, floorAt)] === AIR) floorAt++;
         const period = 2.6 + h * 60, phase = wrapAt(t + h * 700, period), fall = phase - 1, fy = y + 6 * fall * fall, fx = x + .2 + h * 12;
         if (fall < 0) dot(fx, y, .09, .06 + phase * .09, '#a8d8ff', .85);
         else if (fy < floorAt) dot(fx, fy, .07, .22, '#a8d8ff', .85);
         else { const since = fall - Math.sqrt((floorAt - y) / 6); if (since < .25) for (const side of [-1, 1]) dot(fx + side * since * 1.6, floorAt - .1 - Math.sin(since * 4 * Math.PI) * .25, .07, .07, '#cfeaff', 1 - since * 4); }
-      } else if (h > .965 && (over === DIRT || over === SAND || over === STONE)) { // grit sifting down
-        const period = 5 + (h - .965) * 200, phase = wrapAt(t + h * 500, period);
+      } else if (h > .985 && (over === DIRT || over === SAND || over === STONE)) { // grit sifting down
+        const period = 8 + (h - .985) * 400, phase = wrapAt(t + h * 500, period);
         if (phase < 1.4) for (let i = 0; i < 6; i++) { const s = phase - i * .09; if (s > 0 && s < .9) dot(x + .3 + lump(i * 77 + x) * .35, y + s * s * 3.4, .07, .09, over === SAND ? '#e0c080' : '#b09878', .8 * (1 - s)); }
       }
     }
   // dust turning in your own lamplight
-  if (py > surface[Math.max(0, Math.min(W - 1, Math.floor(px)))] + 3) for (let i = 0; i < 30; i++) {
+  if (py > surface[Math.max(0, Math.min(W - 1, Math.floor(px)))] + 3) for (let i = 0; i < 14; i++) {
     const dx = wrapAt(i * 2.37 + t * (.12 + i % 5 * .03) + Math.sin(t * .3 + i) * .7 - px, 12) - 6, dy = wrapAt(i * 3.71 + t * .09 * (i % 3 ? 1 : -1) + Math.cos(t * .4 + i * 2) * .5 - py, 12) - 6;
     const near = 1 - Math.hypot(dx, dy) / 6, fx = px + dx, fy = py + dy;
     if (near > 0 && open(Math.floor(fx), Math.floor(fy))) dot(fx, fy, i % 4 ? .06 : .1, i % 4 ? .06 : .1, '#ffe6bc', near * (.35 + .35 * Math.sin(t * 1.7 + i * 2)));
@@ -7823,7 +7852,7 @@ function drawMotes() {
   if (!air) return;
   const [color, alpha, fall] = air, t = performance.now() / 1000, wrap = (v, size) => (v % size + size) % size;
   ctx.fillStyle = color;
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 12; i++) {
     const sx = wrap(i * 149.7 + Math.sin(t * .4 + i * 2.1) * 30 + (p?.key === 'desert' ? t * 40 : 0) - camX, width);
     const sy = wrap(i * 211.3 + t * fall * (12 + i % 5 * 4) + Math.cos(t * .6 + i) * 18 - camY, height);
     if (!open(Math.floor((sx + camX) / TS), Math.floor((sy + camY) / TS))) continue;
@@ -7836,22 +7865,26 @@ function drawMotes() {
 
 // ---------- Appearance ----------
 // A look is a position in each of these lists. The first entry of each is how you started out.
-const CLOTH = ['#9a4f3a', '#3d4a5c', '#2a1d12', '#3f7a52', '#4f6fb0', '#7a52a0', '#c2587a', '#c9962f', '#d4702a', '#2f6f78', '#e8e2d4', '#8a8a92', '#34303a', '#7a5632'];
+const CLOTH = ['#9a4f3a', '#3d4a5c', '#2a1d12', '#3f7a52', '#4f6fb0', '#7a52a0', '#c2587a', '#c9962f', '#d4702a', '#2f6f78', '#e8e2d4', '#8a8a92', '#34303a', '#7a5632', '#c23a30', '#e8a0bc', '#8ab8d8', '#7a9a3a', '#f0d060', '#1c1c26'];
+// New choices go on the end of a list, so that characters already made keep their looks.
 const LOOKS = {
-  skin: ['Skin', ['#d9a77a', '#f3d0b0', '#e8bd93', '#c08a5c', '#9a6640', '#74492e', '#54331f', '#9ab87a', '#a8b4e0']],
-  style: ['Hair style', ['Short', 'Long', 'Ponytail', 'Spiky', 'Bun', 'Mohawk', 'Bald']],
-  hair: ['Hair color', ['#4a2f1d', '#1c1418', '#8a5a2c', '#e0bc6a', '#b8482a', '#e8e2d4', '#8a8a92', '#4f6fd0', '#4f9a5a', '#8a52c0', '#d86aa0']],
-  eyes: ['Eyes', ['#1a1310', '#5a3418', '#2f6fd0', '#2f8a4a', '#8a3ac0', '#b03028']],
-  clothes: ['Clothes', ['Shirt', 'Tunic', 'Vest', 'Long coat', 'Dress', 'Overalls']],
+  build: ['Body', ['Neutral', 'Male', 'Female']],
+  skin: ['Skin', ['#d9a77a', '#f3d0b0', '#e8bd93', '#c08a5c', '#9a6640', '#74492e', '#54331f', '#9ab87a', '#a8b4e0', '#fbe0cc', '#b5794e', '#3c2417', '#e8a8b0', '#b8b8c4']],
+  style: ['Hair style', ['Short', 'Long', 'Ponytail', 'Spiky', 'Bun', 'Mohawk', 'Bald', 'Bob', 'Braid', 'Twin tails', 'Curly', 'Waves', 'Swept', 'Afro', 'Top knot']],
+  hair: ['Hair color', ['#4a2f1d', '#1c1418', '#8a5a2c', '#e0bc6a', '#b8482a', '#e8e2d4', '#8a8a92', '#4f6fd0', '#4f9a5a', '#8a52c0', '#d86aa0', '#f07828', '#38a8b8', '#f4e4a8', '#6a1f24']],
+  facial: ['Facial hair', ['None', 'Stubble', 'Mustache', 'Goatee', 'Beard', 'Long beard', 'Sideburns']],
+  eyes: ['Eyes', ['#1a1310', '#5a3418', '#2f6fd0', '#2f8a4a', '#8a3ac0', '#b03028', '#5a8a9a', '#b07c20']],
+  clothes: ['Clothes', ['Shirt', 'Tunic', 'Vest', 'Long coat', 'Dress', 'Overalls', 'Jacket', 'Skirt', 'Robe', 'Hoodie']],
   top: ['Top color', CLOTH],
   legs: ['Legs color', [CLOTH[1], CLOTH[0], ...CLOTH.slice(2)]],
-  shoes: ['Shoe color', [CLOTH[2], CLOTH[0], CLOTH[1], ...CLOTH.slice(3)]]
+  shoes: ['Shoe color', [CLOTH[2], CLOTH[0], CLOTH[1], ...CLOTH.slice(3)]],
+  extra: ['Extra', ['None', 'Glasses', 'Headband', 'Earrings', 'Scarf', 'Freckles', 'Ribbon', 'Eyepatch', 'Cap', 'Sun hat']]
 };
 const cleanLook = look => Object.fromEntries(Object.entries(LOOKS).map(([k, [, list]]) => [k, Number.isInteger(look?.[k]) && look[k] >= 0 && look[k] < list.length ? look[k] : 0]));
 const looked = k => LOOKS[k][1][player.look[k] || 0];
 
 // Hair and clothes on top of the plain body. Armor covers the clothes.
-function dress({ neck, crown, hip }, hair, armor) {
+function dress({ neck, crown, hip }, hair, armor, helmet) {
   const style = looked('style'), clothes = looked('clothes'), top = looked('top'), legs = looked('legs'), skin = looked('skin');
   const { box, poly, oval, line, curve } = art;
   if (!armor) {
@@ -7862,6 +7895,10 @@ function dress({ neck, crown, hip }, hair, armor) {
     else if (clothes === 'Long coat') { poly([[-3, hip - 1.4], [-.6, hip - 1.4], [-1, -1.6], [-4.4, -2]], lit(top, -4, hip - 1, 4, 5)); poly([[.8, hip - 1.4], [3, hip - 1.4], [3.8, -2], [1.4, -1.6]], lit(top, 0, hip - 1, 4, 5)); line([[-4.2, -2.4], [-1.2, -2]], dark, .6); for (const y of [1.4, 3.2]) oval(1.6, neck + y, .42, .42, '#f0c060'); }
     else if (clothes === 'Dress') { poly([[-2.8, hip - .6], [2.8, hip - .6], [5, hip + 3.2], [1.6, hip + 3.8], [-1.6, hip + 3.4], [-5, hip + 3.4]], lit(top, -5, hip, 10, 4)); line([[-4.6, hip + 3], [4.6, hip + 2.9]], dark, .6); curve(-1, hip, -1.8, hip + 2, -2.4, hip + 3.2, dark, .4); curve(1.2, hip, 2, hip + 2, 2.6, hip + 3.2, dark, .4); }
     else if (clothes === 'Overalls') { box(-3, hip - 3, 6, 3.4, .7, lit(legs, -3, hip - 3, 6, 3)); line([[-1.8, neck + .2], [-1.8, hip - 2.6]], legs, 1); line([[1.6, neck + .2], [1.6, hip - 2.6]], legs, 1); for (const x of [-1.8, 1.6]) oval(x, hip - 2.4, .45, .45, '#f0c060'); }
+    else if (clothes === 'Jacket') { box(-.3, neck, 1.8, hip - neck, .3, '#e8e2d4'); line([[-.6, neck], [-.6, hip]], dark, .9); line([[1.7, neck], [1.7, hip]], dark, .9); line([[-.6, neck + .2], [-1.8, neck + 1.8]], tone(top, .3), .5); box(-3, hip - .9, 6, .9, .3, dark); }
+    else if (clothes === 'Skirt') { poly([[-2.9, hip - 1.4], [2.9, hip - 1.4], [4.6, hip + 2.4], [-4.6, hip + 2.4]], lit(legs, -4.6, hip, 9, 3)); box(-3, hip - 1.9, 6, 1, .4, dark); for (const x of [-1.6, .2, 2]) line([[x * .7, hip - .8], [x * 1.4, hip + 2.2]], tone(legs, -.3), .45); }
+    else if (clothes === 'Robe') { poly([[-3, neck + .2], [3, neck + .2], [3.6, hip], [4.2, -1.4], [-4.2, -1.4], [-3.6, hip]], lit(top, -4, neck, 8, 8)); box(-3.2, hip - 1.4, 6.4, 1, .4, '#c8a860'); line([[1, neck + .2], [1.3, -1.6]], dark, .7); line([[-4, -1.9], [4, -1.9]], tone(top, .3), .6); }
+    else if (clothes === 'Hoodie') { poly([[-3.6, neck - .4], [-1, neck - .2], [-1.6, neck + 2], [-3.6, neck + 1.6]], dark); box(-2, hip - 2.6, 4.4, 1.8, .5, dark); line([[.4, neck + .3], [.4, neck + 2.6]], '#e8e2d4', .4); line([[1.6, neck + .3], [1.6, neck + 2.2]], '#e8e2d4', .4); box(-3.1, hip - .7, 6.2, 1, .4, dark); }
   }
   const lock = (points) => blobPath(points, lit(hair, -6, crown - 3, 9, 11));
   if (style === 'Long') { lock([[-1.4, crown + .6], [-3.4, crown + 1], [-4.4, crown + 5], [-4, crown + 9.4], [-2.8, crown + 8.2], [-2.2, crown + 9.2], [-1.6, crown + 5], [-1.2, crown + 2]]); curve(-3, crown + 2, -3.6, crown + 5, -3, crown + 8, tone(hair, .28), .4); }
@@ -7869,9 +7906,29 @@ function dress({ neck, crown, hip }, hair, armor) {
   else if (style === 'Spiky') for (const [x, h, l] of [[-2.8, 2.4, -1], [-1, 3.4, -.4], [1, 2.8, .4], [2.6, 1.8, 1]]) poly([[x - 1, crown + .7], [x + l, crown - h], [x + 1, crown + .6]], lit(hair, x - 1, crown - h, 2, h));
   else if (style === 'Bun') { oval(-3.6, crown + .2, 1.9, 1.8, lit(hair, -5.5, crown - 1.6, 4, 4)); curve(-4.6, crown, -3.6, crown - 1.2, -2.6, crown, tone(hair, .3), .35); line([[-3.6, crown + 1.6], [-2.6, crown + .6]], '#c23a30', .5); }
   else if (style === 'Mohawk') { box(-2.9, crown, 5.8, 2.3, .8, tone(skin, -.1)); box(-2.6, crown + 1.4, 1.6, 2.4, .7, skin); blobPath([[-2.6, crown + 1], [-2.4, crown - 2.6], [-.6, crown - 3.6], [1.4, crown - 3], [2.4, crown - .4], [.8, crown + .6]], lit(hair, -3, crown - 4, 6, 5)); }
-  else if (style === 'Bald') { box(-2.7, crown - .3, 5.6, 3.6, 1.2, lit(skin, -3, crown, 6, 4)); box(-2.5, crown + 2, 1.8, 2.4, .8, skin); glint(.8, crown + .8, 1, .6); }
+  else if (style === 'Bald') { box(-2.7, crown - .3, 5.6, 3.6, 1.2, skin); box(-2.5, crown + 2, 1.8, 2.4, .8, skin); glint(.8, crown + .8, 1, .6); }
+  else if (style === 'Bob') { lock([[-1, crown - .4], [-3.6, crown + .6], [-4, crown + 4], [-3.4, crown + 6], [-1.2, crown + 5.6], [-1, crown + 3], [-.4, crown + 1.2], [2.8, crown + 1], [2.2, crown - .6]]); curve(-2.8, crown + 1.4, -3.4, crown + 3.6, -2.6, crown + 5.2, tone(hair, .28), .4); }
+  else if (style === 'Braid') { for (let i = 0; i < 5; i++) oval(-3.3 - (i % 2) * .6, crown + 3 + i * 1.5, 1.3 - i * .08, 1.1, i % 2 ? tone(hair, -.2) : hair); box(-4.4, crown + 10, 1.7, .9, .3, '#c23a30'); }
+  else if (style === 'Twin tails') { lock([[-2.4, crown + 1.4], [-4.8, crown + 2.6], [-5.6, crown + 6], [-4.4, crown + 9], [-3.4, crown + 6], [-2.6, crown + 3.6]]); lock([[-.6, crown + 2.4], [-2.2, crown + 4], [-2, crown + 7], [-.6, crown + 8.4], [-.4, crown + 5]]); box(-3.6, crown + 1.8, 1.1, 1.4, .4, '#c23a30'); }
+  else if (style === 'Curly') for (const [x, y, r] of [[-2.8, 1, 1.6], [-1, -.4, 1.7], [1.2, -.5, 1.6], [2.8, .6, 1.2], [-3.6, 2.8, 1.5], [-3.4, 4.8, 1.4], [-2.2, 6, 1.2]]) oval(x, crown + y, r, r, lit(hair, x - r, crown + y - r, r * 2, r * 2));
+  else if (style === 'Waves') { lock([[-1, crown - .5], [-3.6, crown + .8], [-4.8, crown + 3.6], [-3.8, crown + 5.6], [-5, crown + 8], [-3.4, crown + 10], [-1.6, crown + 8.6], [-2.4, crown + 6.4], [-1.2, crown + 4.6], [-1.2, crown + 2], [2.6, crown + .9], [1.8, crown - .8]]); curve(-3.4, crown + 2, -4.2, crown + 4.6, -2.8, crown + 6, tone(hair, .3), .4); curve(-3, crown + 6.6, -4.4, crown + 8, -2.6, crown + 9.4, tone(hair, .3), .4); }
+  else if (style === 'Swept') { lock([[-3.2, crown + 1.6], [-2.6, crown - 1], [.6, crown - 2.2], [4, crown - 1.4], [3.8, crown + .8], [1.4, crown + .4], [-1, crown + 1.2]]); curve(-1.8, crown, .6, crown - 1.6, 3.4, crown - .9, tone(hair, .32), .45); }
+  else if (style === 'Afro') { for (const [x, y, r] of [[0, -.8, 3.6], [-2.8, .8, 2.8], [2.2, -.2, 2.2], [-3.4, 3, 2.2]]) oval(x, crown + y, r, r * .92, lit(hair, x - r, crown + y - r, r * 2, r * 2)); for (const [x, y] of [[-2, -2], [.8, -2.6], [-4, 1.6]]) oval(x, crown + y, .5, .5, tone(hair, .25)); }
+  else if (style === 'Top knot') { oval(-.2, crown - 1.6, 1.8, 1.7, lit(hair, -2, crown - 3.3, 4, 4)); box(-1.3, crown - .7, 2.2, .8, .3, '#c23a30'); }
+  // the finishing touch; hats and ribbons make way for a helmet
+  const extra = looked('extra'), ey = crown + 2.25;
+  if (extra === 'Glasses') { for (const x of [.4, 2.3]) { line([[x, ey - .4], [x + 1.4, ey - .4], [x + 1.4, ey + 1.5], [x, ey + 1.5], [x, ey - .4]], '#20161a', .5); } line([[-1.4, ey + .2], [.4, ey]], '#20161a', .5); }
+  else if (extra === 'Freckles') for (const [x, y] of [[.4, 3.6], [1.4, 3.9], [2.5, 3.5]]) oval(x, crown + y, .3, .3, 'rgba(140,70,40,.75)');
+  else if (extra === 'Eyepatch') { box(.6, ey - .4, 2, 1.9, .5, '#14101a'); line([[-2.4, crown + 1], [1, ey - .2]], '#14101a', .5); }
+  else if (extra === 'Earrings') oval(-1, crown + 4.2, .6, .8, '#f0c860');
+  else if (extra === 'Scarf') { box(-2.8, neck - .5, 5.8, 1.6, .7, lit(top, -3, neck - .5, 6, 2)); poly([[-2.4, neck + .8], [-.8, neck + .8], [-1.4, neck + 4], [-3, neck + 3.6]], tone(top, -.2)); }
+  if (helmet) return;
+  if (extra === 'Headband') { box(-3, crown + .7, 6.2, .9, .3, top); poly([[-3, crown + 1], [-4.6, crown + 2.4], [-3.4, crown + 2.6]], tone(top, -.2)); }
+  else if (extra === 'Ribbon') { poly([[-2.6, crown + .2], [-4.6, crown - 1.6], [-4.4, crown + 1]], top); poly([[-2.6, crown + .2], [-1, crown - 2], [-.4, crown + .2]], top); oval(-2.6, crown + .1, .7, .7, tone(top, -.3)); }
+  else if (extra === 'Cap') { blobPath([[-3.2, crown + 1.2], [-2.8, crown - 1.2], [.2, crown - 2], [2.8, crown - .8], [3.2, crown + 1.2]], lit(top, -3, crown - 2, 6, 3.4)); box(1.6, crown + .5, 3.4, .8, .3, tone(top, -.3)); }
+  else if (extra === 'Sun hat') { poly([[-2.6, crown + .4], [-1.8, crown - 2.4], [2, crown - 2.4], [2.8, crown + .4]], '#d8bc74'); box(-4.8, crown + .2, 9.8, 1, .4, '#e8cc84'); box(-2.4, crown - .5, 5, .8, .2, top); }
 }
-const lookColors = () => ({ skin: looked('skin'), hair: looked('hair'), eyes: looked('eyes'), shirt: looked('top'), pants: looked('legs'), boot: looked('shoes') });
+const lookColors = () => ({ build: player.look.build || 0, facial: looked('facial'), skin: looked('skin'), hair: looked('hair'), eyes: looked('eyes'), shirt: looked('top'), pants: looked('legs'), boot: looked('shoes') });
 
 function paintPreview() {
   const g = $('preview').getContext('2d');
@@ -7892,10 +7949,220 @@ function renderLooks() {
   ]));
 }
 $('openLooks').onclick = () => { $('menu').style.display = 'none'; $('looks').style.display = 'flex'; renderLooks(); };
+// ---------- The wiki ----------
+// Every page is put together from the game's own tables, so numbers and recipes are always the ones in play.
+const WIKI_CATS = [
+  ['start', 'Getting started'], ['mech', 'Mechanics'], ['weapons', 'Weapons'], ['tools', 'Tools'], ['armor', 'Armor'], ['charms', 'Charms'],
+  ['travel', 'Travel'], ['pets', 'Pets'], ['potions', 'Potions and food'], ['stations', 'Furniture and stations'], ['blocks', 'Blocks'],
+  ['materials', 'Materials and ores'], ['enemies', 'Enemies'], ['bosses', 'Bosses'], ['summon', 'Summoning items'], ['places', 'Places'], ['people', 'People']
+];
+const WIKI_GROUPS = [['Guides', ['start', 'mech']], ['Items', ['weapons', 'tools', 'armor', 'charms', 'travel', 'pets', 'potions', 'stations', 'blocks', 'materials']], ['Creatures', ['enemies', 'bosses', 'summon', 'people']], ['World', ['places']]];
+let wikiPages = null, wikiTrail = [], wikiSpoil = false;
+const wikiName = k => cap(k);
+const percent = chance => (chance * 100 >= 1 ? Math.round(chance * 100) : (chance * 100).toFixed(1)) + '%';
+function wikiPortrait(paint, scale) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  stamp(paint, 64, 112, false, false, c.getContext('2d'), scale);
+  return c;
+}
+function buildWiki() {
+  const pages = new Map();
+  const add = (id, cat, title, more) => { const page = { id, cat, title, stats: [], text: [], recipes: [], used: [], sources: [], spoiler: false, ...more }; pages.set(id, page); return page; };
+  const gearPage = key => { // where a found piece of gear has its page
+    const [head, a, b] = key.split(':');
+    return head === 'u' ? 'u:' + a : head === 'a' ? 'set:' + b : head === 'c' ? 'c:' + a : head === 'p' ? 'p:' + a : head === 'f' ? 'f:' + a : head + ':' + a;
+  };
+  // materials, blocks and things you hold
+  const POTIONS = [POTION, ORE_POTION, WARD_POTION, BREATH_POTION, FRUIT], TOOLS = [RECALL, WAYSTONE, COMPASS, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET], STATIONS = [TABLE, ANVIL, ENCHANTER, PRINTER, FUSER, BED, ...CHESTS];
+  for (const id of new Set([...ITEMS, ...ORES, METEOR, ALLOY, CORE])) {
+    if (!TILES[id]) continue;
+    const cat = LURE_IDS.includes(id) ? 'summon' : POTIONS.includes(id) ? 'potions' : TOOLS.includes(id) ? 'tools' : id === ROPE ? 'travel' : id === ARROW ? 'weapons' : STATIONS.includes(id) ? 'stations' : ORES.includes(id) || [METEOR, ALLOY, CORE].includes(id) ? 'materials' : PLACEABLE.includes(id) ? 'blocks' : 'materials';
+    const page = add('i:' + id, cat, TILES[id].name, { icon: () => icon(id), tile: id });
+    if (ITEM_NOTES[id]) page.text.push(ITEM_NOTES[id]);
+    if (TILES[id].tier) page.stats.push(['Needs', NEEDS[TILES[id].tier]]);
+    if (id === FRUIT) page.stats.push(['Heals', FRUIT_HEAL + ' health']);
+    if (id === POTION) page.stats.push(['Heals', POTION_HEAL + ' health']);
+    if (SELL[id]) page.stats.push(['Trader pays', SELL[id] >= 1 ? SELL[id] + ' gold' : '1 gold for 4']);
+    if ([METEOR, ALLOY, CORE, ...LURE_IDS].includes(id)) page.spoiler = true;
+  }
+  const ORE_WHERE = { [COPPER]: 'Found from the start, in the rock below the soil.', [TIN]: 'Found from the start, in the rock below the soil.', [IRON]: 'Found from the start, in the rock below the soil.',
+    [SILVER]: 'Appears after your first great foe falls, thickest in the second layer.', [GOLD]: 'Appears after your first great foe falls, thickest in the second layer.',
+    [COBALT]: 'Appears once a keeper of the upper pockets falls, thickest in the third layer.', [JADE]: 'Appears once a keeper of the upper pockets falls, thickest in the third layer.',
+    [EMBER]: 'Appears once a keeper of the middle pockets falls, deep down.', [VOID]: 'Appears once the deepest keeper falls, in the lowest layers.', [METEOR]: 'Mined from asteroids far above the world.' };
+  for (const [id, text] of Object.entries(ORE_WHERE)) pages.get('i:' + id)?.sources.push(text);
+  // forged weapons and tools
+  PICKS.forEach((g, i) => { const page = add('pick:' + i, 'tools', g.name, { icon: () => pickIcon(i) }); page.stats.push(['Digging speed', '×' + g.speed], ['Reach', g.reach + ' blocks'], ['Breaks', TIER_TEXT[g.tier]]); if (!i) page.sources.push('You start with one.'); if (g.ore === METEOR) page.spoiler = true; });
+  SWORDS.forEach((w, i) => { const page = add('sword:' + i, 'weapons', w.name, { icon: () => swordIcon(w) }); page.stats.push(['Kind', 'Sword'], ['Damage', w.damage]); if (w.note) page.stats.push(['Power', cap(w.note)]); if (!i) page.sources.push('You start with one.'); if (w.ore === METEOR) page.spoiler = true; });
+  BOWS.forEach((w, i) => { if (!w) return; const page = add('bow:' + i, 'weapons', w.name, { icon: () => gearIcon('bow', w.color) }); page.stats.push(['Kind', 'Bow'], ['Damage', w.damage], ['Uses', 'Arrows']); if (i === 5) page.spoiler = true; });
+  WANDS.forEach((w, i) => { if (!w) return; const page = add('wand:' + i, 'weapons', w.name, { icon: () => gearIcon('wand', w.color) }); page.stats.push(['Kind', 'Wand'], ['Damage', w.damage], ['Mana per cast', w.cost]); if (w.note) page.stats.push(['Power', cap(w.note)]); if (i === 4) page.spoiler = true; });
+  Object.entries(UNIQUES).forEach(([key, w], i) => { const page = add('u:' + key, 'weapons', w.name, { icon: () => swordIcon(w), spoiler: i >= 6 }); page.stats.push(['Kind', 'Relic sword'], ['Damage', w.damage], ['Power', cap(w.note)]); page.text.push('A relic sword. It cannot be forged, only found. Three relic swords can be fused into one at a fusion forge.'); });
+  ARMOR.forEach((a, t) => { if (!a) return; const page = add('set:' + t, 'armor', a.name, { icon: () => gearIcon('body', a.color), spoiler: a.ore === METEOR });
+    for (const part of PART_KEYS) page.stats.push([PARTS[part].label, 'Defense ' + defPoints(t, part)]);
+    page.stats.push(['Full set', 'Defense ' + PART_KEYS.reduce((n, k) => n + defPoints(t, k), 0)], ['Set bonus', SET_BONUS[t].name + ': ' + SET_BONUS[t].note]);
+    page.text.push('Three pieces, worn from the Items screen. A point of defense takes 1% off the damage you suffer. Wearing all three of one set gives its bonus.'); });
+  for (const [key, c] of Object.entries(CHARMS)) { const page = add('c:' + key, 'charms', c.name, { icon: () => charmIcon(key), spoiler: ['graviton', 'plating'].includes(key) }); page.stats.push(['Effect', cap(c.note)]); page.text.push('A charm. You can wear up to ' + WORN + ' at once.'); }
+  for (const p of POCKETS) pages.get('c:' + p.key)?.sources.push('In a chest in ' + p.name + '.');
+  for (const p of POCKETS) pages.get('u:' + p.sword)?.sources.push('In a chest in ' + p.name + '.');
+  for (const [key, f] of Object.entries(FLIGHT)) { const page = add('f:' + key, 'travel', f.name, { icon: () => flightIcon(key) }); page.text.push(f.note); page.stats.push(['Kind', f.hover ? 'Hoverboard' : 'Jetpack'], ['Fuel', f.time > 100 ? 'Never runs out' : f.time + ' seconds']); }
+  for (const [key, m] of Object.entries(MOUNTS)) { const page = add('m:' + key, 'travel', m.name, { icon: () => mountIcon(key) }); page.text.push(m.note); page.stats.push(['Kind', 'Mount'], ['Riding', m.about]); }
+  for (const [key, q] of Object.entries(PETS)) { const page = add('p:' + key, 'pets', q.name, { icon: () => petIcon(key) }); page.stats.push(['Attack', cap(q.note)], ['While following', cap(q.boost)]); page.text.push('A companion that fights beside you. One follows you at a time.'); page.sources.push('Rarely found. Pets only come to someone who has finished ' + PET_QUESTS + ' quests.'); }
+  // recipes, both ways round
+  const madeBy = r => r.mount ? 'm:' + r.mount : r.charm ? 'c:' + r.charm : r.piece ? 'set:' + r.piece.split(':')[1] : r.bow ? 'bow:' + r.bow : r.wand ? 'wand:' + r.wand : r.flight ? 'f:' + r.flight : r.pick ? 'pick:' + r.pick : r.sword ? 'sword:' + r.sword : 'i:' + r.gives;
+  for (const r of RECIPES) {
+    const made = pages.get(madeBy(r));
+    if (!made) continue;
+    made.recipes.push(r);
+    for (const [id] of cost(r)) { const part = pages.get('i:' + id); if (part && !part.used.includes(made.id)) part.used.push(made.id); }
+  }
+  // the creatures, and what they leave
+  const drops = (page, mats, gear, sure) => {
+    const rows = [];
+    for (const m of mats) { const to = 'i:' + m[0], range = sure ? m[1] + ' to ' + m[2] : m[2] === m[3] ? '' + m[2] : m[2] + ' to ' + m[3]; rows.push([to, range + (sure ? '' : ' · ' + percent(m[1]))]); pages.get(to)?.sources.push({ from: page.id, odds: sure ? 'always' : percent(m[1]) }); }
+    for (const [key, chance] of gear) { const to = gearPage(key); if (!pages.has(to)) continue; rows.push([to, (key[0] === 'a' ? PARTS[key.split(':')[1]].label + ' · ' : '') + percent(chance)]); pages.get(to).sources.push({ from: page.id, odds: (key[0] === 'a' ? PARTS[key.split(':')[1]].label.toLowerCase() + ', ' : '') + percent(chance) }); }
+    page.drops = rows;
+  };
+  const habit = { hop: 'Hops toward you.', fly: 'Flies at you.', walk: 'Walks you down.', strafe: 'Circles and fires short bursts.', dive: 'Lines up, then dives.' };
+  for (const [kind, k] of Object.entries(KINDS)) {
+    if (kind === 'pylon') continue;
+    const late = k.space || k.tree || ['sentinel', 'crossbow', 'hound', 'mage', 'specter'].includes(kind), name = k.name || wikiName(kind);
+    const portrait = k.space ? null : () => wikiPortrait(() => paintMob(makeMob(kind, 0, 0, false), 0), Math.min(10, 11 / Math.max(k.h, k.w)));
+    const page = add('e:' + kind, 'enemies', name, { portrait, icon: () => icon(k.space ? CORE : LOOT[kind].mats[0][0]), spoiler: late });
+    const homes = POCKETS.filter(p => p.mob === kind).map(p => p.name);
+    const where = homes.length ? homes[0] : k.space ? 'Outer space' : k.tree ? 'The Heartwood' : late ? 'The Sunken Citadel' : { slime: 'The surface and caves', bat: 'Caves', brute: 'Caves', shade: 'The surface at night', raider: 'Raids on your home' }[kind] || 'Caves';
+    page.stats.push(['Found in', where], ['Health', k.hp], ['Damage', k.damage], ['Gold', k.gold]);
+    if (habit[k.ai]) page.text.push(k.shoot ? 'Keeps its distance and shoots.' : k.ghost ? 'Drifts through walls toward you.' : habit[k.ai]);
+    page.text.push('Health, damage and gold shown are the starting values. In play they are higher in deeper and later places, and rise as great foes fall.');
+    if (LOOT[kind]) drops(page, LOOT[kind].mats, LOOT[kind].gear, false);
+  }
+  const BOSSES = [['root', 'The Rootbound', BOSS_HP, 'Waits in the first lair.'], ...Object.entries(KEEPERS).map(([k, v]) => [k, v.name, v.hp, 'Keeps the hall at the heart of ' + POCKETS.find(p => p.key === k).name + '.']),
+    ['warden', 'The Hollow Warden', 1100, 'Waits at the bottom of the world.'], ['unburied', 'The Unburied', 2400, 'Called under the open sky.'], ['ufo', 'The Visitor', 4200, 'Comes to the top deck of the station.']];
+  for (const [key, name, hp, where] of BOSSES) {
+    const page = add('b:' + key, 'bosses', name, { icon: () => icon(LURE[key]), spoiler: true });
+    page.stats.push(['Kind', 'Boss'], ['Health', hp], ['Where', where], ['Summon again with', { to: 'i:' + LURE[key] }]);
+    page.text.push('Once beaten, a boss can be called back with its summoning item.');
+    if (BOSS_LOOT[key]) drops(page, BOSS_LOOT[key].mats, BOSS_LOOT[key].gear, true);
+    const lure = pages.get('i:' + LURE[key]);
+    if (lure) { lure.stats.push(['Calls', { to: page.id }]); lure.text.unshift(LURES[key].note); }
+  }
+  pages.get('u:thorn')?.sources.push('Left by the Rootbound the first time it falls.');
+  for (const [id] of GOODS) pages.get('i:' + id)?.sources.push('Sold by the trader, on some days.');
+  // places
+  const place = (key, title, id, text, spoiler) => add('at:' + key, 'places', title, { icon: () => icon(id), text, spoiler });
+  place('surface', 'The surface', DIRT, ['Grass, woods and open sky. Calm by day; more dangerous after dark. Trees give wood, and bushes grow fruit.']);
+  place('caves', 'The caves', STONE, ['Below the soil the rock runs in five layers. Each one is darker, holds richer ore and breeds tougher, quicker creatures than the last.', 'Rock you have not been near stays unseen. Watch for drowning, lava and long falls.']);
+  for (const p of POCKETS) place(p.key, p.name, p.ground, ['A great pocket in the rock with its own creatures, its own chests and a hall at its heart.', { row: ['Creature', 'e:' + p.mob] }, { row: ['Relic sword', 'u:' + p.sword] }, { row: ['Charm', 'c:' + p.key] }], false);
+  place('citadel', 'The Sunken Citadel', BRICK, ['A vast fortress in the deep, with vaults, traps and its own garrison. Its relic swords are found nowhere else.'], true);
+  place('heartwood', 'The Heartwood', PLANK, ['A hollow tree fortress that climbs to the sky. It is dark, winding and full of things that watch from the walls.'], true);
+  place('space', 'Outer space', METEOR, ['A still field of asteroids above the world, with a silent station in its middle. You fall more slowly here.'], true);
+  // people
+  const person_ = (key, title, text, paint) => add('n:' + key, 'people', title, { icon: paint, portrait: paint, text });
+  person_('trader', 'The trader', ['Buys what you find and sells a few goods, which change from day to day. Anything sold can be bought back. The trader also has work for you.'], () => wikiPortrait(() => { const was = trader; trader = { dir: 0, x: 0 }; try { paintTrader(0); } finally { trader = was; } }, 7));
+  person_('pip', 'Pip Marlowe', ['A traveller you may meet on the road. Stop and talk.'], () => wikiPortrait(() => { const was = guide; guide = { dir: 0, x: 0 }; try { paintPip(0); } finally { guide = was; } }, 7));
+  person_('bruna', 'Bruna Coppervein', ['A smith with strong opinions and a loud hobby. Talk to her when you find her.'], () => wikiPortrait(() => { const was = smith; smith = { dir: 0, x: 0 }; try { paintSmith(0); } finally { smith = was; } }, 7));
+  person_('aldous', 'Sir Aldous Crumb', ['A knight of long service and uncertain memory.'], () => wikiPortrait(() => { const was = sir; sir = { dir: 0, x: 0 }; try { paintSir(0); } finally { sir = was; } }, 7));
+  // guides
+  const tip = (cat, key, title, id, text) => add(cat + ':' + key, cat, title, { icon: () => icon(id), text });
+  tip('start', 'first', 'Your first day', PLANK, ['Cut down a tree for wood and dig some stone.', 'Make a crafting table, then stand near it to make most other things. An anvil is needed for metal gear.', 'Build shelter before night, and place a bed: you wake there if you fall.', 'Dig down for copper, tin and iron, and make a better pickaxe first.']);
+  tip('start', 'controls', 'Controls', ROPE, ['The left stick walks. Push up to climb a rope, down to drop through a platform.', 'The right stick aims the cursor; the action buttons dig, strike, shoot or place with whatever is held.', 'Tap a slot on the hotbar to hold it. The hammer button opens crafting and the pack button your items.']);
+  tip('start', 'survive', 'Staying alive', POTION, ['Fruit, potions and hearts restore health. Healing items share a short cooldown.', 'Wear armor, and watch your breath under water.', 'If you fall in battle you lose a quarter of the gold you carry.']);
+  tip('mech', 'craft', 'Crafting', TABLE, ['Open the hammer button. Recipes can be searched by name, group or material, and filtered to what you can make now.', { row: ['Stations', 'i:' + TABLE] }, { row: ['Metal gear', 'i:' + ANVIL] }]);
+  tip('mech', 'time', 'Day and night', BED, ['A day lasts ' + Math.round(DAY / 60) + ' minutes and a night ' + Math.round(NIGHT / 60) + '. More creatures roam after dark, and some homes get raided.', 'Sleeping in a bed skips to morning.']);
+  tip('mech', 'ench', 'Enchanting', ENCHANTER, ['At an enchanting table you can put a random power on your weapon, pickaxe or yourself. Gear found in the world may already carry one.',
+    ...Object.values(ENCHANTS).flatMap(e => [e.label + ': ' + Object.values(e.list).map(v => v[0] + ' (' + v[2] + ')').join(', ') + '.'])]);
+  tip('mech', 'ore', 'Ore and progress', IRON, ['Copper, tin and iron can be found from the start. Each great foe you beat wakes richer ore in the rock, and also makes the creatures of the world a little tougher.']);
+  return pages;
+}
+// A link to another page, or plain words where there is none.
+function wikiLink(id) {
+  const page = wikiPages.get(id);
+  if (!page) return el('span', { textContent: '?' });
+  return el('button', { className: 'link', textContent: page.spoiler && !wikiSpoil ? '(spoiler)' : page.title, onclick: () => wikiGo('page', id) });
+}
+function wikiEntry(id, sub) {
+  const page = wikiPages.get(id), hidden = page.spoiler && !wikiSpoil;
+  const words = el('span', {}, hidden ? 'Hidden: spoiler' : page.title);
+  if (sub && !hidden) words.append(el('small', { textContent: sub }));
+  return el('button', { className: 'entry', onclick: () => wikiGo('page', id) }, hidden ? icon(BEDROCK) : page.icon(), words);
+}
+const wikiTable = rows => el('table', {}, el('tbody', {}, ...rows.map(([label, value]) => el('tr', {}, el('td', {}, label), el('td', {}, value?.to ? wikiLink(value.to) : String(value))))));
+const wikiSummary = page => page.stats.slice(0, 2).map(([k, v]) => v?.to ? '' : k + ': ' + v).filter(Boolean).join(' · ');
+function wikiArticle(page) {
+  const out = [el('h2', { textContent: page.title })];
+  if (page.spoiler && !wikiSpoil) {
+    out.push(el('p', { textContent: 'This page is about something you may not have found yet.' }), el('button', { textContent: 'Show spoilers', onclick: () => { wikiSpoil = true; renderWiki(); } }));
+    return out;
+  }
+  const cat = WIKI_CATS.find(c => c[0] === page.cat);
+  out.push(el('p', {}, 'Category: ', el('button', { className: 'link', textContent: cat[1], onclick: () => wikiGo('cat', cat[0]) })));
+  if (page.stats.length || page.portrait) out.push(el('div', { className: 'box' }, el('div', { className: 'portrait' }, page.portrait ? page.portrait() : page.icon()), wikiTable(page.stats)));
+  for (const t of page.text) out.push(t.row ? wikiTable([[t.row[0], { to: t.row[1] }]]) : el('p', { textContent: t }));
+  if (page.recipes.length) {
+    out.push(el('h3', { textContent: 'Crafting' }));
+    for (const r of page.recipes) {
+      const table = el('table', {}, el('tbody', {},
+        el('tr', {}, el('td', {}, 'Makes'), el('td', {}, recipeName(r))),
+        el('tr', {}, el('td', {}, 'Made at'), el('td', {}, r.at ? wikiLink('i:' + r.at) : 'By hand')),
+        el('tr', {}, el('td', {}, 'Needs'), el('td', {}, ...cost(r).flatMap(([id, n]) => [el('div', {}, n + ' × ', wikiLink('i:' + id))])))));
+      out.push(el('div', { className: 'box' }, table));
+    }
+  }
+  if (page.sources.length) {
+    out.push(el('h3', { textContent: 'Where to get it' }));
+    const seen = new Set();
+    for (const src of page.sources) {
+      const key = src.from ? src.from + src.odds : src;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(el('p', {}, ...(src.from ? ['Dropped by ', wikiLink(src.from), ' (' + src.odds + ')'] : [src])));
+    }
+  }
+  if (page.drops?.length) {
+    out.push(el('h3', { textContent: 'Drops' }));
+    out.push(el('div', { className: 'box' }, el('table', {}, el('tbody', {}, ...page.drops.map(([to, odds]) => el('tr', {}, el('td', {}, wikiLink(to)), el('td', {}, odds)))))));
+  }
+  if (page.used.length) { out.push(el('h3', { textContent: 'Used in' })); for (const id of page.used) out.push(wikiEntry(id)); }
+  const near = [...wikiPages.values()].filter(q => q.cat === page.cat), at = near.indexOf(page);
+  const also = [near[at - 1], near[at + 1]].filter(Boolean);
+  if (also.length) { out.push(el('h3', { textContent: 'See also' })); for (const q of also) out.push(wikiEntry(q.id)); }
+  return out;
+}
+function wikiFront() {
+  const tiles = { start: PLANK, mech: ENCHANTER, weapons: null, tools: null, armor: null, charms: null, travel: ROPE, pets: null, potions: POTION, stations: TABLE, blocks: DIRT, materials: IRON, enemies: GEL, bosses: BEDROCK, summon: LURE.root, places: STONE, people: COIN };
+  const art = { weapons: () => swordIcon(SWORDS[3]), tools: () => pickIcon(3), armor: () => gearIcon('body', ARMOR[2].color), charms: () => charmIcon('jungle'), pets: () => petIcon('fox') };
+  const out = [el('h2', { textContent: 'Welcome to the Strataria Wiki' }), el('p', { textContent: wikiPages.size + ' pages on what to make, what to fight and where to go.' })];
+  for (const [label, cats] of WIKI_GROUPS) out.push(el('h3', { textContent: label }), el('div', { className: 'tiles' }, ...cats.map(c => el('button', { className: 'tile', onclick: () => wikiGo('cat', c) }, art[c] ? art[c]() : icon(tiles[c]), WIKI_CATS.find(x => x[0] === c)[1]))));
+  const box = el('input', { type: 'checkbox', checked: wikiSpoil, onchange: e => { wikiSpoil = e.target.checked; renderWiki(); } });
+  out.push(el('label', {}, box, 'Show spoilers (bosses and late places)'));
+  return out;
+}
+function renderWiki() {
+  const want = $('wikiSearch').value.trim().toLowerCase(), [kind, key] = wikiTrail.at(-1) || ['front'];
+  let out;
+  if (want) {
+    const found = [...wikiPages.values()].filter(p => (wikiSpoil || !p.spoiler) && (p.title.toLowerCase().includes(want) || WIKI_CATS.find(c => c[0] === p.cat)[1].toLowerCase().includes(want)));
+    found.sort((a, b) => b.title.toLowerCase().startsWith(want) - a.title.toLowerCase().startsWith(want));
+    out = [el('h2', { textContent: 'Search' }), ...found.slice(0, 60).map(p => wikiEntry(p.id, wikiSummary(p)))];
+    if (!found.length) out.push(el('p', { textContent: 'No page matches that.' + (wikiSpoil ? '' : ' Spoiler pages are left out.') }));
+  } else if (kind === 'cat') {
+    const list = [...wikiPages.values()].filter(p => p.cat === key), shownList = list.filter(p => wikiSpoil || !p.spoiler), left = list.length - shownList.length;
+    out = [el('h2', { textContent: WIKI_CATS.find(c => c[0] === key)[1] }), ...shownList.map(p => wikiEntry(p.id, wikiSummary(p)))];
+    if (left) out.push(el('p', { textContent: left + (left === 1 ? ' page is' : ' pages are') + ' hidden as spoilers.' }), el('button', { textContent: 'Show spoilers', onclick: () => { wikiSpoil = true; renderWiki(); } }));
+  } else if (kind === 'page') out = wikiArticle(wikiPages.get(key));
+  else out = wikiFront();
+  $('wikiBody').replaceChildren(...out);
+  $('wikiBack').style.visibility = wikiTrail.length || want ? 'visible' : 'hidden';
+}
+function wikiGo(kind, key) { wikiTrail.push([kind, key]); $('wikiSearch').value = ''; $('wikiSearch').blur(); renderWiki(); $('wikiBody').scrollTop = 0; }
+$('openWiki').onclick = () => { wikiPages ||= buildWiki(); wikiTrail = []; $('wikiSearch').value = ''; $('menu').style.display = 'none'; $('wiki').style.display = 'flex'; renderWiki(); $('wikiBody').scrollTop = 0; };
+$('wikiClose').onclick = () => { $('wiki').style.display = 'none'; $('menu').style.display = 'flex'; };
+$('wikiBack').onclick = () => { if ($('wikiSearch').value) $('wikiSearch').value = ''; else wikiTrail.pop(); renderWiki(); $('wikiBody').scrollTop = 0; };
+$('wikiSearch').oninput = () => { renderWiki(); $('wikiBody').scrollTop = 0; };
 $('closeLooks').onclick = () => { $('looks').style.display = 'none'; saveNow(); };
 $('randomLook').onclick = () => {
   // fantasy skin tones are for choosing on purpose
   for (const [key, [, list]] of Object.entries(LOOKS)) player.look[key] = Math.floor(Math.random() * (key === 'skin' ? 7 : list.length));
+  if (player.look.build !== 1 || Math.random() < .5) player.look.facial = 0;
+  if (Math.random() < .5) player.look.extra = 0;
   changed(); renderLooks();
 };
 
@@ -7954,11 +8221,15 @@ function person(o) {
   const far = tone(o.pants, -.18);
   if (o.air) { leg(-.8, -1.6, .8, far); leg(.8, 1.3, 0, o.pants); }
   else { leg(-.8, step ? step[0] : -1, 0, far); leg(.8, step ? step[1] : 1, 0, o.pants); }
-  // body
-  box(-half, neck, wide, hip - neck + .7, .7, lit(o.shirt, -half, neck, wide, hip - neck));
+  // body: straight, broad in the shoulder, or nipped in at the waist
+  const cloth = lit(o.shirt, -half, neck, wide, hip - neck);
+  if (o.build === 1) art.poly([[-3.7, neck], [3.5, neck], [2.6, hip + .7], [-2.7, hip + .7]], cloth);
+  else if (o.build === 2) { art.poly([[-2.6, neck], [2.6, neck], [1.9, neck + 2.9], [3, hip + .7], [-3, hip + .7], [-1.9, neck + 2.9]], cloth); oval(1.3, neck + 1.7, 1.3, 1, tone(o.shirt, .12)); }
+  else box(-half, neck, wide, hip - neck + .7, .7, cloth);
   P('rgba(0,0,0,.22)', -half + .3, hip - .6, wide - .6, .7);
   // head
-  box(-2.5, crown, 5.4, head + .35, 1, lit(o.skin, -2.5, crown, 5.4, head));
+  box(-2.5, crown, 5.4, head + .35, 1, o.skin);
+  P('rgba(255,255,255,.14)', .4, crown + .5, 2.2, 1); P('rgba(90,30,20,.1)', -2.3, crown + head - .5, 4.8, .6);
   P(o.skin, 2.5, snap(crown + head * .55), 1, 1);
   // hair: a cap with a ragged lower edge
   const g = padPen;
@@ -7970,7 +8241,11 @@ function person(o) {
   const ey = snap(crown + head * .45);
   if (!o.blink) { P(o.eyes || '#1a1310', 1, ey, 1, 1.5); P('#fff', 1.5, ey, .5, .5); }
   else P(tone(o.skin, -.45), 1, ey + .5, 1.5, .5);
-  P(tone(o.skin, -.35), 1, snap(crown + head * .83), 1.5, .5);
+  if (o.build === 1) P(tone(o.hair, -.15), .8, ey - .7, 1.8, .5);
+  else if (o.build === 2) { P('#1a1014', .5, ey - .4, 1.8, .45); P('#1a1014', .2, ey - .8, .6, .45); P('rgba(226,90,110,.3)', .9, ey + 1.8, 1.3, .7); }
+  const mouth = snap(crown + head * .84);
+  P(o.build === 2 ? '#b8505e' : tone(o.skin, -.22), 1.5, mouth, 1, .5);
+  if (o.facial && o.facial !== 'None') facialHair(o, crown, mouth);
   o.clothe?.(body);
   // near arm: swinging, or stretched out to strike
   if (o.noArms) return body;
@@ -7984,6 +8259,16 @@ function person(o) {
 
 // Creatures, each painted to fill the same space it always has.
 const eyeDot = (x, y, r = .55, color = '#1a1310') => { P(color, snap(x - .5), snap(y - .5), 1, 1.5); P('#fff', snap(x), snap(y - .5), .5, .5); };
+// Whiskers, only for those who ask for them.
+function facialHair({ facial, hair }, crown, mouth) {
+  const deep = tone(hair, -.12), { poly } = art;
+  if (facial === 'Stubble') { padPen.globalAlpha = .38; poly([[-1, crown + 3.4], [.6, mouth - .5], [2.9, mouth - .5], [2.9, crown + 5.3], [-.4, crown + 5.3]], hair); padPen.globalAlpha = 1; }
+  if (facial === 'Mustache' || facial === 'Goatee' || facial === 'Beard' || facial === 'Long beard') { P(hair, .7, mouth - .9, 2.6, .8); P(deep, .5, mouth - .4, .6, .9); }
+  if (facial === 'Goatee') poly([[.8, mouth + .6], [3, mouth + .6], [2.6, crown + 6], [1.6, crown + 6.2]], hair);
+  if (facial === 'Beard') poly([[-1.6, crown + 2.6], [.2, mouth - .2], [1, mouth + .7], [3.1, mouth + .6], [2.8, crown + 6], [.6, crown + 6.2], [-1.4, crown + 4.6]], hair);
+  if (facial === 'Long beard') { poly([[-1.6, crown + 2.6], [.2, mouth - .2], [1, mouth + .7], [3.2, mouth + .6], [3, crown + 7], [1.8, crown + 9], [-.2, crown + 6.6], [-1.6, crown + 4.6]], hair); P(deep, 1.3, crown + 6, .6, 1.8); }
+  if (facial === 'Sideburns') poly([[-1.5, crown + 1.8], [-.4, crown + 1.8], [-.3, crown + 4], [.7, crown + 4.8], [-.9, crown + 4.8]], hair);
+}
 function blobPath(points, style) { // a smooth closed outline
   const g = padPen, n = points.length, mid = i => [(points[i % n][0] + points[(i + 1) % n][0]) / 2, (points[i % n][1] + points[(i + 1) % n][1]) / 2];
   g.fillStyle = style; g.beginPath(); g.moveTo(...mid(n - 1));
@@ -8275,7 +8560,7 @@ function paintPlayer(now) {
     behind: ({ neck }) => { if (chest) cloak(art, chest, neck, walk === undefined ? (player.grounded ? Math.sin(now / 700) * .3 : 1.8) : 1.2 + (walk % 2) * .6); },
     clothe: body => {
       const { neck, crown, hip } = body;
-      dress(body, look.hair, chest);
+      dress(body, look.hair, chest, head);
       if (chest) chestplate(art, chest, neck, hip);
       if (legs) for (const x of walk === undefined ? [-1, 1] : [[-1, 1], [0, 0], [1, -1], [0, 0]][walk]) if (player.grounded) greave(art, legs, x, 0);
       if (head) helm(art, head, neck, crown);
@@ -11705,6 +11990,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 47, notes: ['New: a wiki. Open the menu and tap Wiki to look up items, recipes, creatures and places.', 'The character screen has a body choice, facial hair, more hair, outfits, extras and colors, and the default face no longer looks bearded.', 'Enemies in outer space are far fewer, weaker and slower to attack.', 'Fireflies and other drifting effects are much lighter.'] },
   { n: 46, notes: ['A new look for the world: the ground and rock have been repainted with far more depth and detail, with roots, stalactites and icicles under cave ceilings.', 'The land behind you and the caverns behind the caves now move in layers, and cave walls open onto them.', 'Fireflies at night, mist in the mornings, butterflies and falling leaves by day, and dripping water, drifting dust and embers underground.'] },
   { n: 45, notes: ['Fixed: meteor armor disappearing when the game reloaded. If you had built a 3D printer, the full set has been given back to you.', 'Fixed: things arranged on the later backpack pages moving after a reload.'] },
   { n: 44, notes: ['Enemies in outer space hit less hard and fall sooner.', 'Thrown blades from swords are far bigger, in the sword’s own colour, and stronger swords throw them faster and more often.', 'Fixed: shots and thrown blades vanishing high in the Heartwood and in space.'] },
