@@ -4346,11 +4346,11 @@ function apply(w, p) {
   if (w.v < 7 && hits(player.x, player.y)) spawn();
 }
 
-let dirty = false, saveTimer = 0, canSave = true;
+let dirty = false, saveTimer = 0, canSave = true, loaded = false;
 function changed() { dirty = true; if (!saveTimer) saveTimer = setTimeout(saveNow, 2000); }
 function saveNow() {
   clearTimeout(saveTimer); saveTimer = 0;
-  if (!canSave) return;
+  if (!canSave || !loaded) return;
   try {
     localStorage.setItem(worldKey(slot), JSON.stringify(worldData()));
     localStorage.setItem(SAVE_PLAYER, JSON.stringify(playerData()));
@@ -12122,7 +12122,7 @@ function widenBeds() {
 }
 function enterWorld() {
   if (tree?.grown && player.y < SPACE_Y && hits(player.x, player.y)) { const [x, y] = dockSpot(); player.x = x + 2.5 - PW / 2; player.y = y + 1 - PH - .001; } // a new rock drifted in where you stood
-  perches = []; player.softLand = player.y + PH < surface[Math.floor(player.x + PW / 2)] - 8; player.asleep = null; player.oreSight = player.ward = player.gills = player.under = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); scanTraps(); shedLeaves(); forgetArt(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); }
+  perches = []; player.softLand = player.y + PH < surface[Math.floor(player.x + PW / 2)] - 8; player.asleep = null; player.oreSight = player.ward = player.gills = player.under = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); scanTraps(); shedLeaves(); forgetArt(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); mountButton(); }
 $('openMenu').onclick = openMenu;
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 // Up to three worlds. The character is saved on its own and travels between them.
@@ -12635,7 +12635,7 @@ function paintAhead() {
 async function boot() {
   busy = true; showLoading(.02, 'Waking the world');
   await nextPaint(); await nextPaint();
-  load(); enterWorld();
+  load(); loaded = true; enterWorld();
   await runJobs(artJobs(), .15, .65, 'Painting the rocks');
   await runJobs(groundJobs(), .65, .85, 'Painting the land');
   const ready = new Map(chunks);
@@ -12734,6 +12734,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 50, notes: ['Fixed: the mount button had gone missing when the game was opened. Your mounts were still saved.'] },
   { n: 49, notes: ['The ground and rock are calmer and warmer, with one soft shadow along their edges again, and quieter cave walls and mist.',
     'Ores have a new look: rich clusters of cut nuggets that join into veins, and new lumps for your bags.',
     'Far above: a new painted sky, richer asteroid rock, and fewer but much larger asteroids, many with caves to explore. Your station, chests and anything built out there are kept.'] },
@@ -12794,7 +12795,6 @@ const returning = (() => { try { return !!localStorage.getItem(SAVE_PLAYER) || [
 boot();
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 sizeMinimap();
-mountButton();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
