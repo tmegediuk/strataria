@@ -74,17 +74,35 @@
   .chip { display: flex; align-items: center; gap: 5px; background: #2a241a; border-radius: 8px; padding: 5px 8px; }
   canvas.icon { width: 28px; height: 28px; flex: none; image-rendering: pixelated; }
   button:disabled { opacity: .4; }
+  #forge { position: fixed; z-index: 20; inset: 0; display: none; flex-direction: column; gap: 8px; box-sizing: border-box; overflow-y: auto; background: #17140f;
+    padding: calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 14px); }
+  #forge > * { flex: none; width: 100%; max-width: 440px; margin: 0 auto; box-sizing: border-box; }
+  #forge h4 { margin: 6px auto 0; } #forge h4 small { color: #a89c82; font-weight: 400; }
+  #forgeSlots { display: flex; justify-content: center; gap: 10px; padding: 10px; border: 1px solid #6b5330; border-radius: 12px; background: #221c14; }
+  .forgeSlot { width: 98px; height: 108px; display: flex; align-items: center; justify-content: center; text-align: center; border: 2px dashed #6b5330; border-radius: 10px; color: #a89c82; }
+  #forgeResult { text-align: center; color: #c9b98a; min-height: 4.2em; }
+  #forgeGo { padding: 12px; font-weight: 700; touch-action: manipulation; }
+  #forgeRack { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; min-height: 120px; align-content: flex-start; }
+  .swordCard { width: 92px; height: 102px; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; touch-action: none; -webkit-user-select: none; user-select: none; font-size: 12px; line-height: 1.15; }
+  .swordCard canvas { width: 34px; height: 34px; image-rendering: pixelated; pointer-events: none; }
+  .swordCard small { color: #a89c82; } .swordCard.dragging { opacity: .35; }
+  .dragGhost { position: fixed; z-index: 40; pointer-events: none; transform: translate(-50%, -70%); }
+  .dragGhost canvas { width: 56px; height: 56px; image-rendering: pixelated; }
   #recipes { overflow: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
   #recipes .recipe { display: flex; gap: 10px; align-items: center; margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #2a241a; }
   #recipes .recipe > div { flex: 1; min-width: 0; }
   #recipes .recipe button { flex: none; touch-action: manipulation; padding: 10px 14px; }
   #search { flex: none; width: 100%; box-sizing: border-box; margin: 8px 0 2px; padding: 9px 12px; font: 16px system-ui; color: #e8dfcc; background: #2a241a;
     border: 1px solid #6b5330; border-radius: 10px; -webkit-user-select: text; user-select: text; }
+  #cats { flex: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+  #cats button { padding: 6px 11px; border-radius: 14px; font-size: 13px; touch-action: manipulation; }
+  #cats button.on { background: #c9962f; color: #1a1208; font-weight: 700; }
+  #recipes h5 { margin: 12px 2px 0; color: #f0c860; font-size: 13px; }
   #recipes small { display: block; color: #a89c82; }
   #recipes small.short { color: #e08a74; }
   #openBag, #openInv, #openQuests { top: calc(env(safe-area-inset-top) + 166px); width: 46px; height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; }
   #openInv { left: calc(env(safe-area-inset-left) + 10px); }
-  #mountBtn { left: calc(env(safe-area-inset-left) + 10px); top: calc(env(safe-area-inset-top) + 222px); width: 46px; height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; }
+  #mountBtn { left: calc(env(safe-area-inset-left) + 10px); bottom: 184px; width: 46px; height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; }
   #mountBtn[hidden] { display: none; }
   #mountBtn.on { border-color: #f0c860; }
   #mountBtn canvas { width: 34px; height: 34px; image-rendering: pixelated; }
@@ -218,7 +236,6 @@
   @media (max-height: 500px) and (min-width: 640px) {
     #hotbar { grid-template-columns: repeat(10, 46px); }
     #openInv { top: calc(env(safe-area-inset-top) + 114px); }
-    #mountBtn { top: calc(env(safe-area-inset-top) + 170px); }
     #openQuests, #openBag { right: calc(env(safe-area-inset-right) + 162px); }
     #openQuests { top: calc(env(safe-area-inset-top) + 56px); }
     #openBag { top: calc(env(safe-area-inset-top) + 106px); }
@@ -324,8 +341,17 @@
 </div>
 <div class="hud" id="bag">
   <div class="row"><strong>Crafting</strong><button id="closeBag">Close</button></div>
-  <input id="search" type="search" placeholder="Search for something to make" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <input id="search" type="search" placeholder="Search: armor, weapons, potions…" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <div id="cats"></div>
   <div id="recipes"></div>
+</div>
+<div class="hud" id="forge">
+  <div class="row"><strong>Fusion forge</strong><button id="closeForge">Close</button></div>
+  <div id="forgeSlots"></div>
+  <div id="forgeResult"></div>
+  <button id="forgeGo">Fuse</button>
+  <h4>Your swords <small>drag or tap</small></h4>
+  <div id="forgeRack"></div>
 </div>
 <div class="hud" id="menu"><div id="panel">
   <canvas id="logo" role="img" aria-label="Strataria"></canvas>
@@ -400,6 +426,7 @@ const GEL = 61, FANG = 62, HIDE = 63, ESSENCE = 64, SAC = 65, SHELL = 66, GLAND 
 const LURE = { jungle: 87, desert: 88, marsh: 89, tundra: 90, root: 111, dungeon: 112, warden: 113, unburied: 114, ufo: 115 }, LURE_IDS = Object.values(LURE);
 // Outer space: asteroids, the station, and what comes off them.
 const ROCK = 103, METORE = 104, HULL = 105, PANEL = 106, SLAMP = 107, CONSOLE = 108, METEOR = 109, ALLOY = 110, CORE = 116;
+const PRINTER = 117, SPRINTER = 118, FUSER = 119; // the 3D printer, the one the station grows, and the fusion forge
 // The Heartwood, the sky tree that grows once the last boss has fallen.
 const TBARK = 91, TLEAF = 92, TWALL = 93, TCHEST = 94, TLAMP = 95, TROOT = 96, TSTAR = 97, TGATE = 98, TSEED = 99, TVINE = 100, TDRAPE = 101, TMARK = 102;
 // Pools lie still: they never flow, and a block placed into one takes its place.
@@ -505,7 +532,10 @@ const TILES = [
   { name: 'Void lantern', solid: false, time: Infinity, gives: 0 },
   { name: 'Fallen star husk', solid: false, time: Infinity, gives: 0 },
   { name: 'Signal beacon', solid: false, time: Infinity, gives: 0 },
-  { name: 'Scout core', solid: false, time: Infinity, gives: 0 }
+  { name: 'Scout core', solid: false, time: Infinity, gives: 0 },
+  { name: '3D printer', solid: false, time: .8, gives: PRINTER },
+  { name: 'Station printer', solid: false, time: Infinity, gives: 0 },
+  { name: 'Fusion forge', solid: false, time: .8, gives: FUSER }
 ];
 // Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
 const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
@@ -526,8 +556,8 @@ function cooling(key) {
 }
 const ORE_COLORS = { [COPPER]: '#d4804a', [TIN]: '#cfd8d6', [IRON]: '#c9a58c' };
 for (let id = SILVER; id <= VOID; id++) ORE_COLORS[id] = TILES[id].color;
-const ITEMS = [FRUIT, POTION, RECALL, WAYSTONE, COMPASS, ROPE, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET, ORE_POTION, WARD_POTION, BREATH_POTION, ARROW, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS, COIN, ...LURE_IDS, METEOR, ALLOY, CORE];
-const PLACEABLE = [ROPE, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN];
+const ITEMS = [FRUIT, POTION, RECALL, WAYSTONE, COMPASS, ROPE, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET, ORE_POTION, WARD_POTION, BREATH_POTION, ARROW, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS, COIN, ...LURE_IDS, METEOR, ALLOY, CORE, PRINTER, FUSER];
+const PLACEABLE = [ROPE, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, PRINTER, FUSER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN];
 // Best pickaxe is used automatically. Order matters: saves store the position in this list.
 const PICKS = [
   { name: 'Wooden pickaxe', tier: 0, speed: 1, reach: 4.5, color: '#8a6439' },
@@ -539,11 +569,12 @@ const PICKS = [
   { name: 'Cobalt pickaxe', tier: 3, speed: 3, reach: 6, ore: COBALT },
   { name: 'Jade pickaxe', tier: 3, speed: 3.4, reach: 6, ore: JADE },
   { name: 'Ember pickaxe', tier: 4, speed: 4.2, reach: 6.5, ore: EMBER },
-  { name: 'Void pickaxe', tier: 4, speed: 4.8, reach: 6.5, ore: VOID }
+  { name: 'Void pickaxe', tier: 4, speed: 4.8, reach: 6.5, ore: VOID },
+  { name: 'Meteor pickaxe', tier: 4, speed: 6, reach: 7, ore: METEOR, color: '#6ad8ff' }
 ];
 const SWORDS = [
   { name: 'Wooden sword', damage: 8, color: '#8a6439' },
-  ...PICKS.slice(1).map((p, i) => ({ name: p.name.replace('pickaxe', 'sword'), damage: [12, 14, 17, 22, 25, 31, 34, 42, 46][i], ore: p.ore }))
+  ...PICKS.slice(1).map((p, i) => ({ name: p.name.replace('pickaxe', 'sword'), damage: [12, 14, 17, 22, 25, 31, 34, 42, 46, 64][i], ore: p.ore }))
 ];
 // From silver up, each forged blade has a power of its own.
 for (const [ore, power] of [
@@ -554,19 +585,20 @@ for (const [ore, power] of [
   [EMBER, { burn: true, note: 'sets foes alight' }],
   [VOID, { bolt: true, pierce: true, note: 'throws a void blade through foes' }]
 ]) Object.assign(SWORDS.find(s => s.ore === ore), power);
+Object.assign(SWORDS.find(s => s.ore === METEOR), { color: '#6ad8ff', cleave: true, slow: true, note: 'sweeps foes and chills them with starfrost' });
 const NEEDS = [, 'a copper, tin or iron pickaxe', 'a silver or gold pickaxe', 'a cobalt or jade pickaxe', 'an ember or void pickaxe'];
 // Armor is one set at a time; the best forged is worn. Falls ignore it.
 const ARMOR = [null,
   ...[['Copper', COPPER, 3, .1, '#d4804a'], ['Iron', IRON, 3, .18, '#a89488'], ['Silver', SILVER, 3, .26, '#c8d0dc'],
     ['Cobalt', COBALT, 4, .34, '#4f7fe0'], ['Ember', EMBER, 4, .42, '#d4552a'], ['Void', VOID, 4, .5, '#8a4cd0'],
-    ['Hide', HIDE, 4, .14, '#a8744a'], ['Carapace', SHELL, 4, .3, '#d8883a'], ['Citadel', STEEL, 4, .55, '#9aa6c0']]
+    ['Hide', HIDE, 4, .14, '#a8744a'], ['Carapace', SHELL, 4, .3, '#d8883a'], ['Citadel', STEEL, 4, .55, '#9aa6c0'], ['Meteor', METEOR, 4, .62, '#6ad8ff']]
     .map(([name, ore, n, def, color]) => ({ name: name + ' armor', ore, n, def, color }))];
 // grid: nine cells, each empty or [item, count]. at: workstation that must be nearby.
 // Nine cells at most; put() pads the rest. What a recipe costs is the sum of its cells.
 const put = (...cells) => [...cells, ...Array(Math.max(0, 9 - cells.length)).fill(0)];
 // Everything past plain ore: stuff taken from monsters, more of it the further down the ore comes from.
 const BINDERS = [[[GEL, 4]], [[GEL, 6], [FANG, 2]], [[HIDE, 4], [FANG, 3]], [[HIDE, 6], [FANG, 6]], [[HIDE, 8], [ESSENCE, 2]],
-  [[HIDE, 8], [ESSENCE, 3]], [[HIDE, 10], [ESSENCE, 4]], [[HIDE, 12], [ESSENCE, 6]], [[HIDE, 14], [ESSENCE, 8]]];
+  [[HIDE, 8], [ESSENCE, 3]], [[HIDE, 10], [ESSENCE, 4]], [[HIDE, 12], [ESSENCE, 6]], [[HIDE, 14], [ESSENCE, 8]], [[ALLOY, 2], [CORE, 1]]];
 const half = list => list.map(([id, n]) => [id, Math.ceil(n / 2)]);
 const RECIPES = [
   { gives: CHEST, at: TABLE, grid: put([PLANK, 10], [IRON, 2]) },
@@ -605,6 +637,12 @@ const RECIPES = [
   { wand: 3, at: ANVIL, grid: put([VOID, 8], [GOLD, 6], [ESSENCE, 8], [PLANK, 4]) },
   { flight: 'ember', at: ANVIL, grid: put([EMBER, 10], [VOID, 4], [GOLD, 6], [ESSENCE, 6]) },
   { gives: ANVIL, at: TABLE, grid: put([IRON, 10], [STONE, 8], [COPPER, 4]) },
+  { gives: FUSER, at: ANVIL, grid: put([IRON, 12], [SILVER, 6], [ESSENCE, 6]) },
+  // Outer space: the blueprint comes from the station, and everything of meteor iron comes out of the printer.
+  { gives: PRINTER, at: ANVIL, grid: put([METEOR, 8], [IRON, 10], [CORE, 2]) },
+  { bow: 5, at: PRINTER, grid: put([METEOR, 10], [ALLOY, 2], [CORE, 2]) },
+  { wand: 4, at: PRINTER, grid: put([METEOR, 8], [CORE, 5], [ESSENCE, 8]) },
+  { charm: 'plating', at: PRINTER, grid: put([METEOR, 8], [ALLOY, 3]) },
   // Mounts. The animals come to a saddle and good bait; the craft are built. The two that fly wait for the deepest boss.
   { mount: 'boar', at: TABLE, grid: put([HIDE, 8], [FRUIT, 8], [PLANK, 6], [FANG, 4]) },
   { mount: 'hare', at: TABLE, grid: put([HIDE, 6], [FRUIT, 12], [GEL, 10], [IRON, 4]) },
@@ -618,11 +656,11 @@ const RECIPES = [
   { gives: LURE.dungeon, lure: 'dungeon', at: ANVIL, grid: put([PLATE, 10], [STEEL, 8], [ESSENCE, 6]) },
   { gives: LURE.warden, lure: 'warden', at: ANVIL, grid: put([ESSENCE, 14], [CREST, 2], [VOID, 6]) },
   { gives: LURE.unburied, lure: 'unburied', at: ANVIL, grid: put([ESSENCE, 14], [CREST, 4], [EMBER, 8]) },
-  { gives: LURE.ufo, lure: 'ufo', at: ANVIL, grid: put([METEOR, 14], [ALLOY, 6], [CORE, 8]) },
+  { gives: LURE.ufo, lure: 'ufo', at: PRINTER, grid: put([METEOR, 14], [ALLOY, 6], [CORE, 8]) },
   { mount: 'wing', at: ANVIL, grid: put([EMBER, 12], [VOID, 6], [ESSENCE, 14], [HIDE, 16], [FRUIT, 10]) },
   ...PICKS.slice(1).flatMap((p, i) => [
-    { sword: i + 1, at: ANVIL, grid: put([p.ore, 6], [PLANK, 2], ...BINDERS[i]) },
-    { pick: i + 1, at: ANVIL, grid: put([p.ore, 6], [PLANK, 4], ...half(BINDERS[i])) }
+    { sword: i + 1, at: p.ore === METEOR ? PRINTER : ANVIL, grid: put([p.ore, 6], [PLANK, 2], ...BINDERS[i]) },
+    { pick: i + 1, at: p.ore === METEOR ? PRINTER : ANVIL, grid: put([p.ore, 6], [PLANK, 4], ...half(BINDERS[i])) }
   ])
 ];
 // Armor is three pieces. Each takes a share of the set's protection; a full set gives all of it.
@@ -636,16 +674,17 @@ const SET_BONUS = [null,
   { name: 'Void edge', note: 'strike a quarter harder', ench: ['sharp'] },
   { name: 'Forager', note: 'fruit, potions and hearts heal half again' },
   { name: 'Thornshell', note: 'attackers are hurt as they strike', ench: ['thorns'] },
-  { name: 'Warden’s vow', note: 'take a fifth less damage and slowly heal', ench: ['guard', 'mend'] }];
+  { name: 'Warden’s vow', note: 'take a fifth less damage and slowly heal', ench: ['guard', 'mend'] },
+  { name: 'Weightless', note: 'jump higher and no fall can hurt you' }];
 const PARTS = { head: { label: 'Helmet', share: .3, cells: 2 }, body: { label: 'Chestplate', share: .45, cells: 3 }, feet: { label: 'Boots', share: .25, cells: 2 } };
 const PART_KEYS = Object.keys(PARTS);
 // What each set also asks for in every piece, besides its own material.
 const ARMOR_BIND = [[[GEL, 3]], [[HIDE, 3]], [[HIDE, 4], [FANG, 3]], [[HIDE, 5], [ESSENCE, 2]], [[HIDE, 6], [ESSENCE, 4]], [[HIDE, 8], [ESSENCE, 6]],
-  [[FANG, 3]], [[FANG, 4]], [[ESSENCE, 4]]];
+  [[FANG, 3]], [[FANG, 4]], [[ESSENCE, 4]], [[ALLOY, 1], [CORE, 1]]];
 const defPoints = (t, part) => Math.round(ARMOR[t].def * PARTS[part].share * 100); // defense as shown: a point is 1% off damage
 ARMOR.slice(1).forEach((a, i) => { for (const [part, info] of Object.entries(PARTS)) {
   const grid = put(...Array(info.cells).fill([a.ore, a.n]), ...ARMOR_BIND[i]);
-  RECIPES.push({ piece: part + ':' + (i + 1), at: ANVIL, grid });
+  RECIPES.push({ piece: part + ':' + (i + 1), at: a.ore === METEOR ? PRINTER : ANVIL, grid });
 } });
 const pieceName = piece => { const [part, t] = piece.split(':'); return ARMOR[t].name.replace(' armor', '') + ' ' + PARTS[part].label.toLowerCase(); };
 const FUSE_COST = 6; // void ore, plus three unique swords
@@ -657,11 +696,13 @@ const BOWS = [null,
   { name: 'Wooden bow', damage: 8, color: '#8a6439' },
   { name: 'Iron bow', damage: 14, color: '#c9a58c' },
   { name: 'Cobalt bow', damage: 24, color: '#4f7fe0' },
-  { name: 'Ember bow', damage: 36, color: '#ff6a2a' }];
+  { name: 'Ember bow', damage: 36, color: '#ff6a2a' },
+  { name: 'Meteor bow', damage: 52, color: '#6ad8ff' }];
 const WANDS = [null,
   { name: 'Spark wand', damage: 15, cost: 10, color: '#ffd45a' },
   { name: 'Frost wand', damage: 24, cost: 13, color: '#9adfff', slow: true, note: 'slows' },
-  { name: 'Void wand', damage: 38, cost: 18, color: '#d08cff', pierce: true, note: 'passes through foes' }];
+  { name: 'Void wand', damage: 38, cost: 18, color: '#d08cff', pierce: true, note: 'passes through foes' },
+  { name: 'Nova wand', damage: 56, cost: 20, color: '#7affd0', pierce: true, slow: true, note: 'pierces and slows' }];
 // Jetpacks burn fuel to climb, glide you down gently and spare you from falls.
 // Charms: one lies in the chests of each pocket. You can wear two at a time.
 const CHARMS = {
@@ -677,7 +718,8 @@ const CHARMS = {
   // Made at a crafting table.
   atlas: { name: 'Marlowe’s map charm', note: 'you see far further around you', color: '#e8c060' },
   pearl: { name: 'River pearl', note: 'hold your breath 12 seconds longer', color: '#cfe8ff' },
-  graviton: { name: 'Graviton core', note: 'jump higher, and no fall can hurt you', color: '#7affd0' }
+  graviton: { name: 'Graviton core', note: 'jump higher, and no fall can hurt you', color: '#7affd0' },
+  plating: { name: 'Star plating', note: 'take an eighth less damage', color: '#9fe8ff' }
 };
 // Companions. Rare finds: one follows you at a time and fights beside you. range is how far it can strike from.
 const PETS = {
@@ -706,12 +748,12 @@ const FLIGHT = {
 // Mounts. Animals and craft you can ride: the fast ones run, and the two at the end fly for as long as you like.
 // speed and jump are what they do to yours. lift is how high the rider sits, in eighths of a block.
 const MOUNTS = {
-  boar: { name: 'Tusker', about: 'A stout boar. Runs 40% faster than you', speed: 1.4, jump: 1, lift: 3, iscale: 1.2, note: 'A stout boar with a saddle. It gallops a good deal faster than you can run.' },
-  hare: { name: 'Springhare', about: 'Runs 20% faster and leaps far higher', speed: 1.2, jump: 1.4, lift: 3, iscale: 1.1, note: 'A long-legged hare. It runs a little faster than you, and its jumps carry you over almost anything.' },
-  cart: { name: 'Rail cart', about: 'Runs 75% faster, but hardly jumps', speed: 1.75, jump: .85, lift: 2, iscale: 1.5, note: 'A rattling ore cart on iron wheels. Very quick on the flat, poor at jumping.' },
-  skiff: { name: 'Cloud skiff', about: 'Flies, and hovers as long as you like', speed: 1.15, jump: 1, lift: 2, iscale: 1.05, fly: { speed: 8, cruise: 1.6, time: 1e9, hover: true },
+  boar: { name: 'Tusker', about: 'A stout boar. Runs 40% faster than you', speed: 1.4, jump: 1, lift: 5, iscale: 1.2, note: 'A stout boar with a saddle. It gallops a good deal faster than you can run.' },
+  hare: { name: 'Springhare', about: 'Runs 20% faster and leaps far higher', speed: 1.2, jump: 1.4, lift: 5, iscale: 1.1, note: 'A long-legged hare. It runs a little faster than you, and its jumps carry you over almost anything.' },
+  cart: { name: 'Rail cart', about: 'Runs 75% faster, but hardly jumps', speed: 1.75, jump: .85, lift: 4, iscale: 1.5, note: 'A rattling ore cart on iron wheels. Very quick on the flat, poor at jumping.' },
+  skiff: { name: 'Cloud skiff', about: 'Flies, and hovers as long as you like', speed: 1.15, jump: 1, lift: 3, iscale: 1.05, fly: { speed: 8, cruise: 1.6, time: 1e9, hover: true },
     note: 'A little boat that floats on cloud. Hold jump to rise; let go and it holds you in the air.' },
-  wing: { name: 'Stormwing', about: 'Flies fast, and hovers as long as you like', speed: 1.2, jump: 1, lift: 3, iscale: .85, fly: { speed: 11, cruise: 2.1, time: 1e9, hover: true },
+  wing: { name: 'Stormwing', about: 'Flies fast, and hovers as long as you like', speed: 1.2, jump: 1, lift: 4, iscale: .85, fly: { speed: 11, cruise: 2.1, time: 1e9, hover: true },
     note: 'A great storm-bird that has taken a saddle. The fastest thing in the sky. Hold jump to climb; let go to hover.' }
 };
 const ridden = () => player.riding ? MOUNTS[player.mount] : null;
@@ -778,9 +820,9 @@ const UNIQUES = {
 SWORDS.forEach((w, i) => w.tier = i);
 for (const [key, w] of Object.entries(UNIQUES)) w.relic = key;
 // A fused blade hits harder than anything forged and keeps every trait of the three it was made from.
-const TRAITS = ['heals', 'poison', 'bolt', 'cleave', 'slow', 'knock'];
-function fusedSword() {
-  const parts = player.fused.map(key => UNIQUES[key]);
+const TRAITS = ['heals', 'poison', 'bolt', 'cleave', 'slow', 'knock', 'burn', 'reach'];
+function fusedSword(keys = player.fused) {
+  const parts = keys.map(key => UNIQUES[key]);
   const blade = { name: 'Starfused blade', relic: 'fused', color: '#fff6c8', damage: 40 + Math.round(parts.reduce((sum, p) => sum + p.damage, 0) / 4), note: parts.map(p => p.note).join(', ') };
   for (const part of parts) for (const t of TRAITS) if (part[t]) blade[t] = part[t];
   return blade;
@@ -879,7 +921,7 @@ $('openLore').onclick = openLore;
 // ---------- Quests ----------
 // Worlds with unlocking ores also have a story of their own, written from the seed. Each chapter opens once
 // the boss before it has fallen, and finishing it lets you wake the next one. Side quests run alongside.
-const freshStory = () => ({ step: 0, have: 0, kills: 0, sides: [], vaults: [], found: [], dens: [], unread: false, newCraft: false, space: { step: 0, have: 0, on: 0, done: false } });
+const freshStory = () => ({ step: 0, have: 0, kills: 0, sides: [], vaults: [], found: [], dens: [], unread: false, newCraft: false, space: { step: 0, have: 0, on: 0, done: false, printed: false } });
 let story = freshStory(), lineMemo = null, lineFor = '', sealedAt = 0;
 const WRITERS = ['Maren, the last surveyor', 'Old Tobin, a delver', 'Sister Ilse, keeper of the stones', 'Corvin, who fled the Citadel', 'Wenna, a ferry hand'];
 const CHAPTERS = [
@@ -1152,7 +1194,7 @@ function loadStory(s) {
   if (count(s.have)) story.have = s.have;
   if (count(s.kills)) story.kills = s.kills;
   story.unread = s.unread === true; story.newCraft = s.newCraft === true;
-  if (s.space && count(s.space.step) && count(s.space.have) && count(s.space.on)) story.space = { step: Math.min(4, s.space.step), have: s.space.have, on: s.space.on & 7, done: s.space.done === true };
+  if (s.space && count(s.space.step) && count(s.space.have) && count(s.space.on)) story.space = { step: Math.min(4, s.space.step), have: s.space.have, on: s.space.on & 7, done: s.space.done === true, printed: s.space.printed === true };
   if (Array.isArray(s.dens)) story.dens = s.dens.filter(k => typeof k === 'string' && /^\d+,\d+$/.test(k)).slice(0, 400);
   if (Array.isArray(s.found)) story.found = s.found.filter(k => typeof k === 'string' && /^\d+,\d+$/.test(k)).slice(0, CHEST_NOTES);
   const good = q => q && ['deliver', 'hunt', 'search'].includes(q.type) && count(q.have) && typeof q.done === 'boolean'
@@ -2000,7 +2042,7 @@ function mazePlan({ r, x0, y0, x1, y1, fits, start, extra }) {
 
 // An open hall in the middle of each keeper's pocket, where it sleeps. Things you built are left alone.
 function carveHall(p) {
-  const keep = t => t === TABLE || t === ANVIL || t === ENCHANTER || t === BED || t === BED_END || (t >= WOOD_WALL && t <= BED) || t === PLANK || TILES[t]?.chest;
+  const keep = t => t === TABLE || t === ANVIL || t === PRINTER || t === FUSER || t === ENCHANTER || t === BED || t === BED_END || (t >= WOOD_WALL && t <= BED) || t === PLANK || TILES[t]?.chest;
   const set = (x, y, t) => { if (inside(x, y) && !keep(world[idx(x, y)])) { world[idx(x, y)] = t; } };
   const rough = RUINS ? noise2(seed + 191) : null;
   for (let x = p.cx - HALL; x <= p.cx + HALL; x++) {
@@ -2023,7 +2065,7 @@ function carveHall(p) {
   }
 }
 function buildPockets() {
-  const keep = t => t === TABLE || t === ANVIL || t === ENCHANTER || TILES[t]?.chest;
+  const keep = t => t === TABLE || t === ANVIL || t === PRINTER || t === FUSER || t === ENCHANTER || TILES[t]?.chest;
   const set = (x, y, t) => { if (inside(x, y) && !keep(world[idx(x, y)])) world[idx(x, y)] = t; };
   const raw = AMOEBA ? world.slice() : null; // the caves as they ran before any pocket
   pockets().forEach((p, n) => {
@@ -2707,7 +2749,7 @@ function rebuildTree() {
 
 // ---------- Outer space ----------
 // Above the Heartwood lies a still field of asteroids, and in the middle of it a station of four decks. The star gates lead up and back.
-const SPACE_VER = 1;
+const SPACE_VER = 2;
 const stationPlan = () => { const cx = Math.floor(W / 2); return { cx, L: cx - 76, R: cx + 76, F: [-530, -510, -492, -474], top: -557, bottom: -471 }; };
 const inStation = (x, y) => { const s = stationPlan(); return x >= s.L && x <= s.R && y >= s.top && y <= s.bottom; };
 const SPACE_POCKET = { key: 'space', name: 'The Still Field', ground: ROCK, wall: '#12162a', chest: TCHEST, mobs: ['saucer', 'dart'] };
@@ -2725,6 +2767,15 @@ function stationLoot(r, rich) {
   return loot;
 }
 
+// Veins that break the surface, so the meteor iron can be seen and dug at once.
+function addVeins() {
+  for (let y = -TREE_UP + 1; y < SPACE_Y - 1; y++) for (let x = 1; x < W - 1; x++)
+    if (treeRaw(x, y) === ROCK && treeRaw(x, y - 1) === AIR && treeHash(x, y, 99) < .08) {
+      spaceSet(x, y, METORE);
+      if (treeRaw(x + 1, y) === ROCK) spaceSet(x + 1, y, METORE);
+    }
+  tree.space = SPACE_VER; chunks.clear();
+}
 function buildSpace() {
   if (!tree?.grown || !sky) return;
   tree.space = SPACE_VER;
@@ -2744,7 +2795,7 @@ function buildSpace() {
     const big = r() < .1, rx = big ? 7 + rnd(3) : 2 + rnd(3), ry = big ? 3 + rnd(2) : 1.3 + r() * 1.4;
     for (let dy = -Math.ceil(ry) - 1; dy <= ry + 1; dy++) for (let dx = -rx - 1; dx <= rx + 1; dx++)
       if ((dx / rx) ** 2 + (dy / ry) ** 2 <= .82 + treeNoise(x + dx, y + dy, 3, 91) * .55) spaceSet(x + dx, y + dy, ROCK);
-    if (r() < .3 || big) for (let i = 0; i < (big ? 7 : 3); i++) { const mx = x + rnd(rx) - (rx >> 1), my = y + rnd(2); if (at(mx, my) === ROCK) spaceSet(mx, my, METORE); }
+    if (r() < .5 || big) for (let i = 0; i < (big ? 8 : 4); i++) { const mx = x + rnd(rx) - (rx >> 1), my = y + rnd(2); if (at(mx, my) === ROCK) spaceSet(mx, my, METORE); }
     if (big && r() < .7) { let top = y - Math.ceil(ry) - 2; while (top < y && at(x, top + 1) === AIR) top++; if (at(x, top) === AIR && n < 9) { chest(x, top, 0); n++; } }
   }
 
@@ -2786,7 +2837,13 @@ function buildSpace() {
   for (const [x, y] of consoleSpots()) spaceSet(x, y, CONSOLE);
   chest(cx + 68, F[1] - 1, 1); chest(cx - 68, F[2] - 1, 1); chest(cx + 68, F[3] - 1, 2); chest(cx - 40, F[1] - 1, 0); chest(cx + 46, F[2] - 1, 0); chest(cx - 24, F[3] - 1, 0); chest(cx - 68, F[0] - 1, 2);
   spaceSet(...dockSpot(), TGATE);
+  installPrinter(); addVeins();
   skySeen?.fill(0, 0, (SPACE_Y + TREE_UP) * W);
+}
+
+function installPrinter() {
+  if (!tree?.grown || !story.space.printed) return;
+  const { cx, F } = stationPlan(); spaceSet(cx + 14, F[0] - 1, SPRINTER); invalidate(cx + 14, F[0] - 1);
 }
 
 // The gates: one at the crown of the Heartwood, one in the station's lowest deck.
@@ -2803,7 +2860,7 @@ function useGate(x, y) {
 // ---------- The station's story ----------
 const SPACE_STEPS = [
   ['A signal from above', 'Climb the Heartwood. The star gate at its top leads up to whatever is calling.'],
-  ['Lights out', 'Wake the three dead power consoles, one on each lower deck of the station.'],
+  ['Lights out', 'Wake the three dead power consoles, one on each lower deck of the station. Their archive holds something worth having.'],
   ['Clear the skies', 'Bring down scout craft, in the station or out among the rocks.'],
   ['Rebuild the beacon', 'Take meteor iron and scout cores to the command console on the top deck.'],
   ['Answer the signal', 'Use the command console and stand your ground.']
@@ -2840,7 +2897,8 @@ function readConsole(x, y) {
     if (q.on & (1 << (i - 1))) { talk(['The console hums. Power flows.'], [['Got it', null]], 'Power console'); return; }
     talk(['A dead console. A heavy switch waits beside the screen.'], [['Throw the switch', () => {
       q.on |= 1 << (i - 1); sfx.heart(); invalidate(x, y); changed();
-      if (q.step === 1 && q.on === 7) spaceAdvance(); else toast(spaceProgress());
+      if (q.step === 1 && q.on === 7) { spaceAdvance(); talk(['Power floods the station, and an old archive opens.', 'You copy out a blueprint: a 3D printer. Build it at an anvil from meteor iron, iron and scout cores. It prints everything this place knows how to make.'], [['Take it', null]], 'Blueprint recovered'); story.newCraft = true; updateCraftBadge(); }
+      else toast(spaceProgress());
     }], ['Leave it', null]], 'Power console');
     return;
   }
@@ -3053,6 +3111,7 @@ function drawSpaceTile(g, t, x, y, px, py) {
     for (let k = 0; k < 3; k++) box('rgba(0,20,20,.55)', 4, -1 + k * 2.6, 3 + ((k * 5) % 6), 1);
     box('#ffe680', 3, 11, 2, 2); box('#9fe8ff', 7, 11, 2, 2);
   } else if (t === TCHEST) g.drawImage(tileImage(TCHEST, 3), px, py, 16, 16);
+  else if (t === SPRINTER) g.drawImage(tileImage(PRINTER, 0), px, py, 16, 16);
   else if (t === TGATE) {
     dot('rgba(150,190,255,.25)', 8, 4, 16);
     g.strokeStyle = '#c8d4ff'; g.lineWidth = 3; g.beginPath(); g.ellipse(px + 8, py + 1, 11, 15, 0, 0, 7); g.stroke();
@@ -3222,7 +3281,7 @@ function hollow() {
 const insideHollow = (x, y) => { const a = hollow(); return x > a.left && x < a.right && y > a.top && y < a.floor; };
 function buildHollow() {
   const a = hollow();
-  const keep = t => t === TABLE || t === ANVIL || t === ENCHANTER || t === BED || t === BED_END || TILES[t]?.chest;
+  const keep = t => t === TABLE || t === ANVIL || t === PRINTER || t === FUSER || t === ENCHANTER || t === BED || t === BED_END || TILES[t]?.chest;
   const set = (x, y, t) => { if (inside(x, y) && !keep(world[idx(x, y)])) world[idx(x, y)] = t; };
   for (let y = a.top - 1; y <= a.floor; y++)
     for (let x = a.left - 1; x <= a.right; x++) {
@@ -3339,7 +3398,7 @@ function updateTrader(dt) {
   else { t.grounded = t.vy > 0; t.y = slide(t.y, ny, blocked); t.vy = 0; }
 }
 
-const SELL = { [OBSIDIAN]: 6, [PLANK]: 1, [STONE]: 1, [FRUIT]: 4, [POTION]: 8, [COPPER]: 3, [TIN]: 3, [IRON]: 4, [SILVER]: 7, [GOLD]: 9, [COBALT]: 14, [JADE]: 16, [EMBER]: 24, [VOID]: 30, [GEL]: 2, [FANG]: 3, [HIDE]: 5, [ESSENCE]: 7, [SAC]: 6, [SHELL]: 8, [GLAND]: 7, [SHARD]: 9, [PLATE]: 14, [CREST]: 45, [STEEL]: 20 };
+const SELL = { [METEOR]: 40, [ALLOY]: 60, [CORE]: 30, [OBSIDIAN]: 6, [PLANK]: 1, [STONE]: 1, [FRUIT]: 4, [POTION]: 8, [COPPER]: 3, [TIN]: 3, [IRON]: 4, [SILVER]: 7, [GOLD]: 9, [COBALT]: 14, [JADE]: 16, [EMBER]: 24, [VOID]: 30, [GEL]: 2, [FANG]: 3, [HIDE]: 5, [ESSENCE]: 7, [SAC]: 6, [SHELL]: 8, [GLAND]: 7, [SHARD]: 9, [PLATE]: 14, [CREST]: 45, [STEEL]: 20 };
 const GOODS = [[FRUIT, 3, 36], [ARROW, 30, 30], [PLANK, 20, 60], [COPPER, 6, 54], [TIN, 6, 54], [IRON, 6, 72], [SILVER, 6, 130], [GOLD, 6, 170],
   [BED, 1, 30], [CHEST, 1, 30], [DOOR, 2, 30], [STONE_WALL, 12, 24], [BRICK, 15, 45], [MOSS, 15, 30], [SNOW, 15, 30], [SAND, 15, 30]];
 // Fruit and potions are always for sale; three other goods change every day.
@@ -3679,7 +3738,7 @@ function apply(w, p) {
   lockVaults();
   loadStory(w.story);
   if (tree?.grown && tree.ver !== TREE_VER) rebuildTree();
-  if (tree?.grown && tree.space !== SPACE_VER) buildSpace();
+  if (tree?.grown && tree.space !== SPACE_VER) tree.space === 1 ? addVeins() : buildSpace(); // an older sky keeps what you have done there
   syncLate(); if (finalDead && !tree) plantSeed(); loadPip(w.pip); loadBruna(w.bruna); loadAldous(w.aldous); loadTold(w.told); updateQuestBadge();
   for (let i = idx(0, H >> 1) - 1; i >= 0; i--) if (world[i] === RUNE) world[i] = AIR; // older worlds lose the stone that stood at the first lair
   if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
@@ -4180,6 +4239,18 @@ function paintThing(g, id) {
   else if (id === BED_END) { wood(26, 12, 5, 20, 2); wood(0, 24, 28, 4, 1); wood(22, 27, 4, 5); box(0, 14, 27, 11, 2, fade(0, 14, 0, 25, '#d0585e', '#8c2e36')); line([[0, 17], [26, 17]], '#e88088', 1.4); rect(17, 14, 4, 11, '#e8b860'); }
   else if (id === ENCHANTER) { poly([[9, 31], [13, 22], [19, 22], [23, 31]], fade(0, 22, 0, 31, '#6a549a', '#2e2448')); box(3, 16, 26, 7, 2, fade(0, 16, 0, 23, '#7a62b0', '#42325e')); poly([[6, 15], [15, 12], [16, 17], [7, 18]], '#f2ead8'); poly([[26, 15], [17, 12], [16, 17], [25, 18]], '#d8ceb4'); for (const [x, y, s] of [[10, 7, 2.6], [22, 4, 2], [19, 9, 1.4]]) poly([[x, y - s * 1.6], [x + s * .5, y - s * .4], [x + s * 1.6, y], [x + s * .5, y + s * .4], [x, y + s * 1.6], [x - s * .5, y + s * .4], [x - s * 1.6, y], [x - s * .5, y - s * .4]], '#d0acff'); }
   else if (id === ARROW) { line([[6, 26], [24, 8]], '#96703f', 2.6); poly([[30, 2], [27, 13], [24, 8], [19, 5]], metal(19, 2, 30, 13)); for (const k of [0, 4.5]) { poly([[5 + k, 27 - k], [2 + k, 21 - k], [8 + k, 23 - k]], '#e8e0cc'); poly([[5 + k, 27 - k], [11 + k, 30 - k], [9 + k, 24 - k]], '#c84a44'); } }
+  else if (id === PRINTER) {
+    box(2, 26, 28, 5, 2, '#3a4266'); box(4, 4, 3, 23, 1, '#aab6dc'); box(25, 4, 3, 23, 1, '#8a96bc'); box(3, 2, 26, 4, 2, '#66709a');
+    rect(7, 9, 18, 2, '#c8d0e8'); box(12, 8, 8, 6, 1, '#4a5478'); poly([[14, 14], [18, 14], [16, 18]], '#e8b040');
+    rect(8, 23, 16, 3, '#20263e'); poly([[11, 23], [13, 18], [19, 18], [21, 23]], 'rgba(122,255,208,.9)'); line([[16, 18], [16, 20]], '#eafff6', 2);
+    rect(6, 28, 3, 2, '#7affd0'); rect(11, 28, 3, 2, '#ffe680');
+  }
+  else if (id === FUSER) {
+    box(2, 23, 28, 8, 3, fade(2, 23, 2, 31, '#5a4a70', '#2a2040')); box(7, 19, 18, 5, 2, '#7a68a0');
+    for (const [x, c] of [[5, '#ff6a7a'], [27, '#7ab8ff']]) { line([[x, 24], [x, 9]], '#c8b0f0', 2.4); oval(x, 7, 3, 3, c); }
+    line([[16, 3], [16, 18]], '#eafaff', 3.4); line([[16, 4], [16, 16]], '#ffffff', 1.4); line([[11, 16], [21, 16]], '#e8c050', 2.6); line([[5, 9], [13, 12]], '#ff9ad0', 1); line([[27, 9], [19, 12]], '#9ad0ff', 1);
+    oval(16, 27, 3, 2.4, '#d08cff');
+  }
   else if (id === ANVIL) { poly([[1, 10], [8, 8], [31, 8], [31, 14], [23, 16], [20, 20], [20, 24], [26, 27], [26, 31], [6, 31], [6, 27], [12, 24], [12, 20], [9, 15], [4, 14]], fade(0, 8, 0, 31, '#b8bcc4', '#6c7078', '#3c3f46')); line([[8, 9.4], [30, 9.4]], '#eef0f4', 1.6); }
   else if (id === TRUNK) { wood(8, 0, 16, 32, 1); for (const x of [13, 19]) line([[x, 2], [x - 1, 30]], '#46301d', 1.2); }
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -4647,7 +4718,7 @@ const mode = () => {
   return key === 'pick' ? 'dig' : key === 'bow' || key === 'wand' ? 'shoot' : player.weapon === 'sword' ? 'melee' : PLACEABLE.includes(key) && player.inv[key] > 0 ? 'place' : null;
 };
 const keys = new Set();
-const inMenu = () => ['news', 'menu', 'looks', 'inv', 'bag', 'enchant', 'lore', 'quests', 'map', 'talk'].some(id => ['flex', 'block'].includes($(id).style.display));
+const inMenu = () => ['news', 'menu', 'looks', 'inv', 'bag', 'forge', 'enchant', 'lore', 'quests', 'map', 'talk'].some(id => ['flex', 'block'].includes($(id).style.display));
 
 canvas.addEventListener('pointerdown', e => {
   unlockAudio();
@@ -4831,7 +4902,7 @@ function jump() {
   if (player.asleep) { wakeUp(); return; }
   if (player.jumps >= 2) { player.early = .13; return; } // remember it, in case the ground is close
   if (player.jumps === 1 && !player.grounded) burst(player.x + PW / 2, player.y + PH, '#e8dfcc', 7, 2.5);
-  player.vy = -JUMP * (ridden()?.jump || 1) * (wears('graviton') ? 1.25 : 1); player.jumps++; player.grounded = false;
+  player.vy = -JUMP * (ridden()?.jump || 1) * (wears('graviton') || fullSet() === 10 ? 1.25 : 1); player.jumps++; player.grounded = false;
   player.jumping = true; player.jumpTime = 0; player.dash = 0; // a jump ends a dash
   player.fallTop = player.y; // a jump in mid-air breaks the fall
   sfx.jump();
@@ -4854,12 +4925,13 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------- Mining and placing ----------
 let mining = null; // { x, y, done, tick }
-const usable = t => t === CONSOLE || t === TGATE || t === BED || t === BED_END || t === TABLE || t === ANVIL || t === ENCHANTER || t === RUNE || t === NOTICE || !!TILES[t]?.chest;
+const usable = t => t === PRINTER || t === SPRINTER || t === FUSER || t === CONSOLE || t === TGATE || t === BED || t === BED_END || t === TABLE || t === ANVIL || t === PRINTER || t === FUSER || t === ENCHANTER || t === RUNE || t === NOTICE || !!TILES[t]?.chest;
 function interact(x, y) {
   const t = get(x, y);
   if (t === CGATE) tryGate();
   else if (t === BED || t === BED_END) sleep(t === BED_END ? x - 1 : x, y);
-  else if (t === TABLE || t === ANVIL) openBag();
+  else if (t === TABLE || t === ANVIL || t === PRINTER || t === SPRINTER) openBag();
+  else if (t === FUSER) openForge();
   else if (t === ENCHANTER) openEnchant();
   else if (t === RUNE) readStone(y);
   else if (t === NOTICE) readNotice(x, y);
@@ -5097,7 +5169,7 @@ function canPlace(x, y) {
     return inside(x, y) && player.inv[ROPE] > 0 && get(x, y) === AIR && SIDES.some(([a, b]) => solidAt(x + a, y + b) || get(x + a, y + b) === ROPE);
   if (!freeFor(x, y) || !(player.inv[player.selected] > 0)) return false;
   if (player.selected === BED) return bedSpot(x, y) !== null;
-  if (player.selected === TABLE || player.selected === ANVIL || player.selected === ENCHANTER || TILES[player.selected].chest) return solidAt(x, y + 1);
+  if (player.selected === TABLE || player.selected === ANVIL || player.selected === ENCHANTER || player.selected === PRINTER || player.selected === FUSER || TILES[player.selected].chest) return solidAt(x, y + 1);
   if (player.selected === DOOR) // two tiles tall, standing on something
     return solidAt(x, y + 1) && get(x, y - 1) === AIR && !(x + 1 > player.x && x < player.x + PW && y > player.y && y - 1 < player.y + PH);
   // Stairs and roofs climb diagonally, so they may also hang from a corner.
@@ -5463,7 +5535,7 @@ function update(dt) {
   const wingGear = wings(), plunge = !!wingGear && !player.grounded && (keys.has('KeyS') || keys.has('ArrowDown') || stick.dy > .5);
   const moon = player.y < SPACE_Y; // the pull is weak out there
   player.vy = dashing && !player.grounded ? 0 : Math.min(player.vy + LEAP * (plunge ? 1.4 : 1) * (moon ? .55 : 1) * dt, moon ? (plunge ? 20 : 14) : plunge ? 34 : 30);
-  if (wears('graviton')) player.softLand = true;
+  if (wears('graviton') || fullSet() === 10) player.softLand = true;
   const wasGrounded = player.grounded;
   // Holding down drops through platforms.
   const down = keys.has('KeyS') || keys.has('ArrowDown') || stick.dy > .55;
@@ -5841,7 +5913,7 @@ function attack() {
     player.cooldown = .45;
     if (player.mana < wand.cost) { toast('Not enough mana'); return; }
     player.mana -= wand.cost; player.castWait = 1; player.swing = .18; CAST_SOUNDS[player.wand](); castFlash(player.wand, player.aim);
-    loose(15, { damage: wand.damage, life: SHOT_LIFE, style: ['', 'spark', 'frost', 'void'][player.wand], homing: true, color: wand.color, slow: wand.slow, pierce: wand.pierce });
+    loose(15, { damage: wand.damage, life: SHOT_LIFE, style: ['', 'spark', 'frost', 'void', 'frost'][player.wand], homing: true, color: wand.color, slow: wand.slow, pierce: wand.pierce });
     return;
   }
   player.cooldown = .38; player.swing = .18; sfx.swing();
@@ -5919,7 +5991,7 @@ function hurt(amount, push, ignoreCooldown) {
   // ignoreCooldown marks a fall
   if (ignoreCooldown && has('feather')) amount *= .6;
   const armor = ignoreCooldown ? 0 : armorDef();
-  amount = Math.max(1, Math.round(amount * hurtScale() * (1 - armor)));
+  amount = Math.max(1, Math.round(amount * hurtScale() * (1 - armor) * (!ignoreCooldown && wears('plating') ? .875 : 1)));
   if (has('steady')) push = 0;
   player.asleep = player.recall = null;
   player.hp -= amount; player.hurtFor = .9; sfx.hurt(); changed();
@@ -7485,7 +7557,7 @@ function glow(x, y, radius, color, strength) {
   ctx.globalAlpha = strength; ctx.drawImage(c, sx - r, sy - r, r * 2, r * 2);
 }
 const ORE_GLOW = { [COPPER]: .1, [TIN]: .1, [IRON]: .09, [SILVER]: .17, [GOLD]: .2, [COBALT]: .3, [JADE]: .28, [EMBER]: .45, [VOID]: .45 };
-const TILE_GLOW = { [SCONCE]: ['#ff9a3a', 3.5, .6], [ENCHANTER]: ['#b48cff', 2.5, .5], [RUNE]: ['#d6f25a', 2, .35], [NOTICE]: ['#ffe2a0', 1.6, .3], [VAULT]: ['#b48cff', 2.4, .45], [TLAMP]: ['#9fe06a', 2.8, .34], [SLAMP]: ['#9fd8ff', 3.4, .42], [CONSOLE]: ['#7affc0', 1.8, .3], [METORE]: ['#6ee6ff', 1.3, .2], [TGATE]: ['#9fb8ff', 3, .45], [TMARK]: ['#ff5a3a', 1.3, .12], [TGATE]: ['#9fe8ff', 4.5, .6], [TSEED]: ['#d6f25a', 2.6, .55], [TSTAR]: ['#9fe8ff', 1.2, .12], [ICICLE]: ['#9adfff', 1.4, .2], [BUSH]: ['#ff6a80', 1, .22] };
+const TILE_GLOW = { [SCONCE]: ['#ff9a3a', 3.5, .6], [ENCHANTER]: ['#b48cff', 2.5, .5], [RUNE]: ['#d6f25a', 2, .35], [NOTICE]: ['#ffe2a0', 1.6, .3], [VAULT]: ['#b48cff', 2.4, .45], [TLAMP]: ['#9fe06a', 2.8, .34], [SLAMP]: ['#9fd8ff', 3.4, .42], [CONSOLE]: ['#7affc0', 1.8, .3], [PRINTER]: ['#7affd0', 1.8, .25], [SPRINTER]: ['#7affd0', 2.2, .35], [FUSER]: ['#d08cff', 2, .3], [METORE]: ['#6ee6ff', 1.3, .2], [TGATE]: ['#9fb8ff', 3, .45], [TMARK]: ['#ff5a3a', 1.3, .12], [TGATE]: ['#9fe8ff', 4.5, .6], [TSEED]: ['#d6f25a', 2.6, .55], [TSTAR]: ['#9fe8ff', 1.2, .12], [ICICLE]: ['#9adfff', 1.4, .2], [BUSH]: ['#ff6a80', 1, .22] };
 function drawLight() {
   const px = player.x + PW / 2, py = player.y + PH / 2;
   const deep = Math.max(0, Math.min(1, (py - surface[Math.floor(px)] - 2) / 10)); // 0 on the surface, 1 underground
@@ -8982,83 +9054,121 @@ function drawSpell(b) {
 const CAST_SOUNDS = [null,
   () => beep(860, 340, .09, .05, 'triangle', 'combat'),
   () => { beep(1400, 620, .16, .045, 'sine', 'combat'); beep(900, 1700, .07, .02, 'triangle', 'combat'); },
-  () => { beep(230, 55, .3, .08, 'sawtooth', 'combat'); beep(620, 160, .24, .045, 'sine', 'combat'); }];
+  () => { beep(230, 55, .3, .08, 'sawtooth', 'combat'); beep(620, 160, .24, .045, 'sine', 'combat'); },
+  () => { beep(520, 1500, .18, .05, 'sine', 'combat'); beep(1800, 500, .12, .03, 'square', 'combat'); }];
 
 // ---------- Mounts ----------
 // Each is painted in units of an eighth of a block with the origin under the rider's feet and +x ahead. The wing is
 // drawn in two passes, so the rider sits between its far and near feathers.
 const MOUNT_ART = {
-  boar: ({ r }, o) => {
-    const dark = '#5a3822', hide = '#8a5a3c', pale = '#b88a64';
-    for (const [x, ph, c] of [[-8, 0, dark], [3, Math.PI, dark], [-5, Math.PI, hide], [6, 0, hide]]) {
-      const s = o.air ? 0 : Math.sin(o.step + ph) * 1.6, up = o.air ? 1.2 : 0;
-      r(x + s, -3.4 - up, 2.2, 3.4, c); r(x + s - .3, -1 - up, 2.8, 1, '#2a1a10');
+  boar: ({ poly, oval, line, curve, rect }, o) => {
+    const dark = '#4a2c1a', hide = '#8a5a3c', pale = '#c29470', hoof = '#241610';
+    const leg = (x, ph, c) => { const s = o.air ? 0 : Math.sin(o.step + ph) * 1.8, up = o.air ? 1.4 : Math.max(0, Math.cos(o.step + ph)) * .8;
+      line([[x, -5], [x + s * .5, -3 - up], [x + s, -1 - up]], c, 2.2); rect(x + s - 1.2, -1.4 - up, 2.6, 1.4, hoof); };
+    leg(-7, 0, dark); leg(4, Math.PI, dark);
+    curve(-10, -7, -15, -10, -13.6, -5.4, dark, 1.1); oval(-14, -5.2, 1.2, 1.4, dark);
+    oval(-2, -6.2, 9.6, 4.4, hide); oval(1.6, -7, 6, 4.4, hide); oval(-7, -6, 4.4, 4, hide);
+    oval(-2, -3.8, 8, 1.8, pale); oval(-7.6, -7.4, 3, 2, '#a06c48'); oval(1, -9.2, 4.4, 1.4, '#a06c48');
+    for (let x = -8; x <= 4; x += 1.9) poly([[x - 1, -10], [x + .3, -12.4 - (x > 0 ? .6 : 0)], [x + 1, -10]], dark);
+    leg(-4.6, Math.PI, hide); leg(6.4, 0, hide);
+    oval(8, -7, 4.4, 4.2, hide); poly([[8.6, -10.4], [14.8, -7.4], [14.8, -4], [9, -3.4]], hide);
+    oval(14.2, -5.6, 1.5, 2.2, '#d89a8a'); rect(14.4, -6.8, .8, .9, hoof); rect(14.4, -5, .8, .9, hoof);
+    poly([[6, -9.6], [5.2, -14], [9.4, -10.8]], dark); poly([[6.6, -10.4], [6.2, -12.6], [8.2, -10.8]], '#c87a6a');
+    oval(10.6, -7.8, 1.3, 1.1, '#f8f0d8'); rect(10.7, -8.4, 1, 1.3, '#140c06'); line([[9.4, -9.6], [12, -8.8]], dark, .9);
+    curve(11.6, -3.8, 14.6, -2.6, 14.6, -7.6, '#fff4d8', 1.3); curve(10, -3.6, 11.4, -2.4, 12.2, -5, '#e0d4b0', .9);
+    poly([[-5, -10.8], [3, -10.8], [3.8, -6.6], [-5.8, -6.6]], '#a8323a'); poly([[-5.4, -8], [3.4, -8], [3.8, -6.6], [-5.8, -6.6]], '#e8b840');
+    oval(-1, -10.6, 3.6, 1.5, '#5a3418'); curve(-4.4, -11, -5.4, -13.2, -3, -11.6, '#5a3418', 1.3);
+    line([[1.4, -10], [7, -7.6], [12.8, -5]], '#3a2410', .8); line([[-1, -6.6], [-1, -3]], '#3a2410', 1); rect(-1.9, -3.6, 1.8, 1.2, '#e8c060');
+  },
+  hare: ({ poly, oval, line, curve, rect }, o) => {
+    const c = '#d2b284', d = '#8a6a48', w = '#fbf4e2', hop = o.air ? 1 : Math.sin(o.step * .8), sw = o.air ? 0 : hop;
+    if (o.air) { line([[-8, -5], [-13, -3], [-15, -.8]], d, 2.6); line([[5, -5], [10, -2.6], [12.4, -2]], d, 1.8); }
+    else { line([[-6, -5], [-9 + sw, -1], [-4 + sw, -.8]], d, 2.4); line([[4, -5], [4.6 + sw, -.8]], d, 1.8); }
+    oval(-11.6, -8, 2.6, 2.6, w); oval(-12.4, -8.8, 1.2, 1.2, '#fff');
+    oval(-3.4, -7, 8, 4.4, c); oval(2.4, -7.4, 5, 4, c); oval(-7, -7.2, 4.6, 4.6, c);
+    curve(-10, -8.6, -6, -12.4, -3.4, -6.4, d, .9); oval(-1, -4.2, 6.6, 1.8, w); oval(-6, -9.6, 3, 1.6, '#e8cca0');
+    if (o.air) { line([[-6, -5.4], [-12, -2.4], [-13.4, -.4]], c, 2.6); line([[3.4, -5], [9, -2], [11.2, -1.2]], c, 2); }
+    else { oval(-6.6, -4.6, 3.4, 3, c); line([[-6.6, -3.4], [-7.6 - sw, -.9], [-2.6 - sw, -.8]], c, 2.4); line([[3, -5], [3.4 - sw, -.8], [5.4 - sw, -.8]], c, 1.8); }
+    const tilt = o.air ? -2.4 : hop * .7;
+    curve(6, -11.6, 3.6 + tilt, -17, 2.6 + tilt * 1.6, -20.6, d, 2.4);
+    oval(7.6, -10.2, 4, 3.8, c); oval(10.8, -8.8, 2.6, 2.2, c); oval(11.2, -7.8, 2, 1.3, w);
+    curve(8, -12.4, 7 + tilt, -18, 7.8 + tilt * 1.6, -22, c, 2.8); curve(8, -13.4, 7.2 + tilt, -17.6, 7.8 + tilt * 1.4, -20.6, '#eaa8ae', 1);
+    oval(9.4, -10.8, 1.1, 1.3, '#1a1008'); rect(9.6, -11.8, .7, .7, '#fff'); oval(13.2, -9.2, .9, .8, '#d86a7a');
+    line([[12, -8.4], [15, -9.2]], w, .5); line([[12, -7.8], [14.8, -7]], w, .5);
+    poly([[-5, -11], [2.4, -11], [3, -7.6], [-5.6, -7.6]], '#2f68a8'); rect(-5.6, -8.6, 8.6, 1, '#e8c060'); oval(-1.4, -11, 3.2, 1.3, '#5a3418');
+    line([[2, -10], [7, -8.4], [11.6, -7.6]], '#3a2410', .8);
+  },
+  cart: ({ poly, oval, line, rect, fade }, o) => {
+    const roll = o.air ? 0 : o.step * 1.3, jolt = o.air ? 0 : Math.abs(Math.sin(o.step * 1.3)) * .4;
+    const y = -jolt;
+    for (const [x, h, c] of [[-6, 3.4, '#d4804a'], [-2, 4.4, '#cfd8d6'], [2, 3.2, '#f0c848'], [5.4, 2.6, '#7ac8ff']]) {
+      poly([[x - 2.4, -9 + y], [x - .6, -9 - h + y], [x + 1.6, -9 - h * .7 + y], [x + 2.4, -9 + y]], c);
+      poly([[x - .6, -9 - h + y], [x + .2, -9 + y], [x - 2.4, -9 + y]], 'rgba(255,255,255,.35)');
     }
-    r(-9, -8, 15, 5.4, hide); r(-9, -8, 15, 1.5, dark); r(-9, -4, 15, 1.4, pale); r(-11, -7.4, 2, 2, dark);
-    r(5, -9.4, 6, 6.6, hide); r(10, -6.6, 3, 3.2, pale); r(12.4, -5.8, .8, .8, '#2a1a10'); r(9.2, -3.9, 1, 2.2, '#f4ecd8');
-    r(6, -11.4, 2, 2.4, dark); r(8.6, -8, 1.2, 1.2, '#1a1008'); r(-3, -9, 6, 1.8, '#a03a3a'); r(-3, -9, 6, .6, '#d86a5a');
-  },
-  hare: ({ r }, o) => {
-    const c = '#c8a878', d = '#8a6a48', w = '#f4ecd8', sw = o.air ? 0 : Math.sin(o.step * .8);
-    r(-10 + sw, o.air ? -4.5 : -2, 7, 2, d); r(-9, -9, 6, 6.4, d);
-    r(-8, -9.4, 13, 6.4, c); r(2 + sw * 1.2, -4, 2, 4, c); r(3.6 + sw * 1.2, -1.2, 2.4, 1.2, d);
-    r(4, -11.6, 6, 5.2, c); r(9, -9.4, 2.4, 3, w); r(10.6, -9.4, .9, .9, '#d86a7a'); r(8, -10.2, 1, 1, '#1a1008');
-    r(5, -18.4, 2, 7, c); r(5.4, -17.4, 1, 5, '#e8a0a8'); r(7.6, -17.4, 2, 6, d); r(-12, -8.4, 3, 3, w);
-    r(-4, -10.2, 6, 1.8, '#3a6aa0'); r(-4, -10.2, 6, .6, '#6a9ad0');
-  },
-  cart: ({ r, c, ln }, o) => {
-    r(-9, -8, 18, 5, '#7a5a3a'); r(-9, -8, 18, 1.4, '#4a3a2a'); r(-9, -4.4, 18, 1, '#4a4a52');
-    r(-9, -8, 1.4, 5, '#4a4a52'); r(7.6, -8, 1.4, 5, '#4a4a52');
-    r(-6.5, -10, 4, 2, '#d4804a'); r(-2.4, -10.6, 3, 2.6, '#cfd8d6'); r(1.2, -10, 3.4, 2, '#e8c060'); r(10, -6.6, 1.6, 2.4, '#ffd45a');
-    for (const x of [-5.5, 5.5]) {
-      c(x, -2.6, 2.7, '#26262c'); c(x, -2.6, 1.9, '#8a8a96'); c(x, -2.6, .5, '#26262c');
-      const a = o.step * 1.3 * (o.air ? 0 : 1);
-      for (let k = 0; k < 3; k++) ln(x + Math.cos(a + k * 1.05) * 1.9, -2.6 + Math.sin(a + k * 1.05) * 1.9, x - Math.cos(a + k * 1.05) * 1.9, -2.6 - Math.sin(a + k * 1.05) * 1.9, .5, '#4a4a52');
+    poly([[-12, -10.2 + y], [12, -10.2 + y], [9.4, -3.6 + y], [-9.4, -3.6 + y]], fade(0, -10, 0, -3, '#a87a48', '#5a3a20'));
+    for (const x of [-6, -1, 4]) line([[x, -9.4 + y], [x + .2, -4.2 + y]], '#4a2e18', .6);
+    rect(-12.6, -10.8 + y, 25.2, 1.8, '#8a8e9c'); rect(-12.6, -10.8 + y, 25.2, .6, '#d0d4e0'); rect(-10, -4.6 + y, 20, 1.4, '#5a5e6c');
+    line([[-11.4, -9.6 + y], [-9, -4 + y]], '#6a6e7c', 1.6); line([[11.4, -9.6 + y], [9, -4 + y]], '#6a6e7c', 1.6);
+    for (const x of [-10, -5, 0, 5, 10]) rect(x - .4, -10.4 + y, .9, .9, '#3a3e48');
+    line([[10, -8 + y], [13.4, -8 + y]], '#4a4a52', 1); oval(14, -7 + y, 1.5, 2, '#ffd45a'); oval(14, -7 + y, .7, 1, '#fff8d0'); rect(12.8, -9.6 + y, 2.4, .9, '#4a4a52');
+    for (const x of [-6.4, 6.4]) {
+      oval(x, -2.8, 3.1, 3.1, '#2a2c34'); oval(x, -2.8, 2.3, 2.3, '#a8acbc'); oval(x, -2.8, 1.5, 1.5, '#5a5e6c');
+      for (let k = 0; k < 3; k++) { const a = roll + k * 1.05; line([[x + Math.cos(a) * 2, -2.8 + Math.sin(a) * 2], [x - Math.cos(a) * 2, -2.8 - Math.sin(a) * 2]], '#d8dce8', .6); }
+      oval(x, -2.8, .8, .8, '#2a2c34');
     }
+    line([[-6.4, -2.8], [6.4, -2.8]], '#3a3e48', .8);
+    if (!o.air && Math.sin(o.step * 3.1) > .6) for (const x of [-9, 3.8]) rect(x, -1, 1, 1, '#ffd45a');
   },
-  skiff: ({ r, c, p }, o) => {
-    const bob = Math.sin(o.t * 3) * .5;
-    for (const [x, rad, a] of [[-8, 2.4, .8], [-3, 3.2, .9], [3, 3, .9], [8, 2.2, .8]]) { c(x, -.8 + bob * .3, rad, 'rgba(255,255,255,' + a + ')'); c(x, -1.8 + bob * .3, rad * .6, 'rgba(210,235,255,.9)'); }
-    p([[-11, -7 + bob], [11, -7 + bob], [15, -10.6 + bob], [9, -3 + bob], [-8, -3 + bob]], '#d8c8a0');
-    r(-11, -8 + bob, 22, 1.3, '#8a96a8'); r(-8, -5.6 + bob, 15, 1, '#b89868'); r(-7, -4.2 + bob, 12, .8, '#b89868');
-    p([[-11, -8 + bob], [-15, -15 + bob], [-8, -8 + bob]], '#7ac8ff'); c(-1, -5.2 + bob, 1, '#aee0ff'); c(5, -5.2 + bob, .8, '#aee0ff');
+  skiff: ({ poly, oval, line, curve, rect, fade }, o) => {
+    const bob = Math.sin(o.t * 3) * .5, y = bob;
+    for (const [x, rx, ry] of [[-9, 4, 2.4], [-3, 5, 3], [4, 4.8, 2.8], [10, 3.4, 2]]) { oval(x, -1.2 + bob * .3, rx, ry, '#c8e4ff'); oval(x - .6, -2 + bob * .3, rx * .75, ry * .65, '#f4faff'); }
+    line([[-7, -8 + y], [-7.4, -21 + y]], '#7a5030', 1.1);
+    poly([[-8, -20.4 + y], [-15.4, -17 + y + Math.sin(o.t * 5) * .5], [-13, -13 + y], [-8, -10.6 + y]], fade(-15, -20, -8, -11, '#aee4ff', '#3a8ad8'));
+    line([[-9, -18 + y], [-13.6, -15.6 + y]], '#e8f8ff', .6); line([[-8.8, -14.4 + y], [-13, -13.4 + y]], '#e8f8ff', .6);
+    poly([[-7.6, -21.6 + y], [-12, -21 + y + Math.sin(o.t * 8) * .7], [-7.6, -19.8 + y]], '#e84a4a');
+    poly([[-12, -9.4 + y], [10, -9.4 + y], [15.6, -13 + y], [13, -7 + y], [8, -2.8 + y], [-8, -2.8 + y], [-12.6, -6 + y]], fade(0, -11, 0, -3, '#e8d0a0', '#8a6438'));
+    line([[-12, -9.4 + y], [10, -9.4 + y], [15.4, -12.8 + y]], '#e8c050', 1.4); line([[-11, -6.6 + y], [12.6, -6.6 + y]], '#6a4a28', .6); line([[-9.6, -4.6 + y], [10.4, -4.6 + y]], '#6a4a28', .6);
+    curve(14.8, -12.4 + y, 16, -16.6 + y, 13, -15.6 + y, '#e8c050', 1.2); oval(13.2, -15.4 + y, 1, 1, '#aee0ff');
+    for (const x of [-6, 0, 6]) { oval(x, -5.6 + y, 1.4, 1.4, '#c8a040'); oval(x, -5.6 + y, .8, .8, '#aee0ff'); }
   },
-  wing: ({ r, p }, o) => {
+  wing: ({ poly, oval, line, curve, rect }, o) => {
     const f = Math.sin(o.t * (o.air ? 7 : 2.2));
-    if (o.pass !== 'front') {
-      p([[0, -9], [-3, -17 - f * 5], [-12, -20 - f * 6], [-9, -14 - f * 3], [-17, -13 - f * 3], [-10, -9], [-3, -6]], '#26307a');
-      p([[1, -9], [-1, -16 - f * 5], [-8, -18 - f * 6], [-6, -13 - f * 3], [-12, -12 - f * 3], [-7, -9]], '#4a5ab8');
-    }
+    const feathers = (dx, main, edge, tip, dy = 0) => {
+      for (let i = 0; i < 5; i++) {
+        const a = i / 4, ex = -4 - a * 11 + dx, ey = -21 + dy + a * 9 - f * (5 - a * 2);
+        poly([[dx - i * .8, -9], [ex + 3, ey + 1], [ex, ey], [ex + .6, ey + 3.4], [dx - 3 - i, -7.4]], i % 2 ? main : edge);
+        line([[ex + .4, ey + .4], [ex + 2.6, ey + 2.2]], tip, .9);
+      }
+    };
+    if (o.pass !== 'front') feathers(2.4, '#222c70', '#1a2258', '#4a68c8');
     if (o.pass !== 'back') {
-      p([[-10, -6], [-17, -3.6], [-16, -7], [-17.6, -9], [-10, -8.4]], '#4a5ab8');
-      p([[-10, -6.4], [-6, -10], [3, -10], [8, -8], [8, -4], [2, -2.4], [-8, -3]], '#2f3a80'); r(-6, -4.6, 12, 1.6, '#7ac8ff');
-      r(7, -12.6, 5, 5, '#2f3a80'); p([[12, -11.4], [16, -9.8], [12, -8.6]], '#f0c43c'); r(10, -11.6, 1.1, 1.1, '#fff');
-      p([[7, -12.6], [5, -17], [9.6, -13.4]], '#7ad8ff'); r(-3, -10.6, 6, 1.6, '#c8402a');
-      if (!o.air) { r(-3, -3, 1.4, 3, '#f0c43c'); r(2, -3, 1.4, 3, '#f0c43c'); }
+      for (const [y2, c] of [[-2.6, '#3a48a0'], [-6.6, '#4a5ab8'], [-10.4, '#3a48a0']]) { poly([[-9, -7.6], [-15.4, y2 - 1.4 + f * .6], [-14, y2 + .6 + f * .6], [-9, -5]], c); }
+      oval(-1, -6.6, 10, 4.2, '#2f3a80'); oval(3.4, -7, 6, 4, '#38449a'); oval(0, -4.4, 8, 2, '#7ac8ff'); oval(0, -3.8, 6, 1, '#c8ecff');
+      for (const x of [-5, -1, 3]) curve(x - 1.6, -5.4, x, -3.6, x + 1.6, -5.4, '#4a5ab8', .7);
+      poly([[6, -9], [8, -14], [11.6, -14.2], [11, -7], [8, -5]], '#2f3a80'); oval(10.6, -13.6, 3.2, 3, '#38449a');
+      poly([[12.6, -15], [15.8, -13], [15.2, -10.8], [14, -12.2], [12.4, -11.8]], '#f0b830'); line([[13, -13], [15.4, -12.4]], '#8a5a10', .5);
+      oval(11.6, -14.4, 1.2, 1.1, '#fff4b0'); rect(11.6, -15, .8, 1.2, '#14080a');
+      poly([[9, -16], [4.6, -21], [10.4, -17]], '#7ad8ff'); poly([[8.4, -14.8], [2.6, -17.6], [8.8, -15.8]], '#b8ecff');
+      if (!o.air) for (const x of [-2.6, 3]) { line([[x, -3.4], [x + .4, -.8]], '#d89820', 1.3); line([[x - 1, -.6], [x + 2, -.6]], '#f0c43c', .9); }
+      poly([[-5, -11], [3, -11], [3.6, -7.6], [-5.6, -7.6]], '#b83828'); rect(-5.6, -8.6, 9.2, 1, '#f0c848'); oval(-1.2, -11, 3.4, 1.3, '#5a3418');
+      line([[3, -10], [8, -11], [13.4, -11.8]], '#e8c060', .7);
+      feathers(-3.4, '#5a6ed0', '#4456b0', '#c8ecff', 7.6);
     }
   }
 };
 function paintMount(g, key, o) {
-  const h = {
-    r: (x, y, w, hh, c) => { g.fillStyle = c; g.fillRect(x, y, w, hh); },
-    c: (x, y, rad, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill(); },
-    p: (pts, col) => { g.fillStyle = col; g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); g.fill(); },
-    ln: (x1, y1, x2, y2, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
-  };
-  MOUNT_ART[key](h, o);
+  MOUNT_ART[key](brush(g), o);
 }
 const mountIcons = {};
 function mountIcon(key) {
   return mountIcons[key] ||= iconOf(g => {
-    g.translate(15, 27); g.scale(MOUNTS[key].iscale, MOUNTS[key].iscale);
+    g.translate(15, 29); g.scale(MOUNTS[key].iscale * .82, MOUNTS[key].iscale * .82);
     paintMount(g, key, { t: 0, step: 0, air: false, pass: 'all' });
   });
 }
 function drawMount(px, py, pw, ph, pass) {
-  const m = ridden(), u = TS / 8;
-  ctx.save(); ctx.translate(Math.round(px + pw / 2), Math.round(py + ph)); ctx.scale(u * player.face, u);
-  paintMount(ctx, player.mount, { t: performance.now() / 1000, step: player.walked * 5, air: !player.grounded, pass });
-  ctx.restore();
+  // painted like every other creature: small, then rimmed and made into pixel art
+  stamp(() => paintMount(padPen, player.mount, { t: performance.now() / 1000, step: player.walked * 5, air: !player.grounded, pass }), px + pw / 2, py + ph, player.face < 0);
 }
 function ride(key) {
   player.mount = key; player.riding = true; player.hovering = false;
@@ -9068,7 +9178,7 @@ function toggleMount() {
   if (player.asleep || !player.mounts.length) return;
   if (player.riding) { player.riding = false; toast('You get off'); mountButton(); changed(); return; }
   if (player.mounts.length === 1) { ride(player.mounts[0]); return; }
-  talk('Which will you ride?', [...player.mounts.map(k => [MOUNTS[k].name, () => ride(k)]), ['Never mind', null]], 'Your mounts');
+  talk(['Which will you ride?'], [...player.mounts.map(k => [MOUNTS[k].name, () => ride(k)]), ['Never mind', null]], 'Your mounts');
 }
 function mountButton() {
   const b = $('mountBtn'), own = player.mounts.length > 0;
@@ -9540,7 +9650,8 @@ const BLADES = [
   { len: 33, glow: '#5a9bff', paint: (b, c) => { steel(b, c, [[5, -3.4], [20, -4.2], [21, -6.2], [24, -4], [28, -4.6], [33, 0]], [[5, 3.4], [12, 3.8], [14, 6], [17, 3.8], [28, 4]]); b.line([[8, 0], [29, 0]], '#a8d8ff', 1.3); grip(b, '#1c2440', '#4f7fe0'); guard(b, '#2e4a90', [[2, -7], [6.6, -7], [8.4, -3], [8.4, 3], [6.6, 7], [2, 7]]); gem(b, 5, 0, '#c8ecff', 2); } },
   { len: 33, glow: '#58f0a8', paint: (b, c) => { steel(b, c, [[5, -2], [13, -2.8], [22, -5], [29, -6], [34, -3.4]], [[5, 2.4], [11, 4.2], [19, 2.6], [27, 1.2], [31, -.6]]); b.curve(8, 0, 20, -.8, 30, -3.6, '#d8ffe8', 1); grip(b, '#2a4a30', '#8ae0b0'); guard(b, '#3a7a50', [[2.4, -6.4], [8, -6.8], [5.6, -3], [5.6, 3], [8, 6.8], [2.4, 6.4]]); gem(b, 4.2, 0, '#b8ffd8', 1.9); } },
   { len: 35, glow: '#ff7a20', motes: '#ffb040', paint: (b, c) => { steel(b, c, [[5, -3.4], [11, -4], [13, -6.6], [15, -3.8], [20, -4.4], [23, -7.2], [25, -4], [29, -3.6], [35, 0]], [[5, 3.4], [9, 3.8], [12, 6.4], [13.6, 3.6], [19, 3.8], [22, 6.6], [24, 3.2], [30, 2.6]]); b.line([[7, 0], [14, .8], [20, -.8], [31, 0]], '#ffd850', 1.9); b.line([[9, 0], [27, 0]], '#fff6c0', .7); grip(b, '#2a1410', '#ff8a2a'); guard(b, '#4a2018', [[0, -8.6], [6, -6], [7.6, -2.6], [7.6, 2.6], [6, 6], [0, 8.6], [3.4, 4], [2.6, 0], [3.4, -4]]); gem(b, 4.6, 0, '#ffb030', 2.1); } },
-  { len: 37, glow: '#c070ff', motes: '#e0b8ff', paint: (b, c) => { even(b, shade(c, -.35), [[5, -3.6], [16, -4.6], [27, -3.2], [30, -5.6], [37, -2.6], [30, -1.2], [30, 0]]); spikes(b, shade(c, -.15), [[11, -3.8, 8.4, -7.6], [19, -4.2, 16.4, -8], [11, 3.8, 8.4, 7.6], [19, 4.2, 16.4, 8]]); b.line([[7, 0], [30, 0]], c, 2.6); b.line([[8, 0], [30, 0]], '#f4e0ff', .9); gem(b, 33.4, 0, '#f0d8ff', 1.5); grip(b, '#1a1028', '#c070ff'); guard(b, '#2c1c48', [[-.6, -9], [7, -6.4], [8.4, -2.4], [8.4, 2.4], [7, 6.4], [-.6, 9], [3, 4.4], [2, 0], [3, -4.4]]); gem(b, 4.6, 0, '#e8b0ff', 2.4); } }
+  { len: 37, glow: '#c070ff', motes: '#e0b8ff', paint: (b, c) => { even(b, shade(c, -.35), [[5, -3.6], [16, -4.6], [27, -3.2], [30, -5.6], [37, -2.6], [30, -1.2], [30, 0]]); spikes(b, shade(c, -.15), [[11, -3.8, 8.4, -7.6], [19, -4.2, 16.4, -8], [11, 3.8, 8.4, 7.6], [19, 4.2, 16.4, 8]]); b.line([[7, 0], [30, 0]], c, 2.6); b.line([[8, 0], [30, 0]], '#f4e0ff', .9); gem(b, 33.4, 0, '#f0d8ff', 1.5); grip(b, '#1a1028', '#c070ff'); guard(b, '#2c1c48', [[-.6, -9], [7, -6.4], [8.4, -2.4], [8.4, 2.4], [7, 6.4], [-.6, 9], [3, 4.4], [2, 0], [3, -4.4]]); gem(b, 4.6, 0, '#e8b0ff', 2.4); } },
+  { len: 38, glow: '#6ad8ff', motes: '#e0fbff', paint: (b, c) => { steel(b, c, [[5, -3], [12, -5.4], [15, -3.6], [24, -5.8], [27, -4], [38, 0]], [[5, 3], [12, 5.4], [15, 3.6], [24, 5.8], [27, 4]]); b.line([[9, 0], [31, 0]], '#e8fbff', 1.6); for (const x of [14, 21, 28]) gem(b, x, 0, '#ffffff', .9); grip(b, '#1c2a44', '#6ad8ff', -7); guard(b, '#4a6a9a', [[1, -8], [6, -7], [8, -2.6], [8, 2.6], [6, 7], [1, 8]]); gem(b, 4.6, 0, '#e0fbff', 1.6); } }
 ];
 const RELICS = {
   thorn: { len: 29, glow: '#b8e060', paint: b => { steel(b, '#8a9a3a', [[4, -2.4], [12, -3.6], [20, -2.6], [29, -.6]], [[4, 2.4], [13, 2.2], [20, 3.6], [25, 2]]); spikes(b, '#d8e878', [[9, -2.8, 7, -6], [17, -2.8, 15.4, -6.4], [14, 2.4, 12, 5.6], [22, 2.8, 20.4, 6]]); b.curve(5, 0, 14, -2.4, 26, -.6, '#4a5a1c', 1); grip(b, '#3a2814', '#8a6a30'); guard(b, '#5a4020', [[2, -6], [6, -4], [5, 0], [6, 4], [2, 6], [3, 0]]); } },
@@ -9566,20 +9677,20 @@ const bladeArt = w => w.relic ? RELICS[w.relic] : BLADES[w.tier] || BLADES[0];
 // Pickaxes: the head grows longer and meaner with the metal.
 function pickArt(i) {
   const p = PICKS[i], color = p.color || ORE_COLORS[p.ore] || '#8a6439', span = 7 + i * .55;
-  return { len: 20, glow: ['#5a9bff', '#58f0a8', '#ff7a20', '#c070ff'][i - 6], paint: b => {
+  return { len: 20, glow: ['#5a9bff', '#58f0a8', '#ff7a20', '#c070ff', '#6ad8ff'][i - 6], paint: b => {
     b.line([[-4, 0], [18, 0]], '#6a4727', 2.6); b.line([[-4, -.6], [18, -.6]], '#a87c4c', .9);
     b.g.fillStyle = color; b.g.beginPath(); b.g.moveTo(12, -span); b.g.quadraticCurveTo(23, -span * .45, 22, 0); b.g.quadraticCurveTo(23, span * .45, 12, span);
     b.g.quadraticCurveTo(19, span * .3, 16.4, 0); b.g.quadraticCurveTo(19, -span * .3, 12, -span); b.g.fill();
     b.curve(13, -span + 1, 21.6, -span * .45, 20.8, 0, shade(color, .6), 1);
     if (i >= 4) spikes(b, shade(color, -.2), [[20, 0, 25 + i * .35, 0]]); // a back spike
     b.rect(16, -2, 4, 4, shade(color, -.4));
-    if (i >= 6) gem(b, 18, 0, ['#c8ecff', '#b8ffd8', '#ffc040', '#e8b0ff'][i - 6], 1.6);
+    if (i >= 6) gem(b, 18, 0, ['#c8ecff', '#b8ffd8', '#ffc040', '#e8b0ff', '#e0fbff'][i - 6], 1.6);
   } };
 }
 // Bows curve toward +x with the string behind.
 function bowArt(t) {
-  const color = BOWS[t]?.color || '#8a6439', tall = [9, 9, 11, 12.5, 14][t] || 9;
-  return { len: 10, glow: [, , , '#5a9bff', '#ff7a20'][t], motes: t === 4 ? '#ffb040' : undefined, paint: b => {
+  const color = BOWS[t]?.color || '#8a6439', tall = [9, 9, 11, 12.5, 14, 15][t] || 9;
+  return { len: 10, glow: [, , , '#5a9bff', '#ff7a20', '#6ad8ff'][t], motes: t === 4 ? '#ffb040' : undefined, paint: b => {
     b.line([[0, -tall], [-3.4, 0], [0, tall]], '#e8dfcc', .9);
     for (const k of [-1, 1]) {
       b.curve(5, 0, 8, k * tall * .62, 0, k * tall, shade(color, -.3), t > 2 ? 3.6 : 2.8);
@@ -9588,12 +9699,12 @@ function bowArt(t) {
       if (t >= 3) spikes(b, shade(color, .35), [[5, k * tall * .55, 10.4, k * tall * .72]]);
       if (t >= 4) spikes(b, '#ffc040', [[3, k * tall * .82, 7.6, k * (tall + 2)]]);
     }
-    b.line([[5.4, -3], [5.4, 3]], '#4a2e1c', 3); if (t >= 2) gem(b, 5.6, 0, ['#ffd45a', '#c8ecff', '#ffb030'][t - 2], 1.5);
+    b.line([[5.4, -3], [5.4, 3]], '#4a2e1c', 3); if (t >= 2) gem(b, 5.6, 0, ['#ffd45a', '#c8ecff', '#ffb030', '#e0fbff'][t - 2], 1.5);
   } };
 }
 // Wands grow into staffs.
 function wandArt(t) {
-  const color = WANDS[t]?.color || '#ffd45a', len = [20, 20, 24, 29][t] || 20;
+  const color = WANDS[t]?.color || '#ffd45a', len = [20, 20, 24, 29, 30][t] || 20;
   return { len: len + 4, glow: color, motes: color, paint: b => {
     b.line([[-6, 0], [len - 4, 0]], t === 3 ? '#2c1c48' : '#5a3a26', 2.6); b.line([[-6, -.6], [len - 4, -.6]], t === 3 ? '#6a4a9a' : '#9a6c44', .9);
     for (const x of [-4, 3, len - 6]) b.rect(x, -1.8, 1.6, 3.6, '#d8b050');
@@ -9915,7 +10026,7 @@ function takeOff(spot) {
 let drag = null, inspect = null, shopMode = false, chestMode = false, confirmSell = null;
 const ITEM_NOTES = {
   ...Object.fromEntries(Object.entries(LURE).map(([k, id]) => [id, LURES[k].note])),
-  [METEOR]: 'Cold blue metal from the asteroids.', [ALLOY]: 'Plating from the Visitor’s own hull, and rarely found in the station.', [CORE]: 'The humming heart of a scout craft.',
+  [METEOR]: 'Cold blue metal from the asteroids. A 3D printer can work it.', [ALLOY]: 'Plating from the Visitor’s own hull, and rarely found in the station.', [CORE]: 'The humming heart of a scout craft.',
   [COIN]: 'Your gold. The trader takes it for goods and gear, and you lose a quarter of it if you fall.',
   [GEL]: 'Sticky and slightly sweet. Mixes into potions.', [FANG]: 'A sharp little fang. Makes arrows by the double handful.',
   [HIDE]: 'Thick, scarred hide. Armor can be made of it.', [ESSENCE]: 'A cold wisp that was a shade. Traders pay well for it.',
@@ -9943,7 +10054,7 @@ const ITEM_NOTES = {
   [PLATFORM]: 'Stand on it; drop through it by holding down.', [DOOR]: 'Opens for you but holds monsters out.',
   [STAIR_R]: 'Steps that climb the way you face.', [ROOF_R]: 'A sloped roof that climbs the way you face.',
   [BED]: 'Takes two blocks of floor. Tap it to sleep until morning; you wake here if you die.',
-  [TABLE]: 'Stand near it to craft most things.', [ANVIL]: 'Stand near it to forge metal tools, weapons and armor.',
+  [TABLE]: 'Stand near it to craft most things.', [ANVIL]: 'Stand near it to forge metal tools, weapons and armor.', [PRINTER]: 'Prints gear from meteor iron and alloy. Stand near it to use it.', [FUSER]: 'Place it and tap it to fuse swords, or to take a fused blade apart.',
   [ENCHANTER]: 'Tap it to put a random enchantment on your gear.',
   [MOSS]: 'Damp green growth from the lush pockets.', [SAND]: 'Fine sand from the buried desert.', [SNOW]: 'Packed snow from the frozen hollow.',
   [MUD]: 'Thick, dark mud from the black marsh.', [BRICK]: 'Dark bricks from the old keep. Very sturdy.',
@@ -9964,7 +10075,7 @@ function describe(key) {
   const out = { name: slotName(key), kind: '', lines: [], note: '' };
   if (typeof key === 'number') {
     out.kind = [RECALL, WAYSTONE, COMPASS, BUCKET, WATER_BUCKET, LAVA_BUCKET, BOMB, ROPE].includes(key) ? 'Tool' : key === ORE_POTION || key === WARD_POTION || key === BREATH_POTION ? 'Potion' : key === FRUIT ? 'Food' : key === POTION ? 'Potion' : key === ARROW ? 'Ammo' : ORE_COLORS[key] ? 'Ore'
-      : TILES[key].chest || [TABLE, ANVIL, ENCHANTER, BED].includes(key) ? 'Furniture' : 'Block';
+      : TILES[key].chest || [TABLE, ANVIL, ENCHANTER, BED, PRINTER, FUSER].includes(key) ? 'Furniture' : 'Block';
     if (![RECALL, WAYSTONE, COMPASS].includes(key)) out.lines.push('You have ' + (player.inv[key] || 0));
     if (LURE_IDS.includes(key)) { out.kind = 'Summoning item'; out.lines.push('Used up when it wakes its boss', 'Returned if the fight ends without a winner'); }
     if (EFFECT[key]) out.lines.push(EFFECT[key] === 'heal' ? 'Healing food and potions share a ' + USE_WAIT + ' second cooldown' : USE_WAIT + ' second cooldown');
@@ -10306,7 +10417,7 @@ function sortRank(key) {
   if (typeof key === 'number') {
     const at = ITEMS.indexOf(key);
     const group = TOOLS.includes(key) ? 3 : key === ARROW ? 4 : FOODS.includes(key) ? 9 : ORES.includes(key) ? 10 : MATS.includes(key) ? 11
-      : PIECES.includes(key) || CHESTS.includes(key) || [TABLE, ANVIL, ENCHANTER].includes(key) ? 13 : 12;
+      : PIECES.includes(key) || CHESTS.includes(key) || [TABLE, ANVIL, ENCHANTER, PRINTER, FUSER].includes(key) ? 13 : 12;
     return [group, at];
   }
   if (key.startsWith('s:')) return [0, -swordFor(key.slice(2)).damage];
@@ -10561,12 +10672,15 @@ function renderEnchant() {
 $('closeEnchant').onclick = () => { $('enchant').style.display = 'none'; saveNow(); };
 
 // ---------- Crafting ----------
+// The printer's blueprint is the reward for waking the station.
+const blueprint = () => story.space.step >= 2 || story.space.done;
+const spaceRecipe = r => r.at === PRINTER || r.gives === PRINTER;
 function nearStation(id) {
   if (!id) return true;
   const px = Math.floor(player.x + PW / 2), py = Math.floor(player.y + PH / 2);
   for (let y = py - STATION_RANGE; y <= py + STATION_RANGE; y++)
     for (let x = px - STATION_RANGE; x <= px + STATION_RANGE; x++)
-      if (inside(x, y) && world[idx(x, y)] === id) return true;
+      if (inside(x, y) ? world[idx(x, y)] === id : y < 0 && !!tree?.grown && id === PRINTER && treeRaw(x, y) === SPRINTER) return true;
   return false;
 }
 function cost(recipe) {
@@ -10577,6 +10691,7 @@ function cost(recipe) {
 // Returns why a recipe cannot be made, or an empty string if it can.
 function blocker(r) {
   if (r.lure && !lureOpen(r.lure)) return 'Not yet unlocked';
+  if (spaceRecipe(r) && !blueprint()) return 'Not yet unlocked';
   if (r.piece && player.pieces.includes(r.piece)) return 'You have this';
   if ([RECALL, WAYSTONE, COMPASS].includes(r.gives) && player.inv[r.gives]) return 'You have this';
   for (const gear of ['pick', 'sword'])
@@ -10589,7 +10704,7 @@ function blocker(r) {
   if (r.charm && player.charms.includes(r.charm)) return 'You have this';
   const missing = cost(r).filter(([id, n]) => (player.inv[id] || 0) < n);
   if (missing.length) return 'Missing ' + missing.map(([id, n]) => n - (player.inv[id] || 0) + ' ' + TILES[id].name.toLowerCase()).join(', ');
-  if (!nearStation(r.at)) return 'Stand near ' + (r.at === TABLE ? 'a crafting table' : 'an anvil');
+  if (!nearStation(r.at)) return 'Stand near ' + (r.at === TABLE ? 'a crafting table' : r.at === PRINTER ? 'a 3D printer' : 'an anvil');
   return '';
 }
 function craft(r) {
@@ -10603,6 +10718,7 @@ function craft(r) {
   else if (r.charm) giveCharm(r.charm);
   else if (r.sword) { player.sword = r.sword; if (SWORDS[r.sword].damage > activeSword().damage) player.equip = ''; }
   else { player.inv[r.gives] = (player.inv[r.gives] || 0) + (r.count || 1); }
+  if (r.gives === PRINTER && !story.space.printed) { story.space.printed = true; installPrinter(); setTimeout(() => toast('A second printer hums to life in the station'), 2600); }
   sfx.place(); changed(); updateHotbar(); updateWeapon(); renderBag(); mountButton();
   toast(r.mount ? 'You have a new mount: ' + recipeName(r) : 'Made: ' + recipeName(r));
 }
@@ -10615,31 +10731,91 @@ function givePiece(piece) {
 const recipeName = r => r.mount ? MOUNTS[r.mount].name : r.charm ? CHARMS[r.charm].name : r.piece ? pieceName(r.piece) : r.bow ? BOWS[r.bow].name : r.wand ? WANDS[r.wand].name : r.flight ? FLIGHT[r.flight].name : r.pick ? PICKS[r.pick].name : r.sword ? SWORDS[r.sword].name : TILES[r.gives].name + (r.count > 1 ? ' ×' + r.count : '');
 const recipeIcon = r => r.mount ? mountIcon(r.mount) : r.charm ? charmIcon(r.charm) : r.piece ? gearIcon(r.piece.split(':')[0], ARMOR[r.piece.split(':')[1]].color) : r.bow ? gearIcon('bow', BOWS[r.bow].color) : r.wand ? gearIcon('wand', WANDS[r.wand].color) : r.flight ? flightIcon(r.flight) : r.pick ? pickIcon(r.pick) : r.sword ? swordIcon(SWORDS[r.sword]) : icon(r.gives);
 
-// Sword fusion appears once you own three unique swords.
-let fuseOpen = false, fusePicks = [];
-function fuse() {
-  if (fusePicks.length !== 3 || (player.inv[VOID] || 0) < FUSE_COST || !nearStation(ANVIL)) return;
-  player.inv[VOID] -= FUSE_COST;
-  player.fused = [...fusePicks];
-  player.uniques = player.uniques.filter(key => !fusePicks.includes(key));
-  player.equip = 'fused'; player.weapon = 'sword'; fusePicks = []; fuseOpen = false;
-  sfx.roar(); changed(); renderInv(); toast('The Starfused blade is yours');
-}
+// Sword fusion happens at the fusion forge: drag three relic swords into it, or drop a fused blade in to take it apart.
+let fusePicks = [], unfusing = false;
 function renderFusion() {
   const box = $('fusion');
-  if (player.uniques.length < 3) { box.replaceChildren(); return; }
-  fusePicks = fusePicks.filter(key => player.uniques.includes(key));
-  const head = el('button', { textContent: fuseOpen ? 'Hide sword fusion' : 'Fuse swords…', onclick: () => { fuseOpen = !fuseOpen; renderInv(); } });
-  if (!fuseOpen) { box.replaceChildren(head); return; }
-  const picks = el('div', { className: 'pick' }, ...player.uniques.map(key => el('button', { className: 'chip', onclick: () => {
-    fusePicks = fusePicks.includes(key) ? fusePicks.filter(k => k !== key) : [...fusePicks, key].slice(-3);
-    renderInv();
-  } }, (fusePicks.includes(key) ? '✓ ' : '') + UNIQUES[key].name)));
-  const void_ = player.inv[VOID] || 0;
-  const why = fusePicks.length < 3 ? 'Choose three swords' : void_ < FUSE_COST ? 'Missing ' + (FUSE_COST - void_) + ' void ore' : !nearStation(ANVIL) ? 'Stand near an anvil' : '';
-  box.replaceChildren(head, el('div', { textContent: 'Three swords and ' + FUSE_COST + ' void ore become one with all their powers. The three are used up' + (player.fused.length ? ', and your old fused blade is lost.' : '.') }), picks,
-    el('button', { textContent: why || 'Fuse', disabled: !!why, onclick: fuse }));
+  if (player.uniques.length < 3 && !player.fused.length) { box.replaceChildren(); return; }
+  box.replaceChildren(el('p', { className: 'hint', textContent: 'Swords are fused and unfused at a fusion forge. Craft one at an anvil.' }));
 }
+function openForge() { saveNow(); stopInput(); fusePicks = []; unfusing = false; $('forge').style.display = 'flex'; renderForge(); }
+const forgeName = key => key === 'fused' ? 'Starfused blade' : UNIQUES[key].name;
+function setForgePick(key, on) {
+  if (key === 'fused') { unfusing = on; if (on) fusePicks = []; }
+  else {
+    unfusing = false;
+    fusePicks = fusePicks.filter(k => k !== key);
+    if (on) fusePicks = [...fusePicks, key].slice(-3);
+  }
+  renderForge();
+}
+// A card that can be dragged, or just tapped to move it.
+function swordCard(key, inForge) {
+  const card = el('button', { className: 'swordCard' }, swordIcon(swordFor(key)), el('span', { textContent: forgeName(key) }), el('small', { textContent: swordFor(key).damage + ' dmg' }));
+  card.addEventListener('pointerdown', e => {
+    e.preventDefault(); card.setPointerCapture(e.pointerId);
+    const start = [e.clientX, e.clientY]; let ghost = null;
+    const move = ev => {
+      if (!ghost && Math.hypot(ev.clientX - start[0], ev.clientY - start[1]) < 8) return;
+      if (!ghost) { ghost = el('div', { className: 'dragGhost' }, swordIcon(swordFor(key))); document.body.append(ghost); card.classList.add('dragging'); }
+      ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px';
+    };
+    const up = ev => {
+      card.removeEventListener('pointermove', move); card.removeEventListener('pointerup', up); card.removeEventListener('pointercancel', up);
+      const dragged = !!ghost; ghost?.remove(); card.classList.remove('dragging');
+      if (ev.type !== 'pointerup') return;
+      if (!dragged) { setForgePick(key, !inForge); return; }
+      const under = document.elementFromPoint(ev.clientX, ev.clientY);
+      if (under?.closest('#forgeSlots')) setForgePick(key, true); else if (under?.closest('#forgeRack') && inForge) setForgePick(key, false);
+    };
+    card.addEventListener('pointermove', move); card.addEventListener('pointerup', up); card.addEventListener('pointercancel', up);
+  });
+  return card;
+}
+function renderForge() {
+  fusePicks = fusePicks.filter(k => player.uniques.includes(k));
+  unfusing = unfusing && !!player.fused.length;
+  const slot = key => el('div', { className: 'forgeSlot' }, key ? swordCard(key, true) : el('small', { textContent: 'Drag a sword here' }));
+  const slots = unfusing ? [slot('fused')] : [0, 1, 2].map(i => slot(fusePicks[i]));
+  $('forgeSlots').replaceChildren(...slots);
+  const void_ = player.inv[VOID] || 0, lines = [], button = $('forgeGo');
+  if (unfusing) {
+    lines.push('Take it apart and get back:', player.fused.map(k => UNIQUES[k].name).join(', '), 'The void ore that bound them is gone.');
+    button.textContent = 'Un-fuse'; button.disabled = false;
+  } else {
+    if (fusePicks.length === 3) {
+      const blade = fusedSword(fusePicks);
+      lines.push('Starfused blade: ' + blade.damage + ' damage', blade.note);
+    } else lines.push('Three relic swords and ' + FUSE_COST + ' void ore become one blade with all their powers.');
+    const why = player.fused.length ? 'Un-fuse your blade first' : fusePicks.length < 3 ? 'Choose three swords' : void_ < FUSE_COST ? 'Missing ' + (FUSE_COST - void_) + ' void ore' : '';
+    button.textContent = why || 'Fuse · ' + FUSE_COST + ' void ore'; button.disabled = !!why;
+  }
+  $('forgeResult').replaceChildren(...lines.map(t => el('div', { textContent: t })));
+  const free = player.uniques.filter(k => !fusePicks.includes(k)), cards = [...(player.fused.length && !unfusing ? [swordCard('fused', false)] : []), ...free.map(k => swordCard(k, false))];
+  $('forgeRack').replaceChildren(...(cards.length ? cards : [el('p', { className: 'hint', textContent: 'No other relic swords. They come from bosses and hidden chests.' })]));
+}
+// The new blade takes over the hotbar place of what it was made from, so it is to hand at once.
+function reslot(from, to) {
+  const i = player.slots.findIndex(k => from.includes(k));
+  if (i >= 0) player.slots[i] = to;
+}
+function pressForge() {
+  if (unfusing) {
+    const parts = [...player.fused];
+    for (const k of parts) if (!player.uniques.includes(k)) player.uniques.push(k);
+    if (player.equip === 'fused') player.equip = parts.sort((a, b) => UNIQUES[b].damage - UNIQUES[a].damage)[0];
+    player.fused = []; reslot(['s:fused'], 's:' + parts[0]); unfusing = false; toast('The blade comes apart into three');
+  } else {
+    if (player.fused.length || fusePicks.length !== 3 || (player.inv[VOID] || 0) < FUSE_COST) return;
+    player.inv[VOID] -= FUSE_COST;
+    player.fused = [...fusePicks];
+    player.uniques = player.uniques.filter(key => !fusePicks.includes(key));
+    player.equip = 'fused'; player.weapon = 'sword'; reslot(fusePicks.map(k => 's:' + k), 's:fused'); fusePicks = []; toast('The Starfused blade is yours');
+  }
+  sfx.roar(); updateHotbar(); updateWeapon(); changed(); saveNow(); renderForge();
+}
+$('forgeGo').onclick = pressForge;
+$('closeForge').onclick = () => { $('forge').style.display = 'none'; saveNow(); };
 
 function renderGear() {
   const found = player.charms.length, all = Object.keys(CHARMS).length;
@@ -10649,9 +10825,49 @@ function renderGear() {
     ...Object.entries(player.ench).filter(([, key]) => key).map(([slot, key]) => el('div', { className: 'chip' }, '✦ ' + enchantInfo(slot, key)[0])));
   renderFusion();
 }
+// Every recipe sits in one group. A group answers to its own name and to the words people use for it.
+const CATEGORIES = [
+  ['weapons', 'Weapons', 'weapon sword blade fight attack damage combat ammo'],
+  ['armor', 'Armor', 'armor armour defense defence protection clothing wear gear charm'],
+  ['tools', 'Tools', 'tool pickaxe mining dig'],
+  ['potions', 'Potions', 'potion heal health drink brew'],
+  ['travel', 'Travel', 'travel mount ride fly flight jetpack transport teleport'],
+  ['stations', 'Stations', 'station furniture storage crafting'],
+  ['building', 'Building', 'build building block house wall decoration'],
+  ['summoning', 'Summoning', 'summon boss lure call']
+];
+function categoryOf(r) {
+  if (r.lure) return 'summoning';
+  if (r.mount || r.flight || [ROPE, RECALL, WAYSTONE, COMPASS].includes(r.gives)) return 'travel';
+  if (r.piece || r.charm) return 'armor';
+  if (r.sword || r.bow || r.wand || r.gives === ARROW || r.gives === BOMB) return 'weapons';
+  if (r.pick || r.gives === BUCKET) return 'tools';
+  if ([POTION, ORE_POTION, WARD_POTION, BREATH_POTION].includes(r.gives)) return 'potions';
+  if ([TABLE, ANVIL, ENCHANTER, CHEST, BED, PRINTER, FUSER].includes(r.gives)) return 'stations';
+  return 'building';
+}
+let category = '';
+function renderCats() {
+  $('cats').replaceChildren(...[['', 'All'], ['ready', 'Can make'], ...CATEGORIES].map(([id, label]) => el('button', { textContent: label, className: id === category && !$('search').value.trim() ? 'on' : '', onclick: () => {
+    category = id; $('search').value = ''; $('search').blur(); $('recipes').scrollTop = 0; renderBag();
+  } })));
+}
+// Typing a group's name, or a word for it, brings up the whole group. Anything else is looked for in names, then ingredients.
+function searchRecipes(all, want) {
+  if (!want) return category === 'ready' ? all.filter(r => !blocker(r)) : category ? all.filter(r => categoryOf(r) === category) : all;
+  const word = want.replace(/s$/, ''), groups = CATEGORIES.filter(([, , words]) => word.length > 2 && words.split(' ').some(w => w.startsWith(word))).map(c => c[0]);
+  const named = all.filter(r => recipeName(r).toLowerCase().includes(want));
+  const found = groups.length ? all.filter(r => groups.includes(categoryOf(r)) || named.includes(r)) : named;
+  return found.length ? found : all.filter(r => cost(r).some(([id]) => TILES[id].name.toLowerCase().includes(want)));
+}
 function renderBag() {
   const list = $('recipes'), scroll = list.scrollTop, want = $('search').value.trim().toLowerCase();
-  const rows = RECIPES.filter(r => (!r.lure || lureOpen(r.lure)) && recipeName(r).toLowerCase().includes(want)).sort((a, b) => !!b.lure - !!a.lure).map(recipe => {
+  renderCats();
+  const open = RECIPES.filter(r => (!r.lure || lureOpen(r.lure)) && (!spaceRecipe(r) || blueprint()));
+  const order = r => CATEGORIES.findIndex(c => c[0] === categoryOf(r));
+  const shown = searchRecipes(open, want), grouped = !!(want || category);
+  shown.sort(grouped ? (a, b) => order(a) - order(b) : (a, b) => !!b.lure - !!a.lure);
+  const rows = shown.map(recipe => {
     const why = blocker(recipe);
     const gear = recipe.sword ? SWORDS[recipe.sword] : BOWS[recipe.bow] || WANDS[recipe.wand];
     const does = recipe.mount ? MOUNTS[recipe.mount].about + ' · ' : recipe.piece ? 'Defense ' + defPoints(recipe.piece.split(':')[1], recipe.piece.split(':')[0]) + ' · ' : gear ? gear.damage + ' damage' + (gear.note ? ', ' + gear.note : '') + ' · ' : recipe.flight ? (FLIGHT[recipe.flight].hover ? 'Hovers for as long as you like' : FLIGHT[recipe.flight].time + 's of flight') + ' · ' : recipe.charm ? CHARMS[recipe.charm].note + ' · ' : '';
@@ -10661,7 +10877,8 @@ function renderBag() {
         el('small', { className: why && !why.startsWith('You') ? 'short' : '', textContent: why || 'Ready to craft' })),
       el('button', { textContent: 'Craft', disabled: !!why, onclick: () => craft(recipe) }));
   });
-  list.replaceChildren(...(rows.length ? rows : [el('p', { textContent: 'Nothing by that name.' })]));
+  if (grouped) for (let i = shown.length - 1; i >= 0; i--) if (!i || categoryOf(shown[i]) !== categoryOf(shown[i - 1])) rows.splice(i, 0, el('h5', { textContent: CATEGORIES[order(shown[i])][1] }));
+  list.replaceChildren(...(rows.length ? rows : [el('p', { textContent: category === 'ready' && !want ? 'Nothing can be made right here yet.' : 'Nothing matches. Try “armor”, “weapons” or a material such as “iron”.' })]));
   list.scrollTop = scroll;
 }
 $('search').addEventListener('input', () => { $('recipes').scrollTop = 0; renderBag(); });
@@ -10669,7 +10886,7 @@ $('search').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.b
 function openBag() {
   story.newCraft = false; updateCraftBadge();
   saveNow(); stopInput();
-  $('search').value = '';
+  $('search').value = ''; category = '';
   $('bag').style.display = 'flex'; renderBag();
 }
 $('openBag').onclick = openBag;
@@ -10860,7 +11077,7 @@ const mapImage = document.createElement('canvas');
 mapImage.width = W; mapImage.height = H;
 const mapPen = mapImage.getContext('2d');
 const MAP_TILES = { [GRASS]: '#6f9440', [DIRT]: '#7d5a3a', [TRUNK]: '#6e5033', [LEAVES]: '#456332', [PLANK]: '#b0814c', [BEDROCK]: '#2a272c',
-  [TABLE]: '#ffd27a', [ROPE]: '#b8955c', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [NOTICE]: '#eadcb4', [VAULT]: '#c8a0ff', [ROCK]: '#8a8294', [METORE]: '#8fe8ff', [HULL]: '#66709a', [PANEL]: '#232842', [CONSOLE]: '#7affc0', [SLAMP]: '#cfefff', [TBARK]: '#6b4a2b', [TLEAF]: '#2f7a3a', [TROOT]: '#5a3a24', [TWALL]: '#2a1a0e', [TLAMP]: '#ffd070', [TSTAR]: '#6a74c8', [TSEED]: '#d6f25a', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [CBRICK]: '#4a5274', [CGATE]: '#e8c860', [SPIKES]: '#b8c0d0', [DARTER]: '#a04030', [VENT]: '#d06a2a', [BED]: '#d05050', [BED_END]: '#d05050', [ENCHANTER]: '#b48cff', [WATER]: '#3a78c8', [LAVA]: '#ff6a1a', [OBSIDIAN]: '#4a3a78' };
+  [TABLE]: '#ffd27a', [ROPE]: '#b8955c', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [NOTICE]: '#eadcb4', [VAULT]: '#c8a0ff', [ROCK]: '#8a8294', [METORE]: '#8fe8ff', [HULL]: '#66709a', [PANEL]: '#232842', [PRINTER]: '#7affd0', [SPRINTER]: '#7affd0', [FUSER]: '#d08cff', [CONSOLE]: '#7affc0', [SLAMP]: '#cfefff', [TBARK]: '#6b4a2b', [TLEAF]: '#2f7a3a', [TROOT]: '#5a3a24', [TWALL]: '#2a1a0e', [TLAMP]: '#ffd070', [TSTAR]: '#6a74c8', [TSEED]: '#d6f25a', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [CBRICK]: '#4a5274', [CGATE]: '#e8c860', [SPIKES]: '#b8c0d0', [DARTER]: '#a04030', [VENT]: '#d06a2a', [BED]: '#d05050', [BED_END]: '#d05050', [ENCHANTER]: '#b48cff', [WATER]: '#3a78c8', [LAVA]: '#ff6a1a', [OBSIDIAN]: '#4a3a78' };
 function mapColor(x, y) {
   const t = y < 0 ? treeRaw(x, y) : world[idx(x, y)];
   if (t) {
@@ -11264,6 +11481,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 43, notes: ['Waking the space station now earns a blueprint for a 3D printer, which makes a new tier of gear from meteor iron.', 'Swords are now fused at a fusion forge, crafted at an anvil. Drag swords in to fuse them, or take a fused blade apart again.', 'Crafting has category buttons, and searching “armor” or “weapons” brings up the whole group.', 'The mounts have new artwork, and the mount button sits above the left joystick.', 'Fixed: the mount button doing nothing once you owned two mounts, and the update message appearing when there was no update.'] },
   { n: 42, notes: ['Outer space lies above the Heartwood: a still field of asteroids under a weak pull, with a silent station at its heart. The star gates now lead there and back.', 'A new line of quests waits in the station, and something answers at the end of it.', 'Every boss you have beaten can now be summoned again with an item from your crafting list.'] },
   { n: 41, notes: ['The map and the little preview now reach up into the sky, and fill in as you climb the Heartwood.', 'The Heartwood opens onto the ground, with its door cleared. It grows on the side of the world away from the first lair, and the old gatehouse now has low doorways through its piers, so the road to the tree is never walled off.', 'The inside of the Heartwood is easier to see.'] },
   { n: 40, notes: ['The Heartwood can now be cut and mined like any other block. Bark and roots give wood, and a cut through its middle leaves a dark hollow behind. The star gates and the hollow walls stay as they are.'] },
@@ -11273,13 +11491,15 @@ const NEWS = [
   { n: 36, notes: ['The Citadel’s chests are now sealed vaults. Each opens only with a key, earned by a quest that joins your log when you walk up to it, with a note beside it that tracks it.'] }
 ];
 const SAVE_NEWS = 'strataria.news';
+// The highest number, wherever it sits in the list: reading the last entry instead once made every copy look out of date.
+const NEWEST = Math.max(...NEWS.map(entry => entry.n));
 function showNews(returning) {
-  const latest = NEWS.at(-1).n;
+  const latest = NEWEST;
   let seen;
   try { seen = Number(localStorage.getItem(SAVE_NEWS)) || 0; } catch (e) { return; }
   const done = () => { try { localStorage.setItem(SAVE_NEWS, latest); } catch (e) {} };
   if (!returning) { done(); return; } // a first visit has nothing to catch up on
-  const fresh = NEWS.filter(entry => entry.n > seen).reverse(); // newest first
+  const fresh = NEWS.filter(entry => entry.n > seen).sort((a, b) => b.n - a.n); // newest first
   if (!fresh.length) return;
   stopInput();
   $('newsList').replaceChildren(...fresh.flatMap(entry => entry.notes).map(note => el('li', { textContent: note })));
@@ -11297,7 +11517,7 @@ async function checkUpdate() {
     // the same address the game was opened from, so a refresh then finds the new copy waiting
     const res = await fetch(location.pathname, { cache: 'no-cache' });
     const latest = res.ok ? Math.max(0, ...[...(await res.text()).matchAll(/\{ n: (\d+), notes:/g)].map(m => Number(m[1]))) : 0;
-    if (latest > NEWS.at(-1).n && latest > dismissed) { $('update').style.display = 'flex'; $('update').dataset.n = latest; }
+    if (latest > NEWEST && latest > dismissed) { $('update').style.display = 'flex'; $('update').dataset.n = latest; }
   } catch (e) {} // offline: try again later
   checking = false;
 }
