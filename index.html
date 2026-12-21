@@ -398,6 +398,8 @@ const CBRICK = 54, CGATE = 55, SPIKES = 56, DARTER = 57, VENT = 58, CCHEST = 59,
 const GEL = 61, FANG = 62, HIDE = 63, ESSENCE = 64, SAC = 65, SHELL = 66, GLAND = 67, SHARD = 68, PLATE = 69, CREST = 70, STEEL = 71, BED_END = 72, RECALL = 73, ROPE = 74, WAYSTONE = 75, COMPASS = 76, BOMB = 77, BUCKET = 78, WATER_BUCKET = 79, LAVA_BUCKET = 80, ORE_POTION = 81, WARD_POTION = 82, BREATH_POTION = 83, NOTICE = 84, COIN = 85, VAULT = 86;
 // Summoning items: each wakes the keeper of a biome that has no keeper of its own, once the keeper of its layer has fallen.
 const LURE = { jungle: 87, desert: 88, marsh: 89, tundra: 90 }, LURE_IDS = Object.values(LURE);
+// The Heartwood, the sky tree that grows once the last boss has fallen.
+const TBARK = 91, TLEAF = 92, TWALL = 93, TCHEST = 94, TLAMP = 95, TROOT = 96, TSTAR = 97, TGATE = 98, TSEED = 99;
 // Pools lie still: they never flow, and a block placed into one takes its place.
 const isLiquid = t => t === WATER || t === LAVA;
 // A potion heals far more than fruit, but you can't gulp them one after another.
@@ -475,7 +477,16 @@ const TILES = [
   { name: 'Thorn seedpod', solid: false, time: Infinity, gives: 0 },
   { name: 'Sand horn', solid: false, time: Infinity, gives: 0 },
   { name: 'Mire lantern', solid: false, time: Infinity, gives: 0 },
-  { name: 'Rime bell', solid: false, time: Infinity, gives: 0 }
+  { name: 'Rime bell', solid: false, time: Infinity, gives: 0 },
+  { name: 'Heartbark', solid: true, time: Infinity, gives: 0 },
+  { name: 'Canopy', solid: true, time: Infinity, gives: 0 },
+  { name: 'Hollow wall', solid: false, time: Infinity, gives: 0 },
+  { name: 'Heartwood chest', solid: false, time: Infinity, gives: 0, chest: true },
+  { name: 'Glow lamp', solid: false, time: Infinity, gives: 0 },
+  { name: 'Root', solid: true, time: Infinity, gives: 0 },
+  { name: 'Starstone', solid: true, time: Infinity, gives: 0 },
+  { name: 'Star gate', solid: false, time: Infinity, gives: 0 },
+  { name: 'Sky seed', solid: false, time: Infinity, gives: 0 }
 ];
 // Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
 const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
@@ -730,7 +741,11 @@ const UNIQUES = {
   cmace: { name: 'Ironwill mace', damage: 31, color: '#9aa0b0', knock: 2.6, note: 'hurls foes back' },
   cblade: { name: 'Gatewarden blade', damage: 35, color: '#c8e0ff', cleave: true, heals: 2, note: 'sweeps foes and heals you' },
   cpyre: { name: 'Pyre saber', damage: 39, color: '#ff8a3a', burn: true, note: 'sets foes alight' },
-  ccrown: { name: 'Regent\'s edge', damage: 45, color: '#f0d070', cleave: true, bolt: true, note: 'sweeps foes and throws a bolt' }
+  ccrown: { name: 'Regent\'s edge', damage: 45, color: '#f0d070', cleave: true, bolt: true, note: 'sweeps foes and throws a bolt' },
+  // Found only in the Heartwood.
+  leaf: { name: 'Sunleaf blade', damage: 52, color: '#9be86a', cleave: true, heals: 3, note: 'sweeps foes and heals you' },
+  maul: { name: 'Heartwood maul', damage: 60, color: '#c8a060', cleave: true, knock: 3.2, note: 'hurls foes far back' },
+  star: { name: 'Starseed edge', damage: 68, color: '#9fe8ff', cleave: true, bolt: true, note: 'throws a bolt of starlight' }
 };
 SWORDS.forEach((w, i) => w.tier = i);
 for (const [key, w] of Object.entries(UNIQUES)) w.relic = key;
@@ -776,6 +791,7 @@ let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
 let mark = null, bombs = []; // your waypoint, and lit bombs
 let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
 // Story progress belongs to the world, not the character.
+let sky = null, growY = 0, tree = null;
 let lateHalls = [], lateFelled = [], felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, citadelKey = false, worldName = 'World 1', slot = 1, storyTimer = 1;
 function resetStory() { lateHalls = []; lateFelled = []; felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; told = freshTold(); beatSeen = null; wren = null; finale = null; bruna = freshBruna(); smith = null; cannon = null; aldous = freshAldous(); sir = null; watch = null; pies = []; }
 const QUESTS = [
@@ -795,7 +811,7 @@ const QUESTS = [
 function tickStory(dt) {
   if ((storyTimer -= dt) > 0) return;
   storyTimer = 1;
-  tickQuests();
+  tickQuests(); treeSprout();
   if (GATED) return;
   while (quest < QUESTS.length && QUESTS[quest][2]?.()) quest++; // quests that do not apply to this world
   if (quest >= QUESTS.length || !QUESTS[quest][1]()) return;
@@ -1149,9 +1165,10 @@ function gainSword(key) {
 const idx = (x, y) => y * W + x;
 const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
 // Above the map is open sky. Nothing can be built there, but you can fly in it.
-const SKY = 50;
+const TREE_UP = 400;
+let SKY = 50;
 const inSky = (x, y) => y < 0 && y >= -SKY && x >= 0 && x < W;
-const get = (x, y) => inside(x, y) ? world[idx(x, y)] : inSky(x, y) ? AIR : BEDROCK;
+const get = (x, y) => inside(x, y) ? world[idx(x, y)] : inSky(x, y) ? (sky && y >= growY ? sky[(y + TREE_UP) * W + x] : AIR) : BEDROCK;
 // whether something at this spot can be seen
 const shown = (x, y) => { x = Math.floor(x); y = Math.floor(y); return inside(x, y) ? !!explored[idx(x, y)] : inSky(x, y); };
 
@@ -1242,7 +1259,7 @@ function generate(newSeed) {
     crownOf(shape, x, top, (cx, cy) => { if (get(cx, cy) === AIR) world[idx(cx, cy)] = LEAVES; });
   }
   bossDead = false;
-  chests = {};
+  chests = {}; sky = null; SKY = 50; growY = 0; tree = null;
   resetTime();
   resetStory();
   buildArena();
@@ -1497,6 +1514,7 @@ function planBiomes() {
   return list;
 }
 function pocketAt(x, y) {
+  if (tree?.grown && y < tree.y0 && inTree(x, y) && treeRaw(x, y) === TWALL) return TREE_POCKET;
   if (inCitadel(x, y)) return CITADEL_POCKET;
   return pockets().find(p => p.key === 'dungeon' && !RUINS
     ? Math.abs(x - p.cx) <= RX && Math.abs(y - p.cy) <= RY
@@ -2095,6 +2113,238 @@ function chestLoot(r, layer, extra) {
 }
 // Vague directions for pockets not yet found.
 
+
+// ---------- The Heartwood ----------
+// When the Unburied falls, a seed lands at one far edge of the world. Reach it and it grows into a hollow giant tree
+// that climbs far above the old sky. Its upper rooms live in a second store of tiles above the map: nothing there can be dug or built on.
+const TREE_TILES = new Set([TBARK, TLEAF, TWALL, TROOT, TSTAR]);
+const TREE_OBJECTS = new Set([PLATFORM, TCHEST, TLAMP, TGATE]);
+const TREE_POCKET = { key: 'tree', name: 'The Heartwood', ground: TBARK, wall: '#2a1a0e', chest: TCHEST, mobs: ['ooze', 'beetle', 'moth', 'thornling', 'heartwood'] };
+const treeX = u => tree.side === 0 ? u : W - 1 - u;
+const inTree = (x, y) => !!tree?.grown && y < tree.y0 + 3 && (tree.side === 0 ? x < 236 : x > W - 237);
+const treeRaw = (x, y) => y < 0 ? (sky && y >= -TREE_UP && x >= 0 && x < W ? sky[(y + TREE_UP) * W + x] : 0) : inside(x, y) ? world[idx(x, y)] : 0;
+const nearHollow = (x, y) => { for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (treeRaw(x + i, y + j) === TWALL) return true; return false; };
+
+// Tiles of the tree, painted at 32 by 32.
+const treeTiles = new Map();
+function treeTile(t, v) {
+  const key = t * 4 + v;
+  let c = treeTiles.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'), r = rng(key * 7919 + 11), fill = col => { g.fillStyle = col; g.fillRect(0, 0, 32, 32); };
+  const blob = (x, y, rx, ry, col) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
+  if (t === TBARK || t === TROOT) {
+    const root = t === TROOT, base = root ? '#5a3a24' : '#6b4a2b', dark = root ? '#432a1a' : '#4f351e', light = root ? '#7a5232' : '#8a6238';
+    fill(base);
+    for (let i = 0; i < 7; i++) { g.fillStyle = r() < .6 ? dark : light; g.fillRect(1 + Math.floor(r() * 29), 0, r() < .5 ? 2 : 3, 32); }
+    for (let i = 0; i < 8; i++) { g.fillStyle = r() < .5 ? dark : light; g.fillRect(Math.floor(r() * 28), Math.floor(r() * 30), 4, 2); }
+    if (v === 1) { blob(16, 16, 5, 7, dark); blob(16, 16, 2.6, 4, base); }
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 30, 32, 2);
+  } else if (t === TLEAF) {
+    fill('#2a6a34');
+    for (let i = 0; i < 16; i++) blob(r() * 32, r() * 32, 3 + r() * 4, 2.4 + r() * 3, ['#1f5a2a', '#3b8f46', '#52b05a', '#2f7a3a'][Math.floor(r() * 4)]);
+    for (let i = 0; i < 6; i++) blob(r() * 32, r() * 32, 1.6, 1.1, '#a8e07a');
+  } else if (t === TWALL) {
+    fill('#2a1a0e');
+    g.fillStyle = '#33210f'; for (let y = 0; y < 32; y += 8) g.fillRect(0, y, 32, 1);
+    g.fillStyle = '#231508'; g.fillRect(v * 7 % 28 + 2, 0, 1, 32);
+    for (let i = 0; i < 3; i++) { g.fillStyle = 'rgba(255,200,120,.05)'; g.fillRect(Math.floor(r() * 28), Math.floor(r() * 30), 4, 2); }
+  } else if (t === TSTAR) {
+    fill('#363b6a');
+    for (let i = 0; i < 14; i++) { g.fillStyle = r() < .5 ? '#4a528c' : '#2a2e54'; g.fillRect(Math.floor(r() * 30), Math.floor(r() * 30), 3, 2); }
+    g.fillStyle = '#6a74c8'; g.fillRect(0, 0, 32, 2);
+    for (let i = 0; i < 3; i++) { const x = 4 + r() * 24, y = 4 + r() * 24; g.fillStyle = '#cfeaff'; g.fillRect(x - 2, y, 5, 1); g.fillRect(x, y - 2, 1, 5); }
+  }
+  treeTiles.set(key, c);
+  return c;
+}
+function drawTreeTile(g, t, x, y, px, py) {
+  const v = (x * 7 + y * 13) & 3;
+  if (TREE_TILES.has(t)) { g.drawImage(treeTile(t, v), px, py, 16, 16); return; }
+  g.drawImage(treeTile(TWALL, v), px, py, 16, 16);
+  g.drawImage(tileImage(t, 0), px, py, 16, 16);
+}
+function skyChunk(cx, cy) {
+  const key = cx + ',' + cy;
+  let c = chunks.get(key);
+  if (c) { chunks.delete(key); chunks.set(key, c); return c; }
+  c = document.createElement('canvas'); c.width = c.height = CHUNK * 32;
+  const g = c.getContext('2d');
+  g.scale(2, 2);
+  for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
+    const x = cx * CHUNK + i, y = cy * CHUNK + j;
+    if (!inSky(x, y)) continue;
+    const t = get(x, y);
+    if (t) drawTreeTile(g, t, x, y, i * 16, j * 16);
+  }
+  chunks.set(key, c);
+  if (chunks.size > 36) chunks.delete(chunks.keys().next().value); // iOS limits canvas memory
+  return c;
+}
+function drawSpace() {
+  if (!sky) return;
+  const row = (camY + height / 2) / TS, a = Math.max(0, Math.min(1, (-row - 130) / 90));
+  if (a <= 0) return;
+  ctx.fillStyle = 'rgba(4,6,24,' + (a * .97).toFixed(3) + ')'; ctx.fillRect(0, 0, width, height);
+  const now = performance.now();
+  ctx.fillStyle = '#e8eeff';
+  for (const [fx, fy, size, phase] of STARS) {
+    ctx.globalAlpha = a * (.45 + .55 * Math.sin(now / 600 + phase * 3));
+    ctx.beginPath(); ctx.arc(((fx * width - camX * .03) % width + width) % width, ((fy * height - camY * .03) % height + height) % height, size + .3, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = a;
+  const px = width * .78 - camX * .02, py = height * .26 - camY * .015, r = Math.min(width, height) * .09;
+  ctx.fillStyle = '#c98a4a'; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill();
+  ctx.fillStyle = '#a86a32'; ctx.beginPath(); ctx.arc(px - r * .3, py - r * .2, r * .45, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(240,208,154,.8)'; ctx.lineWidth = Math.max(2, r * .12); ctx.beginPath(); ctx.ellipse(px, py, r * 1.7, r * .3, -.3, 0, 7); ctx.stroke();
+  ctx.fillStyle = '#c9c3e8'; ctx.beginPath(); ctx.arc(width * .16 - camX * .01, height * .62 - camY * .01, r * .22, 0, 7); ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+// The seed: a level place at the edge, and a glowing seed on it.
+function plantSeed() {
+  if (tree || !HUGE) return;
+  const side = Math.floor(Math.abs(seed)) % 2, X = u => side === 0 ? u : W - 1 - u;
+  let sum = 0;
+  for (let u = 20; u < 60; u++) sum += surface[X(u)];
+  const y0 = Math.max(14, Math.min(40, Math.round(sum / 40)));
+  for (let u = 0; u < 80; u++) {
+    const x = X(u), old = surface[x];
+    for (let y = Math.max(0, y0 - 26); y < y0; y++) { const t = world[idx(x, y)]; if (TERRAIN.has(t) || t === TRUNK || t === LEAVES) world[idx(x, y)] = AIR; }
+    for (let y = y0; y < old; y++) world[idx(x, y)] = DIRT;
+    world[idx(x, y0)] = GRASS; surface[x] = y0;
+  }
+  world[idx(X(62), y0 - 1)] = TSEED;
+  tree = { side, y0, grown: false, growing: false };
+  forgetArt(); plotAll(); changed();
+  setTimeout(() => toast('A seed has fallen at the far ' + (side === 0 ? 'west' : 'east') + ' edge of the world'), 4200);
+}
+function treeSprout() {
+  if (!tree || tree.grown) return;
+  const x = treeX(62), px = player.x + PW / 2, py = player.y + PH / 2;
+  if (Math.abs(px - x - .5) < 9 && Math.abs(py - tree.y0) < 8) growTree();
+}
+function growTree() {
+  tree.grown = true;
+  world[idx(treeX(62), tree.y0 - 1)] = AIR;
+  buildTree();
+  SKY = TREE_UP; growY = 0; tree.growing = true; tree.stepTimer = .8;
+  forgetArt(); plotAll(); changed();
+  sfx.roar(); toast('The seed splits the ground. Something enormous wakes');
+}
+function treeTick(dt) {
+  if (tree?.grown && player.y < -1) player.softLand = true; // the leaves break any fall from up there
+  if (!tree?.growing) return;
+  if ((tree.stepTimer -= dt) > 0) return;
+  tree.stepTimer = .4; growY = Math.max(-TREE_UP, growY - 30);
+  for (const k of [...chunks.keys()]) if (+k.split(',')[1] < 0) chunks.delete(k);
+  if (growY <= -TREE_UP) { tree.growing = false; toast('The Heartwood has grown. Its gate waits at the very top'); sfx.heart(); saveNow(); }
+}
+function treeLoot(r, rich) {
+  const loot = { gold: 120 + Math.floor(r() * 120) * (1 + rich), [ESSENCE]: 2 + Math.floor(r() * 4), [STEEL]: 2 + Math.floor(r() * 4), [POTION]: 1 + Math.floor(r() * 3) };
+  if (r() < .6) loot[CREST] = 1 + Math.floor(r() * 3);
+  const ench = p => r() < p;
+  if (rich >= 2) { loot['g:u:star'] = rollEnchant('u:star', r); loot['g:u:' + (r() < .5 ? 'leaf' : 'maul')] = rollEnchant('u:leaf', r); }
+  else if (r() < .3 + rich * .25) { const k = 'u:' + (r() < .5 ? 'leaf' : 'maul'); loot['g:' + k] = ench(.7) ? rollEnchant(k, r) : ''; }
+  if (r() < .45) { const k = 'a:' + ['head', 'body', 'feet'][Math.floor(r() * 3)] + ':9'; loot['g:' + k] = ench(.8) ? rollEnchant(k, r) : ''; }
+  if (r() < .3) { const k = 'c:' + ['coin', 'tooth', 'tusk'][Math.floor(r() * 3)]; loot['g:' + k] = ench(.7) ? rollEnchant(k, r) : ''; }
+  return loot;
+}
+
+// The tree itself, laid out on a grid of columns counted from the edge (u) and rows (y), then written into the world.
+function buildTree() {
+  const side = tree.side, y0 = tree.y0, r = rng(seed + 9001), lr = rng(seed + 9002);
+  const U = 250, TOP = y0 - 377, BOT = y0 + 8;
+  const B = 1, WA = 2, PL = 3, LF = 4, CH = 5, LP = 6, GT = 7, ST = 8;
+  const G = new Uint8Array(U * (BOT - TOP + 1));
+  const at = (u, y) => (y - TOP) * U + u, ok = (u, y) => u >= 0 && u < U && y >= TOP && y <= BOT;
+  const paint = (u, y, c, over) => { if (ok(u, y) && (over || !G[at(u, y)])) G[at(u, y)] = c; };
+  const rect = (u0, u1, ya, yb, c, over) => { for (let y = ya; y <= yb; y++) for (let u = u0; u <= u1; u++) paint(u, y, c, over); };
+  const oval = (cu, cy, rx, ry, c, over) => { for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let u = Math.floor(cu - rx); u <= cu + rx; u++) if (((u - cu) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1) paint(u, y, c, over); };
+  const hole = (u0, u1, ya, yb) => rect(u0, u1, ya, yb, WA, true);
+  // ledges up a shaft: one every three rows, the last in the floor above
+  const ladder = (u0, u1, lowFloor, highFloor) => { for (let y = lowFloor - 3; y > highFloor + 1; y -= 3) rect(u0, u1, y, y, PL, true); rect(u0, u1, highFloor, highFloor, PL, true); };
+  const lo = 30, hi = 100, rise = 36, uc = 116;
+  const bends = [[34, y0 - 1]];
+  for (let k = 1; k <= 5; k++) bends.push([k % 2 ? hi : lo, y0 - 1 - rise * k]);
+  bends.push([uc, y0 - 1 - rise * 6]);
+  const Y1 = bends[6][1], Bd = Y1 + 2, Y2 = Y1 - 26, Y3 = Y2 - 26, Y4 = Y3 - 24, capTop = Bd - 94;
+  const steps = [];
+  for (let k = 0; k < 6; k++) {
+    const [ua, sa] = bends[k], [ub] = bends[k + 1];
+    for (let i = 0; i <= 12; i++) steps.push([Math.round(ua + (ub - ua) * i / 12), sa - 3 * i, k, i]);
+  }
+  // the bark and leaves
+  for (const [u, s, , i] of steps) {
+    rect(u - 10, u + 10, s - 10, s + 6, B);
+    if (i % 3 === 1) oval(u + (r() < .5 ? -1 : 1) * (12 + r() * 4), s - 4 + r() * 8 - 2, 6 + r() * 4, 4 + r() * 2, LF);
+  }
+  for (const [u, s] of bends) rect(u - 17, u + 17, s - 12, s + 7, B);
+  const boughs = [1, 3, 5].map(k => ({ u: bends[k][0], s: bends[k][1], cu: bends[k][0] + 82 }));
+  for (const b of boughs) { oval(b.cu, b.s - 4, 36, 17, LF); rect(b.u + 10, b.cu - 22, b.s - 11, b.s + 7, B); rect(b.cu - 24, b.cu + 24, b.s - 10, b.s + 6, B); }
+  for (let y = capTop; y <= Bd; y++) { const w = Math.floor(112 * Math.sqrt(Math.max(0, 1 - ((Bd - y) / 94) ** 2))); rect(uc - w, uc + w, y, y, LF); }
+  rect(uc - 112, uc + 112, Bd + 1, Bd + 3, B);
+  for (let k = -3; k <= 3; k++) oval(uc + k * 32, Bd + 5, 18, 7, LF);
+  for (const d of [-1, 1]) oval(uc + d * 104, Bd + 8, 14, 12, LF);
+  // the hollows
+  for (const [u, s] of steps) hole(u - 5, u + 5, s - 5, s);
+  for (const [u, s] of bends) hole(u - 12, u + 12, s - 6, s);
+  hole(40, 62, bends[0][1] - 4, bends[0][1]); // the door
+  for (const b of boughs) { hole(b.u + 10, b.cu - 20, b.s - 5, b.s); hole(b.cu - 20, b.cu + 20, b.s - 8, b.s); }
+  hole(uc - 95, uc + 95, Y1 - 5, Y1);
+  for (const [Y, w] of [[Y2, 82], [Y3, 55], [Y4, 30]]) { rect(uc - w, uc + w, Y + 1, Y + 3, B, true); hole(uc - w, uc + w, Y - 5, Y); }
+  hole(uc + 72, uc + 76, Y2, Y1 - 5); hole(uc - 50, uc - 46, Y3, Y2 - 5); hole(uc + 22, uc + 26, Y4, Y3 - 5); hole(uc - 2, uc + 2, capTop, Y4 - 5);
+  // the ledges
+  for (const [u, s] of steps) rect(u - 5, u + 5, s + 1, s + 1, PL, true);
+  ladder(uc + 72, uc + 76, Y1 + 1, Y2 + 1); ladder(uc - 50, uc - 46, Y2 + 1, Y3 + 1); ladder(uc + 22, uc + 26, Y3 + 1, Y4 + 1); ladder(uc - 2, uc + 2, Y4 + 1, capTop + 2);
+  // the floating way up from the crown to the star landing
+  for (let k = 1; k <= 20; k++) { const f = capTop + 1 - 3 * k, cu = uc + (k % 2 ? -6 : 6); rect(cu - 3, cu + 3, f, f + 1, ST, true); }
+  const landing = capTop - 63;
+  rect(uc - 22, uc + 22, landing, landing + 2, ST, true); rect(uc - 2, uc + 9, landing, landing + 2, 0, true);
+  // lamps and chests
+  const lamps = [], chestSpots = [];
+  for (const [u, s] of bends) lamps.push([u - 8, s - 6], [u + 8, s - 6]);
+  for (const b of boughs) { for (let u = b.u + 22; u < b.cu - 20; u += 14) lamps.push([u, b.s - 5]); lamps.push([b.cu - 12, b.s - 8], [b.cu + 12, b.s - 8]); chestSpots.push([b.cu, b.s, 1]); }
+  for (const [Y, w] of [[Y1, 95], [Y2, 82], [Y3, 55], [Y4, 30]]) for (let u = uc - w + 12; u < uc + w - 8; u += 20) lamps.push([u, Y - 5]);
+  chestSpots.push([bends[0][0] - 6, bends[0][1], 0], [bends[2][0] + 5, bends[2][1], 1], [bends[4][0] + 5, bends[4][1], 1]);
+  chestSpots.push([uc - 84, Y1, 1], [uc + 10, Y1, 1], [uc + 86, Y1, 1], [uc - 72, Y2, 1], [uc + 60, Y2, 2 - 1], [uc - 42, Y3, 2 - 1], [uc + 46, Y3, 1], [uc + 12, Y4, 1]);
+  chestSpots.push([uc - 12, landing - 1, 2]);
+  for (const [u, y] of lamps) paint(u, y, LP, true);
+  for (const [u, y] of chestSpots) paint(u, y, CH, true);
+  paint(uc - 12, Y4, GT, true); paint(uc + 12, landing - 1, GT, true);
+  // into the world
+  const tileOf = [0, TBARK, TWALL, PLATFORM, TLEAF, TCHEST, TLAMP, TGATE, TSTAR];
+  if (!sky) sky = new Uint8Array(W * TREE_UP);
+  for (let y = TOP; y <= BOT; y++) for (let u = 0; u < U; u++) {
+    const c = G[at(u, y)], x = treeX(u);
+    if (!c || x < 0 || x >= W) continue;
+    const t = tileOf[c];
+    if (y < 0) { if (y >= -TREE_UP) sky[(y + TREE_UP) * W + x] = t; }
+    else if (y < H) world[idx(x, y)] = t;
+    if (c === CH) chests[x + ',' + y] = treeLoot(lr, chestSpots.find(([cu, cy]) => cu === u && cy === y)?.[2] ?? 1);
+  }
+  // roots, in the ground and across it; they never cut into the rooms
+  const HOLLOW_KEEP = new Set([TWALL, PLATFORM, TCHEST, TLAMP, TGATE, TBARK]);
+  const root = (pts, r0, r1) => {
+    for (let k = 1; k < pts.length; k++) {
+      const [ua, ya] = pts[k - 1], [ub, yb] = pts[k], n = Math.ceil(Math.hypot(ub - ua, yb - ya) * 2);
+      for (let i = 0; i <= n; i++) {
+        const t = (i / n + k - 1) / (pts.length - 1), rad = r0 + (r1 - r0) * t, cu = ua + (ub - ua) * i / n, cy = ya + (yb - ya) * i / n + Math.sin(cu * .6) * .8;
+        for (let dy = -Math.ceil(rad); dy <= rad; dy++) for (let du = -Math.ceil(rad); du <= rad; du++) {
+          const u = Math.round(cu + du), y = Math.round(cy + dy), x = treeX(u);
+          if (du * du + dy * dy <= rad * rad && u >= 0 && u < 130 && x >= 0 && x < W && y >= 0 && y < H && !HOLLOW_KEEP.has(world[idx(x, y)])) world[idx(x, y)] = TROOT;
+        }
+      }
+    }
+  };
+  root([[34, y0 + 2], [24, y0 + 9], [12, y0 + 15], [5, y0 + 26]], 4.6, 1.3);
+  root([[34, y0 + 2], [48, y0 + 8], [64, y0 + 13], [80, y0 + 22], [96, y0 + 34]], 4.6, 1.3);
+  root([[34, y0 + 3], [38, y0 + 14], [34, y0 + 26], [40, y0 + 38]], 3.6, 1.1);
+  root([[56, y0 + 6], [70, y0 + 1], [84, y0], [100, y0 + 4]], 3, 1.4);
+  root([[12, y0 + 6], [6, y0 + 1]], 2.4, 1.4);
+}
+
 // ---------- The Sunken Citadel ----------
 // A vast maze of unbreakable brick, cut through whatever lies in its way, with one gate at the very top.
 const CIT = { cols: 11, cellW: 7, cellH: 6, wall: 2 };
@@ -2598,7 +2848,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown }, sky: sky ? rle(sky) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, mounts: player.mounts, mount: player.mount, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -2611,9 +2861,12 @@ function questsIn(w) {
 function apply(w, p) {
   const h = w.h === undefined ? 200 : w.h, ww = w.w === undefined ? 400 : w.w;
   if (!Number.isInteger(h) || h < 100 || h > 800 || !Number.isInteger(ww) || ww < 100 || ww > 800) throw new Error('bad save');
+  const skyData = typeof w.sky === 'string' && w.sky ? unrle(w.sky, ww * TREE_UP, TILES.length - 1) : null;
   const tiles = unrle(w.tiles, ww * h, TILES.length - 1), seen = unrle(w.seen, ww * h, 1), surf = unrle(w.surface, ww, h - 1);
-  if (![w.x, w.y, w.seed].every(Number.isFinite) || w.x < 0 || w.x > ww - 1 || w.y < -SKY || w.y > h - 2) throw new Error('bad save');
+  if (![w.x, w.y, w.seed].every(Number.isFinite) || w.x < 0 || w.x > ww - 1 || w.y < -(skyData ? TREE_UP : 50) || w.y > h - 2) throw new Error('bad save');
   H = h; W = ww; world = tiles; explored = seen; surface = surf; seed = w.seed;
+  sky = skyData; SKY = sky ? TREE_UP : 50; growY = sky ? -TREE_UP : 0;
+  tree = w.tree && Number.isInteger(w.tree.y0) && (w.tree.side === 0 || w.tree.side === 1) && w.tree.y0 > 8 && w.tree.y0 < 60 ? { side: w.tree.side, y0: w.tree.y0, grown: w.tree.grown === true && !!sky, growing: false } : null;
   player.x = w.x; player.y = w.y; player.vx = player.vy = 0;
   player.inv = {};
   for (const id of ITEMS) {
@@ -2677,7 +2930,7 @@ function apply(w, p) {
   if (p?.thorn === true && !player.uniques.length) gainSword('thorn');
   chests = {};
   for (const [key, held] of Object.entries(w.chests || {})) {
-    if (!/^\d+,\d+$/.test(key)) continue;
+    if (!/^\d+,-?\d+$/.test(key)) continue;
     const clean = {};
     for (const [id, n] of Object.entries(held || {}))
       if ((id === 'gold' || ITEMS.includes(Number(id))) && Number.isSafeInteger(n) && n > 0) clean[id] = n;
@@ -2707,7 +2960,7 @@ function apply(w, p) {
   postNotices();
   lockVaults();
   loadStory(w.story);
-  syncLate(); loadPip(w.pip); loadBruna(w.bruna); loadAldous(w.aldous); loadTold(w.told); updateQuestBadge();
+  syncLate(); if (finalDead && !tree) plantSeed(); loadPip(w.pip); loadBruna(w.bruna); loadAldous(w.aldous); loadTold(w.told); updateQuestBadge();
   for (let i = idx(0, H >> 1) - 1; i >= 0; i--) if (world[i] === RUNE) world[i] = AIR; // older worlds lose the stone that stood at the first lair
   if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
   if (w.v < 3) buildArena();
@@ -3086,6 +3339,20 @@ function paintThing(g, id) {
   if (id === TABLE) { for (const x of [5, 23]) wood(x, 14, 4, 17); wood(7, 21, 18, 3); wood(1, 9, 30, 6, 2); line([[3, 11], [29, 11]], '#d8b074', 1); wood(9, 4, 4, 6); box(18, 5, 8, 4, 1, metal(18, 5, 18, 9)); }
   else if (id === NOTICE) { rect(14, 18, 4, 14, '#5a3d22'); rect(3, 3, 26, 19, '#3a2616'); rect(4, 4, 24, 17, '#8a6439'); rect(8, 6, 16, 13, '#eadcb4'); for (const [y, w] of [[9, 12], [12, 10], [15, 12]]) rect(10, y, w, 1.5, '#6b5330'); rect(15, 5, 2.5, 2.5, '#c04838'); }
   else if (id === RUNE) { poly([[7, 32], [6, 8], [11, 2], [21, 1], [26, 7], [25, 32]], fade(6, 0, 26, 0, '#b8b4c0', '#8a8692', '#57535f')); line([[13, 7], [19, 12], [14, 17], [19, 23]], 'rgba(214,242,90,.35)', 5); line([[13, 7], [19, 12], [14, 17], [19, 23]], '#d6f25a', 2); oval(16, 27, 2, 2, '#d6f25a'); line([[8, 28], [11, 24]], '#57535f', 1); }
+  else if (id === TCHEST) { // a chest of the Heartwood: bark and gold, with a leafy lid
+    rect(1, 28, 30, 3.4, '#1a1008');
+    box(2, 12, 28, 17, 2, fade(0, 12, 0, 29, '#8a6238', '#6b4a2b', '#4a3019'));
+    poly([[2, 13], [3, 8], [8, 4.4], [24, 4.4], [29, 8], [30, 13]], fade(0, 4, 0, 13, '#52b05a', '#2f7a3a', '#1f5a2a'));
+    line([[5, 8.4], [10, 5.8], [22, 5.8], [27, 8.4]], 'rgba(255,255,255,.35)', 1);
+    for (const x of [7, 22]) rect(x, 4.6, 3.2, 24.4, fade(x, 0, x + 3.2, 0, '#f0d278', '#c9a040', '#8a6a24'));
+    poly([[16, 5], [20, 9.4], [16, 14.6], [12, 9.4]], fade(12, 5, 20, 15, '#d8ffc0', '#5ac84a', '#1f7a2a')); line([[14, 8], [16, 6.6], [18, 8]], 'rgba(255,255,255,.75)', 1);
+    box(11.6, 16, 8.8, 9.4, 2, fade(0, 16, 0, 26, '#f4dc88', '#c9a040', '#8a6a24'));
+    oval(16, 19.6, 1.7, 1.7, '#140d06'); rect(15.4, 19.6, 1.3, 3.6, '#140d06');
+    for (const [x, y] of [[4.5, 15.4], [27.5, 15.4], [4.5, 24], [27.5, 24]]) oval(x, y, 1, 1, '#d8bc68');
+  }
+  else if (id === TLAMP) { line([[16, 0], [16, 9]], '#3a2a18', 1.4); oval(16, 16, 8, 8.4, 'rgba(255,208,112,.3)'); ball(16, 15, 5, 5.4, '#ffd070'); oval(16, 15, 2.4, 2.8, '#fff4c0'); }
+  else if (id === TGATE) { oval(16, 16, 13, 15, 'rgba(159,232,255,.3)'); oval(16, 16, 9.6, 12.4, '#9fe8ff'); oval(16, 16, 5.4, 8.4, '#e8fcff'); for (const [x, y] of [[8, 8], [24, 12], [10, 24], [23, 25]]) { line([[x - 2, y], [x + 2, y]], '#ffffff', 1); line([[x, y - 2], [x, y + 2]], '#ffffff', 1); } }
+  else if (id === TSEED) { oval(16, 24, 12, 7, 'rgba(214,242,90,.28)'); oval(16, 25, 6.4, 7.4, fade(10, 18, 22, 32, '#f4ffa0', '#c8e050', '#6a8a1a')); gleam(13.4, 22, 1.8, 3); curve(16, 18, 16, 10, 16, 5, '#5ac84a', 1.6); poly([[16, 8], [23, 3], [22, 10]], '#8fe070'); poly([[16, 10], [9, 6], [10, 12]], '#5ac84a'); }
   else if (id === VAULT) { // a Citadel strongbox: dark steel with gold bands, a violet crest, and a keyhole
     rect(1, 28, 30, 3.4, '#0c0914');
     box(2, 12, 28, 17, 2, fade(0, 12, 0, 29, '#454c68', '#2a2f46', '#171a2a'));
@@ -3447,6 +3714,7 @@ function chunkImage(cx, cy) {
     }
     if (t === LEAVES) continue; // foliage is painted as whole canopies, over the trunks
     else if (t === TRUNK) drawTrunk(g, x, y, px, py);
+    else if (t && (TREE_TILES.has(t) || (tree && TREE_OBJECTS.has(t) && inTree(x, y)))) drawTreeTile(g, t, x, y, px, py);
     else if (t) g.drawImage(tileImage(t, layerAt(y)), px, py, 16, 16);
     else if (!wet) drawPlant(g, x, y, px, py);
   }
@@ -3874,8 +4142,8 @@ function nearItem() {
   let best = null, bestD = 1.75;
   for (let y = Math.floor(player.y); y <= Math.floor(player.y + PH - .01); y++)
     for (let x = Math.floor(cx) - 2; x <= Math.floor(cx) + 2; x++) {
-      const t = inside(x, y) ? get(x, y) : AIR, d = Math.hypot(x + .5 - cx, (y + .5 - cy) * .5);
-      if ((usable(t) || t === CGATE) && explored[idx(x, y)] && d < bestD) { bestD = d; best = [x, y]; }
+      const t = get(x, y), d = Math.hypot(x + .5 - cx, (y + .5 - cy) * .5);
+      if ((usable(t) || t === CGATE) && (inside(x, y) ? explored[idx(x, y)] || y < surface[x] : inSky(x, y)) && d < bestD) { bestD = d; best = [x, y]; }
     }
   return best;
 }
@@ -4545,7 +4813,13 @@ const KINDS = {
   crossbow: { name: 'Archer', ai: 'walk', w: .85, h: 1.6, hp: 60, damage: 12, gold: 12, speed: 1.9, tint: '#a8845a', shoot: { rate: 2.3, speed: 14, range: 15, keep: 6, color: '#e8dfcc' } },
   hound: { name: 'Warhound', ai: 'walk', w: 1.2, h: .75, hp: 60, damage: 12, gold: 10, speed: 5.4, tint: '#6a6a78' },
   mage: { name: 'Battlemage', ai: 'fly', w: .8, h: 1.4, hp: 66, damage: 15, gold: 16, speed: 1.9, flies: true, tint: '#7a5ad0', shoot: { rate: 3, speed: 8.5, range: 13, keep: 7, spread: 3, color: '#d08cff', slow: true } },
-  specter: { name: 'Specter', ai: 'fly', w: .8, h: 1.2, hp: 80, damage: 15, gold: 15, speed: 2.5, flies: true, ghost: true, tint: '#9ab8d8' }
+  specter: { name: 'Specter', ai: 'fly', w: .8, h: 1.2, hp: 80, damage: 15, gold: 15, speed: 2.5, flies: true, ghost: true, tint: '#9ab8d8' },
+  // The Heartwood's own
+  ooze: { name: 'Amber ooze', ai: 'hop', w: 1, h: .8, hp: 60, damage: 9, gold: 18, speed: 2.9, tint: '#e8a030', tree: true },
+  beetle: { name: 'Bark beetle', ai: 'walk', w: 1.1, h: .7, hp: 80, damage: 11, gold: 20, speed: 3.8, tint: '#7a5230', tree: true },
+  moth: { name: 'Glow moth', ai: 'fly', w: .9, h: .7, hp: 50, damage: 10, gold: 22, speed: 3.6, flies: true, tint: '#e8e4a8', tree: true },
+  thornling: { name: 'Thornling', ai: 'walk', w: .85, h: 1.6, hp: 80, damage: 12, gold: 28, speed: 1.9, tint: '#5a9a4a', tree: true, shoot: { rate: 2.2, speed: 13, range: 15, keep: 6, color: '#b8f070' } },
+  heartwood: { name: 'Heartwood warden', ai: 'walk', w: 1, h: 1.8, hp: 150, damage: 16, gold: 48, speed: 2, tint: '#6a8a4a', tree: true }
 };
 // Every boss felled for the first time makes everything that lives in the world a little tougher.
 const bossesDown = () => (bossDead ? 1 : 0) + felled.length + (wardenDead ? 1 : 0) + (finalDead ? 1 : 0);
@@ -4576,7 +4850,12 @@ const LOOT = {
   crossbow: { mats: [[STEEL, .4, 1, 1], [ARROW, .5, 3, 8]], gear: [['bow:3', .01], ['a:feet:9', .03]] },
   hound: { mats: [[HIDE, .4, 1, 1], [FANG, .35, 1, 2]], gear: [['c:tooth', .02], ['a:feet:9', .015]] },
   mage: { mats: [[ESSENCE, .45, 1, 2], [CREST, .1, 1, 1]], gear: [['wand:3', .02], ['u:cblade', .012]] },
-  specter: { mats: [[ESSENCE, .5, 1, 2], [CREST, .12, 1, 1]], gear: [['u:cpyre', .01], ['u:ccrown', .004], ['c:coin', .02], ['p:drake', .006]] }
+  specter: { mats: [[ESSENCE, .5, 1, 2], [CREST, .12, 1, 1]], gear: [['u:cpyre', .01], ['u:ccrown', .004], ['c:coin', .02], ['p:drake', .006]] },
+  ooze: { mats: [[GEL, .5, 2, 4], [ESSENCE, .25, 1, 2]], gear: [['c:coin', .012], ['u:leaf', .004]] },
+  beetle: { mats: [[SHELL, .5, 2, 3], [STEEL, .3, 1, 2]], gear: [['u:maul', .005], ['a:body:9', .015]] },
+  moth: { mats: [[ESSENCE, .4, 1, 2], [CREST, .1, 1, 1]], gear: [['u:leaf', .006], ['c:tooth', .015]] },
+  thornling: { mats: [[HIDE, .5, 2, 3], [ESSENCE, .3, 1, 2]], gear: [['u:leaf', .01], ['a:feet:9', .02]] },
+  heartwood: { mats: [[CREST, .4, 1, 2], [ESSENCE, .5, 2, 3]], gear: [['u:maul', .025], ['u:leaf', .025], ['a:head:9', .03]] }
 };
 // Bosses always leave their materials, and may leave a find, which is often enchanted.
 const BOSS_LOOT = {
@@ -4613,12 +4892,12 @@ const TINTS = ['#6fa04a', '#7f8f9a', '#4f9d8e', '#8a68b8', '#b8567c'];
 
 function makeMob(kind, x, y, surfaceMob) {
   // Surface mobs grow stronger after dark. Raiders also toughen a little as days pass.
-  const k = KINDS[kind], layer = layerAt(y);
+  const k = KINDS[kind], layer = k.tree ? 3 : layerAt(y);
   const topside = (kind === 'raider' ? 1 + Math.min(1, day * .08) : isNight() ? 1.6 : 1), rare = k.tint ? 1.1 : 1;
   const grown = by => (surfaceMob ? topside : by[layer] * rare) * toughness();
   const hp = Math.round(k.hp * grown(VIGOR));
   // the Citadel's guard are never of the lowest rank
-  const rank = k.ai === 'still' ? 0 : surfaceMob ? 0 : Math.max(RANK[layer], ['sentinel', 'crossbow', 'mage'].includes(kind) ? 1 : 0);
+  const rank = k.ai === 'still' ? 0 : surfaceMob ? 0 : k.tree ? 2 : Math.max(RANK[layer], ['sentinel', 'crossbow', 'mage'].includes(kind) ? 1 : 0);
   const tint = k.tint || TINTS[surfaceMob ? 0 : layer];
   return { rank, quick: FIERCE[rank].speed, alert: 0, leap: 0, leapRest: 2 + Math.random() * 3, kind, x, y, w: k.w, h: k.h, vx: 0, vy: 0, kx: 0, hp, maxHp: hp,
     damage: Math.round(k.damage * grown(BITE)), gold: Math.round(k.gold * grown(PURSE)), tint: rank === 2 ? darker(tint, .18) : tint, poison: 0, tick: 0, slow: 0,
@@ -4626,8 +4905,25 @@ function makeMob(kind, x, y, surfaceMob) {
 }
 
 // Picks a spot out of sight but not far away. Surface mobs are slimes only.
+function spawnInTree(px, py) {
+  if (mobs.length >= 9) return;
+  const low = py > tree.y0 - 100, high = py < tree.y0 - 190;
+  const pool = high ? ['heartwood', 'thornling', 'moth', 'moth', 'beetle'] : low ? ['ooze', 'beetle', 'ooze', 'thornling'] : ['beetle', 'moth', 'thornling', 'beetle', 'ooze'];
+  const kind = pool[Math.floor(Math.random() * pool.length)], k = KINDS[kind];
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const angle = Math.random() * Math.PI * 2, far = 8 + Math.random() * 9;
+    const x = Math.floor(px + Math.cos(angle) * far), y = Math.floor(py + Math.sin(angle) * far);
+    if (treeRaw(x, y) !== TWALL || solidAt(x, y) || Math.hypot(x - px, y - py) < 7) continue;
+    const top = y + 1 - k.h - .001;
+    if (hits(x + .05, top, k.w, k.h, undefined, true)) continue;
+    if (!k.flies && !solidAt(x, y + 1)) continue;
+    mobs.push(makeMob(kind, x + .05, top, false));
+    return;
+  }
+}
 function trySpawn() {
   const px = player.x + PW / 2, py = player.y + PH / 2;
+  if (tree?.grown && !boss && inTree(Math.floor(px), Math.floor(py)) && py < tree.y0 && nearHollow(Math.floor(px), Math.floor(py))) { spawnInTree(px, py); return; }
   const atSurface = py < surface[Math.floor(px)] + 6;
   const here = !atSurface && pocketAt(Math.floor(px), Math.floor(py));
   if (mobs.length >= (atSurface ? (isNight() ? 5 : 3) : here?.key === 'citadel' ? 10 : here ? 7 : 5)) return;
@@ -5877,7 +6173,7 @@ function killBoss() {
     sfx.roar(); toast(k.name + ' falls. You take ' + prize.map(id => each + ' ' + TILES[id].name.toLowerCase()).join(' and ')); updateHotbar(); syncLate(); saveNow(); changed(); return;
   }
   if (boss.kind === 'unburied') {
-    leaveBoss(); finalDead = true; mobs = []; player.gold += 500; addNote(12); dropBossLoot('unburied', x, y);
+    leaveBoss(); finalDead = true; plantSeed(); mobs = []; player.gold += 500; addNote(12); dropBossLoot('unburied', x, y);
     sfx.roar(); saveNow(); toast('The Unburied is ended. +500 gold'); openLore(); return;
   }
   boss = null; hazards = []; bossDead = true; gainSword('thorn'); addNote(0); // the diggers' warning, found among the roots
@@ -6139,7 +6435,7 @@ function updateCombat(dt) {
   updatePotion();
 
   tickTime(dt); tickFlow(dt);
-  tickStory(dt);
+  tickStory(dt); treeTick(dt);
   updateBoss(dt); updateTraps(dt);
   if ((spawnTimer -= dt) <= 0) { spawnTimer = 2.5; if (!boss && !player.asleep) trySpawn(); }
   const px = player.x + PW / 2, py = player.y + PH / 2;
@@ -6407,7 +6703,7 @@ function glow(x, y, radius, color, strength) {
   ctx.globalAlpha = strength; ctx.drawImage(c, sx - r, sy - r, r * 2, r * 2);
 }
 const ORE_GLOW = { [COPPER]: .1, [TIN]: .1, [IRON]: .09, [SILVER]: .17, [GOLD]: .2, [COBALT]: .3, [JADE]: .28, [EMBER]: .45, [VOID]: .45 };
-const TILE_GLOW = { [SCONCE]: ['#ff9a3a', 3.5, .6], [ENCHANTER]: ['#b48cff', 2.5, .5], [RUNE]: ['#d6f25a', 2, .35], [NOTICE]: ['#ffe2a0', 1.6, .3], [VAULT]: ['#b48cff', 2.4, .45], [ICICLE]: ['#9adfff', 1.4, .2], [BUSH]: ['#ff6a80', 1, .22] };
+const TILE_GLOW = { [SCONCE]: ['#ff9a3a', 3.5, .6], [ENCHANTER]: ['#b48cff', 2.5, .5], [RUNE]: ['#d6f25a', 2, .35], [NOTICE]: ['#ffe2a0', 1.6, .3], [VAULT]: ['#b48cff', 2.4, .45], [TLAMP]: ['#ffd070', 3.2, .5], [TGATE]: ['#9fe8ff', 4.5, .6], [TSEED]: ['#d6f25a', 2.6, .55], [TSTAR]: ['#9fe8ff', 1.2, .12], [ICICLE]: ['#9adfff', 1.4, .2], [BUSH]: ['#ff6a80', 1, .22] };
 function drawLight() {
   const px = player.x + PW / 2, py = player.y + PH / 2;
   const deep = Math.max(0, Math.min(1, (py - surface[Math.floor(px)] - 2) / 10)); // 0 on the surface, 1 underground
@@ -6424,8 +6720,8 @@ function drawLight() {
   glow(px, py, 5.5, '#ffca80', .14 * Math.max(deep, darkness()));
   for (let y = Math.floor(camY / TS) - 1; y * TS < camY + height + TS; y++)
     for (let x = Math.floor(camX / TS) - 1; x * TS < camX + width + TS; x++) {
-      if (!inside(x, y) || !explored[idx(x, y)]) continue;
-      const t = world[idx(x, y)];
+      if (inside(x, y) ? !explored[idx(x, y)] && y >= surface[x] : !inSky(x, y)) continue;
+      const t = get(x, y);
       if (ORE_GLOW[t]) glow(x + .5, y + .5, 1.3, ORE_COLORS[t], ORE_GLOW[t] * (.85 + .15 * Math.sin(performance.now() / 700 + x * 3 + y * 5)));
       else if (TILE_GLOW[t]) glow(x + .5, y + .4, TILE_GLOW[t][1], TILE_GLOW[t][0], TILE_GLOW[t][2] * flicker);
       else if (TILES[t]?.chest) glow(x + .5, y + .6, 1.4, '#ffd060', .2);
@@ -6448,7 +6744,7 @@ function drawLight() {
 
 // Things adrift in the air, different in each place.
 const AIRS = { cave: ['#c9bda8', .25, .2], jungle: ['#a8f070', .6, -.3], desert: ['#e8c47a', .55, 2.4], marsh: ['#d8f060', .8, -.1],
-  tundra: ['#eef8ff', .75, 1.6], dungeon: ['#ff9a4a', .65, -.9], citadel: ['#c8c0dc', .35, .08], night: ['#e8f27a', .8, 0], hollow: ['#e080ff', .55, -.4] };
+  tundra: ['#eef8ff', .75, 1.6], dungeon: ['#ff9a4a', .65, -.9], citadel: ['#c8c0dc', .35, .08], tree: ['#d6f25a', .6, -.05], night: ['#e8f27a', .8, 0], hollow: ['#e080ff', .55, -.4] };
 function drawMotes() {
   const x = Math.floor(player.x + PW / 2), y = Math.floor(player.y + PH / 2), p = pocketAt(x, y);
   const air = y < surface[x] + 4 ? (isNight() ? AIRS.night : null) : p ? AIRS[p.key] : layerAt(y) === 4 ? AIRS.hollow : AIRS.cave;
@@ -6672,6 +6968,36 @@ const CRITTERS = {
     art.oval(3.7, -2.5, 1.5, 1.4, tone(tint, -.35)); eyeDot(4.2, -2.8, .5);
     art.curve(4.6, -3.4, 5.8, -4.6, 5.2, -5.4, '#2a1d12', .35);
   },
+  ooze(tint, pose) {
+    const [w, h] = [[4.4, 6.4], [5, 5.4], [3.4, 7.6]][pose];
+    padPen.globalAlpha = .92;
+    blobPath([[-w, 0], [-w * 1.05, -h * .5], [-w * .55, -h * 1.02], [w * .4, -h * 1.04], [w * 1.05, -h * .55], [w, 0], [0, .3]], lit(tint, -w, -h, w * 2, h));
+    padPen.globalAlpha = 1;
+    art.oval(-w * .25, -h * .4, w * .32, h * .18, tone(tint, -.35));
+    for (const [x, y, r] of [[w * .35, -h * .3, .5], [-w * .5, -h * .7, .4], [w * .1, -h * .8, .3]]) art.oval(x, y, r, r, tone(tint, .35));
+    art.oval(0, -h * .2, w * .6, h * .15, tone(tint, -.25));
+    glint(-w * .5, -h * .75);
+    eyeDot(.6, -h * .5, .7); eyeDot(2.8, -h * .5, .7);
+  },
+  beetle(tint, frame) {
+    for (const [i, x] of [-3, -.4, 2.2].entries()) { const k = (i + frame) % 2 ? .8 : -.4; art.line([[x, -2], [x + k, -.9], [x + k + .7, -.1]], '#1f140a', .7); }
+    blobPath([[-5, -1.4], [-4.6, -4.8], [-1.8, -6.6], [2, -6], [3.8, -3.2], [3.4, -1.2], [-1, -.8]], lit(tint, -5, -6.6, 9, 6));
+    art.line([[-.4, -6.4], [-.6, -1]], tone(tint, -.5), .5);
+    for (const [x, y] of [[-3, -3.4], [1.4, -3.6], [-2, -5], [2, -2]]) art.oval(x, y, .55, .45, tone(tint, .25));
+    art.oval(4.2, -2.6, 1.6, 1.4, tone(tint, -.25)); eyeDot(4.8, -3, .5);
+    art.poly([[5.2, -3.4], [7.4, -4.6], [6.6, -2.6]], '#d8c8a0');
+    art.curve(4.6, -3.8, 5.6, -5.4, 6.6, -5.2, '#1f140a', .35);
+  },
+  moth(tint, frame) {
+    const flap = frame ? 1 : -.6;
+    for (const d of [-1, 1]) {
+      blobPath([[d * .8, -3.8], [d * 3.6, -6.4 + flap * 1.6], [d * 6.4, -5 + flap * 2.2], [d * 5.6, -2.2 + flap * 1.2], [d * 2.6, -1.8], [d * .8, -2.6]], tone(tint, -.1));
+      art.oval(d * 3.8, -4 + flap * 1.2, 1.3, 1.1, 'rgba(255,230,140,.85)');
+    }
+    art.oval(0, -3.2, 1.2, 2.6, tone(tint, -.25));
+    art.oval(0, -5.2, 1.2, 1.1, tone(tint, -.15)); eyeDot(.4, -5.3, .4);
+    art.curve(-.4, -6.2, -1.4, -7.8, -2.6, -7.6, '#4a3a20', .3); art.curve(.4, -6.2, 1.4, -7.8, 2.6, -7.6, '#4a3a20', .3);
+  },
   hound(tint, frame) {
     const k = frame ? 1 : -1;
     for (const [x, d, c] of [[-3.6, -k, -.4], [-2.4, k, -.18], [1.8, k, -.4], [3, -k, -.18]]) art.line([[x, -2.6], [x + d * .7, -1.4], [x + d, -.3]], tone(tint, c), 1.1);
@@ -6774,6 +7100,9 @@ function paintMob(m, now) {
   else if (m.kind === 'bat') critter('bat', tint, Math.floor(now / 110) % 2);
   else if (m.kind === 'stinger') critter('stinger', tint, Math.floor(now / 50) % 2);
   else if (m.kind === 'scarab') critter('scarab', tint, moving ? Math.floor(now / 90) % 2 : 0);
+  else if (m.kind === 'ooze') critter('ooze', tint, air ? 2 : m.wait < .18 || breathe ? 1 : 0);
+  else if (m.kind === 'beetle') critter('beetle', tint, moving ? Math.floor(now / 90) % 2 : 0);
+  else if (m.kind === 'moth') critter('moth', tint, Math.floor(now / 120) % 2);
   else if (m.kind === 'hound') critter('hound', tint, moving ? Math.floor(now / 90) % 2 : 0);
   else if (m.kind === 'brute') {
     body({ skin: tone(tint, .1), hair: tone(tint, -.3), shirt: tint, pants: tone(tint, -.25), boot: tone(tint, -.5), legs: 3, torso: 6, head: 4, wide: 8, clothe: ({ neck, crown }) => {
@@ -6836,6 +7165,19 @@ function paintMob(m, now) {
     for (const x of [-.2, 2.5]) oval(x, -8.2 + bob, .85, 1.15, '#10182a');
     oval(1.2, -5.4 + bob, .8, 1.2 + sway(3) * .25, '#10182a');
     curve(-2.6, -8 + bob, -1, -11.4 + bob, 1.6, -11 + bob, 'rgba(255,255,255,.7)', .5);
+  } else if (m.kind === 'heartwood') {
+    body({ skin: tone(tint, -.35), hair: '#3f7a3a', shirt: tint, pants: tone(tint, -.3), boot: tone(tint, -.55), legs: 4, torso: 6, head: 5, wide: 9, clothe: ({ neck, crown }) => {
+      for (const [x, dy] of [[-3, 0], [-.6, -1], [1.8, 0]]) poly([[x - .9, crown + .4], [x, crown - 2.6 + dy], [x + .9, crown + .4]], '#5fb04a');
+      box(-3.4, crown + .4, 7, 5, 1.2, lit(tint, -3, crown, 7, 5)); oval(2.2, crown + 2.3, .5, .4, '#ffd45a'); line([[-2, neck + 1], [2, neck + 6]], tone(tint, -.4), .6);
+      oval(-3.6, neck + 1.6, 2, 1.8, lit(tint, -5, neck, 4, 3));
+    } });
+    box(5.4, -12, 1.4, 12, .5, '#6a4b29'); oval(6.1, -13, 2.4, 2.4, '#4f9a3a'); oval(5.6, -13.6, .9, .7, '#a8e07a');
+  } else if (m.kind === 'thornling') {
+    body({ skin: '#8fc070', hair: '#2f5a28', shirt: tint, pants: tone(tint, -.3), boot: '#2a1d12', legs: 4, torso: 5, head: 4, clothe: ({ neck, crown, hip }) => {
+      for (const x of [-2.4, -.6, 1.2]) spike(x, crown + .2, '#7bd05a', 2, 1);
+      line([[-2.6, neck + .5], [2.4, hip - .5]], '#3a2a1c', .8);
+    } });
+    curve(4, -10, 6.4, -6.4, 4, -2.8, '#6a4b29', .9); line([[4, -10], [3, -6.4], [4, -2.8]], '#b8f070', .25);
   } else if (m.kind === 'knight') {
     body({ skin: '#1c1824', hair: tint, shirt: tint, pants: tone(tint, -.3), boot: tone(tint, -.5), legs: 4, torso: 6, head: 5, clothe: ({ neck, crown }) => {
       curve(-1, crown - .4, -5.4, crown - 3.4, -5, crown + 2.4, '#c8403a', 1.9); curve(-1.2, crown - .6, -4.4, crown - 2.6, -4.4, crown + 1, '#e8685a', .7); // plume
@@ -8070,6 +8412,7 @@ function drawGround(g) {
   for (let cy = Math.floor(camY / size); cy * size < camY + height; cy++)
     for (let cx = Math.floor(camX / size); cx * size < camX + width; cx++)
       if (cy >= 0) g.drawImage(chunkImage(cx, cy), cx * size - camX, cy * size - camY, size + .5, size + .5);
+      else if (sky && cy >= -TREE_UP / CHUNK) g.drawImage(skyChunk(cx, cy), cx * size - camX, cy * size - camY, size + .5, size + .5);
   // treetops go over every chunk
   for (let cy = Math.floor(camY / size); cy * size < camY + height; cy++)
     for (let cx = Math.floor(camX / size); cx * size < camX + width; cx++) {
@@ -8104,7 +8447,7 @@ function draw() {
   camX += Math.round((Math.random() - .5) * shake * 2); camY += Math.round((Math.random() - .5) * shake * 2);
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  drawBackdrop();
+  drawBackdrop(); drawSpace();
 
   if (darkness() > 0) drawNightGround(); else drawGround(ctx);
   drawPerches();
@@ -8423,6 +8766,9 @@ const RELICS = {
   cblade: { len: 36, glow: '#c8e0ff', paint: b => { even(b, '#b0c8e8', [[6, -4.4], [12, -5], [14, -3.4], [28, -4.4], [30, -5.4], [36, 0]]); b.line([[9, 0], [29, 0]], '#3a5080', 2.4); b.line([[10, 0], [28, 0]], '#e8f4ff', .8); grip(b, '#26304a', '#c8e0ff', -7); guard(b, '#56607a', [[1.6, -9], [6.6, -9], [6.6, -5.4], [9, -4], [9, 4], [6.6, 5.4], [6.6, 9], [1.6, 9]]); for (const y of [-7.4, 7.4]) gem(b, 4, y, '#8ac8ff', 1.2); gem(b, 5, 0, '#ffe890', 2); } },
   cpyre: { len: 36, glow: '#ff5a18', motes: '#ffc050', paint: b => { steel(b, '#e8581c', [[5, -2.4], [12, -3], [15, -5.6], [17, -3.6], [23, -6], [25, -5], [28, -9], [30, -6.4], [36, -5]], [[5, 2.4], [14, 2.8], [23, 1.4], [30, -1.4]]); b.curve(7, 0, 22, -.4, 33, -5, '#ffd850', 1.8); b.curve(9, 0, 22, -.6, 30, -4.2, '#fff8d0', .7); grip(b, '#2a1008', '#ffb030'); guard(b, '#3a1810', [[1, -6.6], [6.4, -5], [6.8, 0], [6.4, 5], [1, 6.6], [3.2, 0]]); gem(b, 4.2, 0, '#ffd040', 2); } },
   ccrown: { len: 39, glow: '#ffe070', motes: '#fff4b0', paint: b => { even(b, '#f0d070', [[7, -4.4], [13, -5.6], [17, -3.6], [30, -4.6], [33, -3.6], [39, 0]]); b.line([[10, 0], [33, 0]], '#a0302c', 2.2); b.line([[11, 0], [32, 0]], '#ffb0a0', .7); grip(b, '#6a1c24', '#ffe070', -7); guard(b, '#e0a828', [[0, -10], [5, -6.6], [9.6, -8.4], [8, -3.4], [11, 0], [8, 3.4], [9.6, 8.4], [5, 6.6], [0, 10], [2.6, 0]]); gem(b, 5, 0, '#ff4a5a', 2.6); for (const y of [-7.4, 7.4]) gem(b, 3.4, y, '#8ae0ff', 1); } },
+  leaf: { len: 34, glow: '#9be86a', motes: '#d6f25a', paint: b => { even(b, '#5ac84a', [[5, -2.2], [10, -4.8], [18, -6.8], [26, -5], [34, 0]]); b.line([[7, 0], [30, 0]], '#d8ffb0', 1.2); for (const [x, y] of [[13, -2.4], [19, -3.4], [25, -2.4]]) b.line([[x - 3, 0], [x, y]], '#2f7a3a', .7); grip(b, '#4a3018', '#c9a040'); guard(b, '#8a6238', [[2, -6.4], [6.4, -5], [6.4, 5], [2, 6.4], [3.6, 0]]); gem(b, 4.2, 0, '#d6f25a', 1.2); } },
+  maul: { len: 33, glow: '#c8a060', paint: b => { b.line([[-6, 0], [22, 0]], '#6a4b29', 2.8); b.line([[-6, -.8], [22, -.8]], '#a87c4c', .8); grip(b, '#3a2410', '#c8a060', -6, 4); b.oval(25, 0, 7.4, 6.4, OUT); b.oval(25, 0, 6.4, 5.4, '#8a6238'); b.oval(25, -1.2, 4, 2.6, '#a87c4c'); spikes(b, '#5ac84a', [[25, -5.4, 25, -10.6], [25, 5.4, 25, 10.6], [30, -3.4, 34, -7], [30, 3.4, 34, 7]]); gem(b, 25, 0, '#d6f25a', 1.4); } },
+  star: { len: 39, glow: '#9fe8ff', motes: '#ffffff', paint: b => { even(b, '#cfeaff', [[6, -3.4], [14, -4.6], [28, -3.8], [31, -5.4], [39, 0]]); b.line([[9, 0], [33, 0]], '#6a74c8', 2); b.line([[10, 0], [32, 0]], '#ffffff', .8); for (const x of [16, 23, 30]) gem(b, x, 0, '#9fe8ff', .9); grip(b, '#1c2440', '#9fe8ff', -7); guard(b, '#6a74c8', [[1, -8.4], [6, -7.2], [7.4, -3], [7.4, 3], [6, 7.2], [1, 8.4], [3.4, 0]]); gem(b, 4, 0, '#fff', 1.3); } },
   fused: { len: 39, glow: '#fff2a0', motes: '#ffffff', paint: b => { even(b, '#fff2bc', [[7, -3], [11, -5.6], [15, -3.8], [29, -4], [31, -6.2], [39, 0]]); b.line([[9, 0], [33, 0]], '#ffc040', 2); b.line([[10, 0], [32, 0]], '#fff', .8); ['#ff6a7a', '#6affb0', '#7ab8ff'].forEach((c, i) => gem(b, 14 + i * 7, 0, c, 1.3)); grip(b, '#3a2a60', '#ffe890', -7); for (let i = 0; i < 8; i++) { const a = i * .785 + .39; b.poly([[4 + Math.cos(a - .35) * 3, Math.sin(a - .35) * 3], [4 + Math.cos(a) * 9.4, Math.sin(a) * 9.4], [4 + Math.cos(a + .35) * 3, Math.sin(a + .35) * 3]], '#ffd040'); } gem(b, 4.2, 0, '#fff', 3); } }
 };
 const bladeArt = w => w.relic ? RELICS[w.relic] : BLADES[w.tier] || BLADES[0];
@@ -9723,7 +10069,7 @@ const mapImage = document.createElement('canvas');
 mapImage.width = W; mapImage.height = H;
 const mapPen = mapImage.getContext('2d');
 const MAP_TILES = { [GRASS]: '#6f9440', [DIRT]: '#7d5a3a', [TRUNK]: '#6e5033', [LEAVES]: '#456332', [PLANK]: '#b0814c', [BEDROCK]: '#2a272c',
-  [TABLE]: '#ffd27a', [ROPE]: '#b8955c', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [NOTICE]: '#eadcb4', [VAULT]: '#c8a0ff', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [CBRICK]: '#4a5274', [CGATE]: '#e8c860', [SPIKES]: '#b8c0d0', [DARTER]: '#a04030', [VENT]: '#d06a2a', [BED]: '#d05050', [BED_END]: '#d05050', [ENCHANTER]: '#b48cff', [WATER]: '#3a78c8', [LAVA]: '#ff6a1a', [OBSIDIAN]: '#4a3a78' };
+  [TABLE]: '#ffd27a', [ROPE]: '#b8955c', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [NOTICE]: '#eadcb4', [VAULT]: '#c8a0ff', [TBARK]: '#6b4a2b', [TLEAF]: '#2f7a3a', [TROOT]: '#5a3a24', [TWALL]: '#2a1a0e', [TLAMP]: '#ffd070', [TSTAR]: '#6a74c8', [TSEED]: '#d6f25a', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [CBRICK]: '#4a5274', [CGATE]: '#e8c860', [SPIKES]: '#b8c0d0', [DARTER]: '#a04030', [VENT]: '#d06a2a', [BED]: '#d05050', [BED_END]: '#d05050', [ENCHANTER]: '#b48cff', [WATER]: '#3a78c8', [LAVA]: '#ff6a1a', [OBSIDIAN]: '#4a3a78' };
 function mapColor(x, y) {
   const t = world[idx(x, y)];
   if (t) {
@@ -9774,6 +10120,7 @@ function mapMarkers() {
   if (trader) marks.push([trader.x, trader.y, 'Trader', '#c8a0ff', true]);
   for (const [x, y, name] of [...pipMarks(), ...brunaMarks(), ...aldousMarks()]) marks.push([x, y, name, '#ffd45a', true]);
   for (const [vx, vy] of vaults()) if (seen(vx, vy)) { const k = vaultKey(vx, vy); marks.push([vx + .5, vy - .3, cap(vaultName(k)).replace(/^The /, '') + (vaultUnlocked(k) ? ' ✓' : ''), '#c8b8e8']); }
+  if (tree) marks.push([tree.side === 0 ? 40 : W - 41, tree.y0 - 5, tree.grown ? 'The Heartwood' : 'Fallen seed', '#bfe8a0', true]);
   marks.push([player.x + PW / 2, player.y + PH / 2, 'You', '#fff', true]);
   return marks;
 }
@@ -9850,7 +10197,7 @@ const MOODS = {
     mood(46, [0, 1, 3, 5, 7, 8, 10], 'triangle', .11, .75), mood(44, [0, 1, 3, 5, 6, 8, 10], 'sine', .1, .8), mood(42, [0, 2, 4, 6, 8, 10], 'sine', .1, .85)],
   jungle: mood(53, [0, 2, 4, 6, 7, 9, 11], 'triangle', .34, .5), desert: mood(52, [0, 1, 4, 5, 7, 8, 10], 'triangle', .22, .6),
   marsh: mood(43, [0, 2, 3, 5, 7, 8, 10], 'sine', .12, .8), tundra: mood(57, [0, 2, 3, 7, 9], 'sine', .3, .65),
-  dungeon: mood(45, [0, 2, 3, 5, 7, 8, 11], 'square', .14, .75), citadel: mood(41, [0, 2, 3, 5, 6, 8, 11], 'sawtooth', .1, .9), boss: mood(40, [0, 1, 3, 6, 7, 8], 'sawtooth', .3, .27)
+  dungeon: mood(45, [0, 2, 3, 5, 7, 8, 11], 'square', .14, .75), citadel: mood(41, [0, 2, 3, 5, 6, 8, 11], 'sawtooth', .1, .9), tree: mood(43, [0, 2, 4, 7, 9, 11], 'triangle', .13, .8), boss: mood(40, [0, 1, 3, 6, 7, 8], 'sawtooth', .3, .27)
 };
 let musicBus = null, nextBeat = 0, beats = 0, chordRoot = 0;
 function currentMood() {
@@ -10120,6 +10467,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 38, notes: ['The sky reaches higher now, for anyone who ends what sleeps below. Something grows at the edge of the world, with new creatures, new loot, and a long climb.'] },
   { n: 37, notes: ['Defeat the keeper of a layer and the other biomes of that layer can be fought too. Their summoning items appear in your crafting list, marked with a red dot.'] },
   { n: 36, notes: ['The Citadel’s chests are now sealed vaults. Each opens only with a key, earned by a quest that joins your log when you walk up to it, with a note beside it that tracks it.'] }
 ];
