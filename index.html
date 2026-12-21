@@ -399,7 +399,7 @@ const GEL = 61, FANG = 62, HIDE = 63, ESSENCE = 64, SAC = 65, SHELL = 66, GLAND 
 // Summoning items: each wakes the keeper of a biome that has no keeper of its own, once the keeper of its layer has fallen.
 const LURE = { jungle: 87, desert: 88, marsh: 89, tundra: 90 }, LURE_IDS = Object.values(LURE);
 // The Heartwood, the sky tree that grows once the last boss has fallen.
-const TBARK = 91, TLEAF = 92, TWALL = 93, TCHEST = 94, TLAMP = 95, TROOT = 96, TSTAR = 97, TGATE = 98, TSEED = 99;
+const TBARK = 91, TLEAF = 92, TWALL = 93, TCHEST = 94, TLAMP = 95, TROOT = 96, TSTAR = 97, TGATE = 98, TSEED = 99, TVINE = 100, TDRAPE = 101, TMARK = 102;
 // Pools lie still: they never flow, and a block placed into one takes its place.
 const isLiquid = t => t === WATER || t === LAVA;
 // A potion heals far more than fruit, but you can't gulp them one after another.
@@ -486,7 +486,10 @@ const TILES = [
   { name: 'Root', solid: true, time: Infinity, gives: 0 },
   { name: 'Starstone', solid: true, time: Infinity, gives: 0 },
   { name: 'Star gate', solid: false, time: Infinity, gives: 0 },
-  { name: 'Sky seed', solid: false, time: Infinity, gives: 0 }
+  { name: 'Sky seed', solid: false, time: Infinity, gives: 0 },
+  { name: 'Hanging vines', solid: false, time: Infinity, gives: 0 },
+  { name: 'Hanging vines', solid: false, time: Infinity, gives: 0 },
+  { name: 'Marking', solid: false, time: Infinity, gives: 0 }
 ];
 // Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
 const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
@@ -791,7 +794,7 @@ let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
 let mark = null, bombs = []; // your waypoint, and lit bombs
 let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
 // Story progress belongs to the world, not the character.
-let sky = null, growY = 0, tree = null;
+let sky = null, growY = 0, tree = null, gloom = 0;
 let lateHalls = [], lateFelled = [], felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, citadelKey = false, worldName = 'World 1', slot = 1, storyTimer = 1;
 function resetStory() { lateHalls = []; lateFelled = []; felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; told = freshTold(); beatSeen = null; wren = null; finale = null; bruna = freshBruna(); smith = null; cannon = null; aldous = freshAldous(); sir = null; watch = null; pies = []; }
 const QUESTS = [
@@ -1514,7 +1517,7 @@ function planBiomes() {
   return list;
 }
 function pocketAt(x, y) {
-  if (tree?.grown && y < tree.y0 && inTree(x, y) && treeRaw(x, y) === TWALL) return TREE_POCKET;
+  if (tree?.grown && y < tree.y0 && inTree(x, y) && TREE_HOLLOW.has(treeRaw(x, y))) return TREE_POCKET;
   if (inCitadel(x, y)) return CITADEL_POCKET;
   return pockets().find(p => p.key === 'dungeon' && !RUINS
     ? Math.abs(x - p.cx) <= RX && Math.abs(y - p.cy) <= RY
@@ -2118,52 +2121,212 @@ function chestLoot(r, layer, extra) {
 // When the Unburied falls, a seed lands at one far edge of the world. Reach it and it grows into a hollow giant tree
 // that climbs far above the old sky. Its upper rooms live in a second store of tiles above the map: nothing there can be dug or built on.
 const TREE_TILES = new Set([TBARK, TLEAF, TWALL, TROOT, TSTAR]);
-const TREE_OBJECTS = new Set([PLATFORM, TCHEST, TLAMP, TGATE]);
+const TREE_OBJECTS = new Set([PLATFORM, TCHEST, TLAMP, TGATE, TVINE, TDRAPE, TMARK]);
 const TREE_POCKET = { key: 'tree', name: 'The Heartwood', ground: TBARK, wall: '#2a1a0e', chest: TCHEST, mobs: ['ooze', 'beetle', 'moth', 'thornling', 'heartwood'] };
 const treeX = u => tree.side === 0 ? u : W - 1 - u;
-const inTree = (x, y) => !!tree?.grown && y < tree.y0 + 3 && (tree.side === 0 ? x < 236 : x > W - 237);
+const inTree = (x, y) => !!tree?.grown && y < tree.y0 + 3 && (tree.side === 0 ? x < 262 : x > W - 263);
 const treeRaw = (x, y) => y < 0 ? (sky && y >= -TREE_UP && x >= 0 && x < W ? sky[(y + TREE_UP) * W + x] : 0) : inside(x, y) ? world[idx(x, y)] : 0;
 const nearHollow = (x, y) => { for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (treeRaw(x + i, y + j) === TWALL) return true; return false; };
 
-// Tiles of the tree, painted at 32 by 32.
-const treeTiles = new Map();
-function treeTile(t, v) {
-  const key = t * 4 + v;
-  let c = treeTiles.get(key);
-  if (c) return c;
-  c = document.createElement('canvas'); c.width = c.height = 32;
-  const g = c.getContext('2d'), r = rng(key * 7919 + 11), fill = col => { g.fillStyle = col; g.fillRect(0, 0, 32, 32); };
-  const blob = (x, y, rx, ry, col) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
-  if (t === TBARK || t === TROOT) {
-    const root = t === TROOT, base = root ? '#5a3a24' : '#6b4a2b', dark = root ? '#432a1a' : '#4f351e', light = root ? '#7a5232' : '#8a6238';
-    fill(base);
-    for (let i = 0; i < 7; i++) { g.fillStyle = r() < .6 ? dark : light; g.fillRect(1 + Math.floor(r() * 29), 0, r() < .5 ? 2 : 3, 32); }
-    for (let i = 0; i < 8; i++) { g.fillStyle = r() < .5 ? dark : light; g.fillRect(Math.floor(r() * 28), Math.floor(r() * 30), 4, 2); }
-    if (v === 1) { blob(16, 16, 5, 7, dark); blob(16, 16, 2.6, 4, base); }
-    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 30, 32, 2);
-  } else if (t === TLEAF) {
-    fill('#2a6a34');
-    for (let i = 0; i < 16; i++) blob(r() * 32, r() * 32, 3 + r() * 4, 2.4 + r() * 3, ['#1f5a2a', '#3b8f46', '#52b05a', '#2f7a3a'][Math.floor(r() * 4)]);
-    for (let i = 0; i < 6; i++) blob(r() * 32, r() * 32, 1.6, 1.1, '#a8e07a');
-  } else if (t === TWALL) {
-    fill('#2a1a0e');
-    g.fillStyle = '#33210f'; for (let y = 0; y < 32; y += 8) g.fillRect(0, y, 32, 1);
-    g.fillStyle = '#231508'; g.fillRect(v * 7 % 28 + 2, 0, 1, 32);
-    for (let i = 0; i < 3; i++) { g.fillStyle = 'rgba(255,200,120,.05)'; g.fillRect(Math.floor(r() * 28), Math.floor(r() * 30), 4, 2); }
-  } else if (t === TSTAR) {
-    fill('#363b6a');
-    for (let i = 0; i < 14; i++) { g.fillStyle = r() < .5 ? '#4a528c' : '#2a2e54'; g.fillRect(Math.floor(r() * 30), Math.floor(r() * 30), 3, 2); }
-    g.fillStyle = '#6a74c8'; g.fillRect(0, 0, 32, 2);
-    for (let i = 0; i < 3; i++) { const x = 4 + r() * 24, y = 4 + r() * 24; g.fillStyle = '#cfeaff'; g.fillRect(x - 2, y, 5, 1); g.fillRect(x, y - 2, 1, 5); }
-  }
-  treeTiles.set(key, c);
-  return c;
+// The Heartwood is painted like the ground: one large painting per material, laid across many blocks, with edges, hanging things and markings on top.
+const TREE_MASS = new Set([TBARK, TLEAF, TROOT, TSTAR]);
+const TREE_HOLLOW = new Set([TWALL, TVINE, TMARK, PLATFORM, TCHEST, TLAMP, TGATE]);
+const treeHash = (x, y, s) => lump(Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(s + 1, 83492791));
+const treeNoise = (x, y, sc, s) => {
+  const fx = x / sc, fy = y / sc, ix = Math.floor(fx), iy = Math.floor(fy), e = t => t * t * (3 - 2 * t), u = e(fx - ix), w = e(fy - iy);
+  const a = treeHash(ix, iy, s), b = treeHash(ix + 1, iy, s), c = treeHash(ix, iy + 1, s), d = treeHash(ix + 1, iy + 1, s);
+  const top = a + (b - a) * u, low = c + (d - c) * u;
+  return top + (low - top) * w;
+};
+// like wrapNoise, with a different number of lumps across and down: long stripes for bark grain
+function stripeNoise(r, nx, ny) {
+  const v = Float32Array.from({ length: nx * ny }, () => r()), ease = t => t * t * (3 - 2 * t);
+  return (x, y) => {
+    const fx = x * nx / SHEET, fy = y * ny / SHEET, xi = Math.floor(fx), yi = Math.floor(fy), u = ease(fx - xi), w = ease(fy - yi);
+    const i0 = (xi % nx + nx) % nx, i1 = (i0 + 1) % nx, j0 = (yi % ny + ny) % ny, j1 = (j0 + 1) % ny;
+    const a = v[j0 * nx + i0], b = v[j0 * nx + i1], c = v[j1 * nx + i0], d = v[j1 * nx + i1];
+    const top = a + (b - a) * u, low = c + (d - c) * u;
+    return top + (low - top) * w;
+  };
 }
-function drawTreeTile(g, t, x, y, px, py) {
-  const v = (x * 7 + y * 13) & 3;
-  if (TREE_TILES.has(t)) { g.drawImage(treeTile(t, v), px, py, 16, 16); return; }
-  g.drawImage(treeTile(TWALL, v), px, py, 16, 16);
-  g.drawImage(tileImage(t, 0), px, py, 16, 16);
+const treeSheets = {};
+function treeSheet(kind) {
+  if (treeSheets[kind]) return treeSheets[kind];
+  const c = document.createElement('canvas'); c.width = c.height = SHEET;
+  const g = c.getContext('2d'), r = rng({ bark: 301, root: 307, leaf: 311, wall: 313, star: 317 }[kind]);
+  const img = g.createImageData(SHEET, SHEET), d = img.data;
+  const broad = wrapNoise(r, 5), mid = wrapNoise(r, 15), fine = wrapNoise(r, 110), bend = wrapNoise(r, 11), bend2 = wrapNoise(r, 9);
+  const grain = stripeNoise(r, 30, 4), grain2 = stripeNoise(r, 54, 6), crack = stripeNoise(r, 5, 46);
+  const cell = kind === 'leaf' ? wrapCells(r, 21) : kind === 'star' ? wrapCells(r, 8) : null;
+  const base = { bark: [98, 68, 42], root: [76, 52, 34], leaf: [30, 82, 50], wall: [42, 29, 21], star: [48, 52, 108] }[kind];
+  const mossColor = [64, 104, 48];
+  for (let y = 0; y < SHEET; y++) for (let x = 0; x < SHEET; x++) {
+    const wx = x + (bend(x, y) - .5) * 34, wy = y + (bend2(x, y) - .5) * 20;
+    let k = (fine(x, y) - .5) * .05, moss = 0, lift = 0, liftColor = null;
+    if (kind === 'bark' || kind === 'root') {
+      const gv = grain(wx, wy) * .65 + grain2(wx, wy) * .35;
+      const furrow = 1 - soften(0, .045, Math.abs(gv - .5)); // thin dark furrows running up the trunk
+      const plate = soften(.52, .66, gv) - soften(.4, .3, gv); // lighter plates between them
+      const across = 1 - soften(0, .05, Math.abs(crack(x, y) - .5)); // short cracks across the grain
+      const patch = soften(.5, .66, broad(x + 130, y + 60) * .6 + mid(x, y) * .4);
+      k += plate * .13 - furrow * .4 - across * patch * .24 + (broad(x, y) - .5) * .2;
+      if (kind === 'bark') moss = soften(.6, .74, broad(x + 250, y + 170) * .55 + mid(x + 9, y + 31) * .45) * (.55 + .45 * soften(.4, .6, fine(x, y)));
+    } else if (kind === 'wall') {
+      const rip = Math.sin((y + (broad(x, y) - .5) * 160 + (mid(x, y) - .5) * 34) * Math.PI * 2 * 11 / SHEET);
+      const gv = grain(wx, wy);
+      k += rip * .045 - (1 - soften(0, .05, Math.abs(gv - .5))) * .32 + (broad(x, y) - .5) * .22 - soften(.62, .8, mid(x + 40, y + 70)) * .2;
+    } else if (kind === 'leaf') {
+      const cc = cell(x + (bend(x, y) - .5) * 18, y + (bend2(x, y) - .5) * 18);
+      const rim = 1 - soften(0, 3.4, cc.edge), bevel = (1 - soften(2, 11, cc.edge)) * soften(0, 3, cc.edge);
+      k += (cc.tone - .5) * .34 - rim * .5 + bevel * (cc.above ? .22 : -.12) + (broad(x, y) - .5) * .2;
+      lift = soften(.56, .74, broad(x + 70, y + 20)) * .26 * soften(.3, .6, mid(x, y)); liftColor = [150, 190, 70];
+    } else { // starstone
+      const cc = cell(x + (bend(x, y) - .5) * 14, y + (bend2(x, y) - .5) * 14);
+      const rim = 1 - soften(0, 3, cc.edge), bevel = (1 - soften(2, 12, cc.edge)) * soften(0, 3, cc.edge);
+      k += (cc.tone - .5) * .3 - rim * .45 + bevel * (cc.above ? .2 : -.1) + (broad(x, y) - .5) * .12;
+      lift = (cc.above && mid(x, y) > .55 ? bevel * .3 : 0) + (1 - soften(0, .03, Math.abs(grain2(wx, wy) - .5))) * .22; liftColor = [168, 150, 255];
+    }
+    const o = (y * SHEET + x) * 4;
+    for (let i = 0; i < 3; i++) {
+      let v = k > 0 ? base[i] + (255 - base[i]) * k : base[i] * (1 + k);
+      if (moss) v += (mossColor[i] * (1 + k * .8) - v) * moss * .8;
+      if (lift) v += (liftColor[i] - v) * lift;
+      d[o + i] = v;
+    }
+    d[o + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const b = brush(g), wrapped = (x, y, paint) => { for (const ox of [-SHEET, 0, SHEET]) for (const oy of [-SHEET, 0, SHEET]) paint(x + ox, y + oy); };
+  const scatter = (n, paint) => { for (let i = 0; i < n; i++) { const x = r() * SHEET, y = r() * SHEET, s = r(), turn = r() - .5; wrapped(x, y, (px, py) => paint(px, py, s, turn)); } };
+  if (kind === 'bark' || kind === 'root') {
+    scatter(kind === 'bark' ? 16 : 9, (x, y, s) => { b.oval(x, y + 1, 4.4 + s * 3, 8 + s * 5, '#1c1008'); b.oval(x, y, 3.6 + s * 3, 7 + s * 5, '#4a2e18'); b.oval(x, y + 1, 2 + s * 1.5, 4.6 + s * 3, '#2a190c'); b.curve(x - 2.6 - s, y - 3, x, y - 6.4 - s * 3, x + 2.6 + s, y - 3, 'rgba(255,220,160,.25)', 1); });
+    if (kind === 'bark') scatter(9, (x, y, s) => { b.oval(x, y + 1.4, 5 + s * 3, 1.4, '#4a2c14'); b.oval(x, y, 5 + s * 3, 2.4, '#c8985a'); b.oval(x - 1, y - .8, 3 + s * 2, 1, '#e8c890'); });
+  } else if (kind === 'leaf') {
+    scatter(34, (x, y, s) => b.oval(x, y, 1.6 + s * 2.4, 1 + s, 'rgba(190,235,110,.5)'));
+    scatter(15, (x, y, s) => { for (let a = 0; a < 5; a++) b.oval(x + Math.cos(a * 1.257) * 1.8, y + Math.sin(a * 1.257) * 1.8, 1.3, 1, '#eef4b8'); b.oval(x, y, 1, 1, '#e0b040'); });
+    scatter(7, (x, y) => { b.oval(x, y, 1.8, 1.8, '#6a1428'); b.oval(x - .5, y - .5, .6, .6, '#e8607a'); });
+  } else if (kind === 'wall') {
+    scatter(64, (x, y, s) => b.oval(x, y, .8 + s * .9, .8 + s * .9, 'rgba(120,224,160,' + (.35 + s * .3).toFixed(2) + ')'));
+    scatter(14, (x, y, s, turn) => b.curve(x, y, x + 6 + s * 6, y + turn * 10, x + 14 + s * 10, y + 8 + turn * 18, 'rgba(14,8,4,.55)', 1 + s));
+  } else {
+    scatter(30, (x, y, s) => { b.rect(x - 2 - s, y, 4 + s * 2, 1, 'rgba(232,244,255,.9)'); b.rect(x, y - 2 - s, 1, 4 + s * 2, 'rgba(232,244,255,.9)'); });
+  }
+  return treeSheets[kind] = c;
+}
+const KIND_OF = { [TBARK]: 'bark', [TLEAF]: 'leaf', [TROOT]: 'root', [TSTAR]: 'star', [TWALL]: 'wall' };
+function treeEdges(g, t, x, y, px, py, back) {
+  const leaf = t === TLEAF, SIDES = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+  const open = SIDES.map(([dx, dy]) => !TREE_MASS.has(treeRaw(x + dx, y + dy)));
+  const shade = (x1, y1, x2, y2, rx, ry, rw, rh, a) => { const f = g.createLinearGradient(x1, y1, x2, y2); f.addColorStop(0, 'rgba(5,3,2,' + a + ')'); f.addColorStop(1, 'rgba(5,3,2,0)'); g.fillStyle = f; g.fillRect(rx, ry, rw, rh); };
+  if (open[0]) shade(px, py, px, py + 4.5, px, py, 16, 4.5, .5);
+  if (open[1]) shade(px, py + 16, px, py + 11, px, py + 11, 16, 5, .55);
+  if (open[2]) shade(px, py, px + 3.5, py, px, py, 3.5, 16, .42);
+  if (open[3]) shade(px + 16, py, px + 12.5, py, px + 12.5, py, 3.5, 16, .42);
+  g.lineCap = 'round';
+  g.strokeStyle = leaf ? 'rgba(6,26,12,.65)' : 'rgba(10,6,3,.75)'; g.lineWidth = .9; g.beginPath();
+  if (open[0]) { g.moveTo(px, py + .45); g.lineTo(px + 16, py + .45); }
+  if (open[1]) { g.moveTo(px, py + 15.55); g.lineTo(px + 16, py + 15.55); }
+  if (open[2]) { g.moveTo(px + .45, py); g.lineTo(px + .45, py + 16); }
+  if (open[3]) { g.moveTo(px + 15.55, py); g.lineTo(px + 15.55, py + 16); }
+  g.stroke();
+  if (open[0]) { g.fillStyle = leaf ? 'rgba(190,255,140,.22)' : t === TSTAR ? 'rgba(190,200,255,.35)' : 'rgba(255,230,170,.2)'; g.fillRect(px, py + 1, 16, 1.2); }
+  // round off the corners that stick out
+  for (const [sx, sy, a, b2] of [[0, 0, 0, 2], [1, 0, 0, 3], [0, 1, 1, 2], [1, 1, 1, 3]]) {
+    if (!open[a] || !open[b2]) continue;
+    const R = leaf ? 6.5 : 5, cx = px + sx * 16, cy = py + sy * 16, dx = sx ? -1 : 1, dy = sy ? -1 : 1;
+    const path = () => { g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + dx * R, cy); g.quadraticCurveTo(cx + dx * R * .22, cy + dy * R * .22, cx, cy + dy * R); g.closePath(); };
+    g.save(); g.globalCompositeOperation = 'destination-out'; path(); g.fill();
+    if (back) { g.globalCompositeOperation = 'destination-over'; g.save(); g.beginPath(); g.rect(cx - (sx ? R : 0), cy - (sy ? R : 0), R, R); g.clip(); back(); g.restore(); }
+    g.restore();
+    g.strokeStyle = leaf ? 'rgba(6,26,12,.65)' : 'rgba(10,6,3,.75)'; g.lineWidth = .9; g.beginPath(); g.moveTo(cx + dx * R, cy); g.quadraticCurveTo(cx + dx * R * .22, cy + dy * R * .22, cx, cy + dy * R); g.stroke();
+  }
+  // foliage spills over into open air in lumps
+  if (leaf) {
+    const col = (px / 16) | 0, row = (py / 16) | 0, greens = ['#1f5a34', '#2f7a42', '#47a052', '#6cc060'];
+    SIDES.forEach(([dx, dy], s) => {
+      if (!open[s] || treeRaw(x + dx, y + dy) !== AIR && treeRaw(x + dx, y + dy) !== 0) return;
+      if (col + dx < 0 || col + dx > 15 || row + dy < 0 || row + dy > 15) return;
+      for (let n = 0; n < 2; n++) {
+        const along = 2 + treeHash(x, y, s * 7 + n) * 12, rad = 2.6 + treeHash(x, y, s * 7 + n + 40) * 2.4, out = treeHash(x, y, s * 7 + n + 80) * 1.4;
+        const lx = px + (dx ? (dx > 0 ? 16 + out : -out) : along), ly = py + (dy ? (dy > 0 ? 16 + out : -out) : along);
+        g.fillStyle = 'rgba(6,26,12,.7)'; g.beginPath(); g.arc(lx, ly + .4, rad + .6, 0, 7); g.fill();
+        g.fillStyle = greens[1 + ((treeHash(x, y, s + n * 3) * 2) | 0)]; g.beginPath(); g.arc(lx, ly, rad, 0, 7); g.fill();
+        g.fillStyle = greens[3]; g.globalAlpha = .55; g.beginPath(); g.arc(lx - rad * .3, ly - rad * .35, rad * .45, 0, 7); g.fill(); g.globalAlpha = 1;
+      }
+    });
+  }
+}
+// The walls of a hollow: rock-like shading where a mass of wood leans over them, so that every room has depth.
+function wallShade(g, x, y, px, py) {
+  const shade = (x1, y1, x2, y2, rx, ry, rw, rh, a) => { const f = g.createLinearGradient(x1, y1, x2, y2); f.addColorStop(0, 'rgba(3,2,1,' + a + ')'); f.addColorStop(1, 'rgba(3,2,1,0)'); g.fillStyle = f; g.fillRect(rx, ry, rw, rh); };
+  if (TREE_MASS.has(treeRaw(x, y - 1))) shade(px, py, px, py + 8, px, py, 16, 8, .55);
+  if (TREE_MASS.has(treeRaw(x, y + 1))) shade(px, py + 16, px, py + 11, px, py + 11, 16, 5, .4);
+  if (TREE_MASS.has(treeRaw(x - 1, y))) shade(px, py, px + 5, py, px, py, 5, 16, .4);
+  if (TREE_MASS.has(treeRaw(x + 1, y))) shade(px + 16, py, px + 11, py, px + 11, py, 5, 16, .4);
+}
+function branchLedge(g, x, y, px, py) {
+  const sx = ((x % SPAN) + SPAN) % SPAN, sy = ((y % SPAN) + SPAN) % SPAN, l = treeRaw(x - 1, y) !== PLATFORM, rr = treeRaw(x + 1, y) !== PLATFORM;
+  g.save(); g.beginPath(); g.roundRect ? g.roundRect(px - (l ? -.6 : .5), py + .5, 16 + (l ? -.6 : .5) + (rr ? -.6 : .5), 5.4, [l ? 2.4 : 0, rr ? 2.4 : 0, rr ? 2.4 : 0, l ? 2.4 : 0]) : g.rect(px, py + .5, 16, 5.4); g.clip();
+  g.drawImage(treeSheet('bark'), sx * 32, sy * 32, 32, 11, px, py + .5, 16, 5.4);
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(px, py + 4.4, 16, 1.5);
+  g.fillStyle = 'rgba(255,230,170,.25)'; g.fillRect(px, py + .5, 16, 1);
+  g.restore();
+  g.fillStyle = '#4a7a38'; for (let i = 0; i < 4; i++) { const mx = px + 1 + treeHash(x, y, i) * 14; g.beginPath(); g.ellipse(mx, py + .7, 1.6 + treeHash(x, y, i + 9) * 1.4, 1, 0, 0, 7); g.fill(); }
+  g.strokeStyle = '#2a1c10'; g.lineWidth = .5; for (let i = 0; i < 2; i++) { const hx = px + 2 + treeHash(x, y, i + 20) * 12; if (treeHash(x, y, i + 30) < .6) { g.beginPath(); g.moveTo(hx, py + 5.8); g.lineTo(hx + .6, py + 8 + treeHash(x, y, i + 40) * 3); g.stroke(); } }
+}
+function treeDecor(g, t, x, y, px, py) {
+  if (t === TVINE || t === TDRAPE) {
+    const out = t === TDRAPE, below = treeRaw(x, y + 1) === t;
+    for (let k = 0; k < 3; k++) {
+      const bx = px + 2 + lump(Math.imul(x, 7919) + k * 131) * 12, len = below ? 16 : 5 + treeHash(x, 0, k + 50) * 8 + lump(Math.imul(x, 31) + k) * 3;
+      const wob = yy => Math.sin((y * 16 + yy) * .32 + k * 2.1 + x) * 1.1;
+      g.strokeStyle = out ? '#3a7a38' : '#22401f'; g.lineWidth = 1.05; g.lineCap = 'round'; g.beginPath(); g.moveTo(bx + wob(0), py);
+      for (let yy = 4; yy <= len; yy += 4) g.lineTo(bx + wob(yy), py + yy);
+      g.stroke();
+      g.fillStyle = out ? '#58b050' : '#3a6a30';
+      for (const yy of [5, 11]) if (yy < len) { g.beginPath(); g.ellipse(bx + wob(yy) + 1.4, py + yy, 1.7, .9, .5, 0, 7); g.ellipse(bx + wob(yy) - 1.4, py + yy + 1.6, 1.7, .9, -.5, 0, 7); g.fill(); }
+      if (!below) { g.fillStyle = out ? '#8ad064' : '#6aa850'; g.beginPath(); g.arc(bx + wob(len), py + len, 1.2, 0, 7); g.fill(); }
+    }
+    return;
+  }
+  const v = Math.floor(treeHash(x, y, 5) * 6), col = (a) => 'rgba(' + a + ')';
+  g.save(); g.translate(px, py);
+  if (v === 0) { // eyes in the dark
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.ellipse(8, 8, 6.4, 3.6, 0, 0, 7); g.fill();
+    for (const ex of [4.6, 11.4]) { g.fillStyle = '#ff5a30'; g.beginPath(); g.ellipse(ex, 8, 1.7, 1.1, ex < 8 ? .3 : -.3, 0, 7); g.fill(); g.fillStyle = '#ffe8a0'; g.fillRect(ex - .3, 7.4, .6, 1.2); }
+  } else if (v === 1) { // claw marks
+    g.strokeStyle = 'rgba(200,170,130,.5)'; g.lineWidth = .8; g.lineCap = 'round';
+    for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(3 + i * 3.4, 2); g.quadraticCurveTo(5 + i * 3.4, 8, 4 + i * 3.4, 14); g.stroke(); }
+    g.strokeStyle = 'rgba(0,0,0,.5)'; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(3.8 + i * 3.4, 2); g.quadraticCurveTo(5.8 + i * 3.4, 8, 4.8 + i * 3.4, 14); g.stroke(); }
+  } else if (v === 2) { // a faint carved sign
+    g.strokeStyle = 'rgba(130,220,170,.5)'; g.lineWidth = .9; g.beginPath(); g.arc(8, 8, 5, 0, 7); g.moveTo(8, 3); g.lineTo(8, 13); g.moveTo(4.4, 6); g.lineTo(11.6, 10); g.moveTo(11.6, 6); g.lineTo(4.4, 10); g.stroke();
+  } else if (v === 3) { // a skull set into the wood
+    g.fillStyle = '#cfc6ae'; g.beginPath(); g.ellipse(8, 7, 4.6, 4.8, 0, 0, 7); g.fill(); g.fillRect(5.6, 10, 4.8, 3); g.fillStyle = '#1a1210';
+    g.beginPath(); g.ellipse(6.2, 7.2, 1.3, 1.5, 0, 0, 7); g.ellipse(9.8, 7.2, 1.3, 1.5, 0, 0, 7); g.fill(); g.fillRect(7.7, 9.4, .7, 1.2); for (const tx of [6.5, 8, 9.5]) g.fillRect(tx - .2, 11.6, .4, 1.4);
+  } else if (v === 4) { // cobweb
+    g.strokeStyle = 'rgba(220,225,230,.5)'; g.lineWidth = .5; g.beginPath();
+    for (let i = 0; i < 5; i++) { const a = i * .39; g.moveTo(0, 0); g.lineTo(Math.cos(a) * 15, Math.sin(a) * 15 + 0); }
+    for (const rr of [4, 8, 12]) { g.moveTo(rr, 0); for (let i = 1; i < 5; i++) g.quadraticCurveTo(Math.cos((i - .5) * .39) * rr * .8, Math.sin((i - .5) * .39) * rr * .8, Math.cos(i * .39) * rr, Math.sin(i * .39) * rr); }
+    g.stroke();
+  } else { // a smear of something dark
+    g.strokeStyle = 'rgba(110,20,20,.55)'; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(6, 1); g.quadraticCurveTo(9, 7, 7, 15); g.stroke();
+    g.lineWidth = 1.2; g.beginPath(); g.moveTo(11, 3); g.quadraticCurveTo(9.4, 8, 10.4, 13); g.stroke();
+  }
+  g.restore();
+}
+function drawTreeTile(g, t, x, y, px, py, back) {
+  const kind = KIND_OF[t], sx = ((x % SPAN) + SPAN) % SPAN, sy = ((y % SPAN) + SPAN) % SPAN;
+  if (kind) {
+    g.drawImage(treeSheet(kind), sx * 32, sy * 32, 32, 32, px, py, 16, 16);
+    if (TREE_MASS.has(t)) treeEdges(g, t, x, y, px, py, back); else wallShade(g, x, y, px, py);
+    return;
+  }
+  if (t === TDRAPE) { treeDecor(g, t, x, y, px, py); return; }
+  g.drawImage(treeSheet('wall'), sx * 32, sy * 32, 32, 32, px, py, 16, 16);
+  wallShade(g, x, y, px, py);
+  if (t === PLATFORM) branchLedge(g, x, y, px, py);
+  else if (t === TVINE || t === TMARK) treeDecor(g, t, x, y, px, py);
+  else g.drawImage(tileImage(t, 0), px, py, 16, 16);
 }
 function skyChunk(cx, cy) {
   const key = cx + ',' + cy;
@@ -2226,7 +2389,7 @@ function treeSprout() {
   if (Math.abs(px - x - .5) < 9 && Math.abs(py - tree.y0) < 8) growTree();
 }
 function growTree() {
-  tree.grown = true;
+  tree.grown = true; tree.ver = TREE_VER;
   world[idx(treeX(62), tree.y0 - 1)] = AIR;
   buildTree();
   SKY = TREE_UP; growY = 0; tree.growing = true; tree.stepTimer = .8;
@@ -2253,68 +2416,196 @@ function treeLoot(r, rich) {
 }
 
 // The tree itself, laid out on a grid of columns counted from the edge (u) and rows (y), then written into the world.
+const TREE_VER = 2;
 function buildTree() {
   const side = tree.side, y0 = tree.y0, r = rng(seed + 9001), lr = rng(seed + 9002);
-  const U = 250, TOP = y0 - 377, BOT = y0 + 8;
-  const B = 1, WA = 2, PL = 3, LF = 4, CH = 5, LP = 6, GT = 7, ST = 8;
-  const G = new Uint8Array(U * (BOT - TOP + 1));
+  const U = 256, TOP = -TREE_UP, BOT = y0 + 8, HH = BOT - TOP + 1;
+  const B = 1, WA = 2, PL = 3, LF = 4, CH = 5, LP = 6, GT = 7, ST = 8, VN = 9, DR = 10, MK = 11;
+  const G = new Uint8Array(U * HH), rich = new Map();
   const at = (u, y) => (y - TOP) * U + u, ok = (u, y) => u >= 0 && u < U && y >= TOP && y <= BOT;
+  const cellOf = (u, y) => ok(u, y) ? G[at(u, y)] : 0;
   const paint = (u, y, c, over) => { if (ok(u, y) && (over || !G[at(u, y)])) G[at(u, y)] = c; };
   const rect = (u0, u1, ya, yb, c, over) => { for (let y = ya; y <= yb; y++) for (let u = u0; u <= u1; u++) paint(u, y, c, over); };
   const oval = (cu, cy, rx, ry, c, over) => { for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let u = Math.floor(cu - rx); u <= cu + rx; u++) if (((u - cu) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1) paint(u, y, c, over); };
   const hole = (u0, u1, ya, yb) => rect(u0, u1, ya, yb, WA, true);
-  // ledges up a shaft: one every three rows, the last in the floor above
+  const rnd = n => Math.floor(r() * n), solid = c => c === B || c === LF;
+  const allSolid = (u0, u1, ya, yb) => { for (let y = ya; y <= yb; y++) for (let u = u0; u <= u1; u++) if (!solid(cellOf(u, y))) return false; return true; };
+  const hh = u => 7 + Math.floor(treeNoise(u, 0, 11, 5) * 3.99);
+  // a floor that wanders up and down in steps of one or two, with places held level
+  const profile = (u0, u1, Y, amp, pins) => {
+    const n = u1 - u0 + 1, fl = new Int16Array(n), pin = new Uint8Array(n); let cur = Y;
+    for (let i = 0; i < n;) { const len = 4 + rnd(7), d = [-2, -1, 0, 0, 1, 2][rnd(6)]; cur = Math.max(Y - amp, Math.min(Y + amp, cur + d)); for (let k = 0; k < len && i < n; k++, i++) fl[i] = cur; }
+    for (const [pu, py, pr] of pins) for (let u = pu - pr; u <= pu + pr; u++) if (u >= u0 && u <= u1) { fl[u - u0] = py; pin[u - u0] = 1; }
+    for (let pass = 0; pass < 4; pass++) {
+      for (let i = 1; i < n; i++) if (!pin[i]) fl[i] = Math.max(fl[i - 1] - 2, Math.min(fl[i - 1] + 2, fl[i]));
+      for (let i = n - 2; i >= 0; i--) if (!pin[i]) fl[i] = Math.max(fl[i + 1] - 2, Math.min(fl[i + 1] + 2, fl[i]));
+    }
+    return { u0, u1, at: u => fl[Math.max(0, Math.min(n - 1, u - u0))] };
+  };
+  const carve = P => { for (let u = P.u0; u <= P.u1; u++) { const f = P.at(u); rect(u, u, f - hh(u) + 1, f, WA, true); rect(u, u, f + 1, f + 2, B, true); } };
   const ladder = (u0, u1, lowFloor, highFloor) => { for (let y = lowFloor - 3; y > highFloor + 1; y -= 3) rect(u0, u1, y, y, PL, true); rect(u0, u1, highFloor, highFloor, PL, true); };
-  const lo = 30, hi = 100, rise = 36, uc = 116;
+  // a winding chimney between two floors, a ledge every three rows
+  const shaftPlan = (anchor, rowLow, rowHigh) => {
+    const ys = []; for (let y = rowLow - 3; y > rowHigh + 1; y -= 3) ys.push(y); ys.push(rowHigh);
+    const cs = new Array(ys.length); cs[ys.length - 1] = anchor;
+    for (let i = ys.length - 2; i >= 0; i--) cs[i] = Math.max(anchor - 9, Math.min(anchor + 9, cs[i + 1] + rnd(7) - 3));
+    return { ys, cs, low: cs[0], high: anchor, rowLow, rowHigh };
+  };
+  const shaftCarve = S => { S.ys.forEach((y, i) => rect(S.cs[i] - 5, S.cs[i] + 5, y - 5, y + 2, WA, true)); S.ys.forEach((y, i) => rect(S.cs[i] - 3, S.cs[i] + 3, y, y, PL, true)); };
+  const lamps = [], chestList = [];
+  const chestAt = (u, y, level) => { chestList.push([u, y, level]); };
+  // a rounded room on a floor, with ledges to climb inside
+  const chamber = (cu, f, rx, ry, level, chest = true) => {
+    for (let y = Math.floor(f - ry + 2 - ry); y <= f + 2 + 1; y++) for (let u = Math.floor(cu - rx); u <= cu + rx; u++) if (((u - cu) / rx) ** 2 + ((y - (f - ry + 2)) / ry) ** 2 <= 1 && cellOf(u, y) !== PL) paint(u, y, WA, true);
+    const ps = [[cu - rx + 3, cu - 3, f - 2], [cu + 3, cu + rx - 3, f - 5]]; if (ry >= 9) ps.push([cu - 5, cu + 5, f - 8]);
+    for (const [a, b, y] of ps) rect(a, b, y, y, PL, true);
+    if (chest) { const top = ps[ps.length - 1]; chestAt((top[0] + top[1]) >> 1, top[2] - 1, level); }
+  };
+
+  // ---------------- the shape ----------------
+  const uc = 126, lo = 34, hi = 104, rise = 36;
   const bends = [[34, y0 - 1]];
   for (let k = 1; k <= 5; k++) bends.push([k % 2 ? hi : lo, y0 - 1 - rise * k]);
   bends.push([uc, y0 - 1 - rise * 6]);
-  const Y1 = bends[6][1], Bd = Y1 + 2, Y2 = Y1 - 26, Y3 = Y2 - 26, Y4 = Y3 - 24, capTop = Bd - 94;
+  const Y1 = bends[6][1], Bd = Y1 + 2, rx = 112, ry = 140, capTop = Bd - ry;
+  const TY = [Y1, Y1 - 40, Y1 - 80, Y1 - 116], TW = [100, 95, 78, 48];
   const steps = [];
   for (let k = 0; k < 6; k++) {
     const [ua, sa] = bends[k], [ub] = bends[k + 1];
-    for (let i = 0; i <= 12; i++) steps.push([Math.round(ua + (ub - ua) * i / 12), sa - 3 * i, k, i]);
+    for (let i = 0; i <= 12; i++) steps.push({ u: Math.round(ua + (ub - ua) * i / 12), s: sa - 3 * i, k, i, hw: 5 + Math.floor(treeHash(k, i, 3) * 3) });
   }
-  // the bark and leaves
-  for (const [u, s, , i] of steps) {
-    rect(u - 10, u + 10, s - 10, s + 6, B);
-    if (i % 3 === 1) oval(u + (r() < .5 ? -1 : 1) * (12 + r() * 4), s - 4 + r() * 8 - 2, 6 + r() * 4, 4 + r() * 2, LF);
+  // bark and leaves of the trunk, with a flared foot
+  oval(34, y0 - 5, 32, 13, B);
+  for (const p of steps) {
+    rect(p.u - p.hw - 5, p.u + p.hw + 5, p.s - 9, p.s + 6, B);
+    if (p.i % 3 === 1) oval(p.u + (r() < .5 ? -1 : 1) * (13 + r() * 5), p.s - 4 + r() * 8 - 2, 6 + r() * 5, 4 + r() * 3, LF);
   }
   for (const [u, s] of bends) rect(u - 17, u + 17, s - 12, s + 7, B);
+  // limbs that grow out of the trunk and end in clumps of leaves
+  const limb = (pts, r0, r1, c) => {
+    for (let q = 1; q < pts.length; q++) {
+      const [ua, ya] = pts[q - 1], [ub, yb] = pts[q], n = Math.ceil(Math.hypot(ub - ua, yb - ya) * 2);
+      for (let i = 0; i <= n; i++) { const t = (i / n + q - 1) / (pts.length - 1); oval(ua + (ub - ua) * i / n, ya + (yb - ya) * i / n, r0 + (r1 - r0) * t, r0 + (r1 - r0) * t, c, false); }
+    }
+  };
+  for (const p of steps) if (p.i % 4 === 2 && p.k < 6) {
+    const dir = (p.k + p.i) % 2 ? 1 : -1, len = 16 + r() * 20, ex = p.u + dir * len, ey = p.s - 2 - r() * 12;
+    if (ex < 8 || ex > 236) continue;
+    limb([[p.u + dir * (p.hw + 3), p.s - 1], [p.u + dir * (p.hw + len * .5), p.s - 1 - r() * 5], [ex, ey]], 3.4, 1.5, B);
+    oval(ex, ey - 2, 7 + r() * 5, 4 + r() * 3, LF, false);
+  }
   const boughs = [1, 3, 5].map(k => ({ u: bends[k][0], s: bends[k][1], cu: bends[k][0] + 82 }));
-  for (const b of boughs) { oval(b.cu, b.s - 4, 36, 17, LF); rect(b.u + 10, b.cu - 22, b.s - 11, b.s + 7, B); rect(b.cu - 24, b.cu + 24, b.s - 10, b.s + 6, B); }
-  for (let y = capTop; y <= Bd; y++) { const w = Math.floor(112 * Math.sqrt(Math.max(0, 1 - ((Bd - y) / 94) ** 2))); rect(uc - w, uc + w, y, y, LF); }
-  rect(uc - 112, uc + 112, Bd + 1, Bd + 3, B);
-  for (let k = -3; k <= 3; k++) oval(uc + k * 32, Bd + 5, 18, 7, LF);
-  for (const d of [-1, 1]) oval(uc + d * 104, Bd + 8, 14, 12, LF);
-  // the hollows
-  for (const [u, s] of steps) hole(u - 5, u + 5, s - 5, s);
-  for (const [u, s] of bends) hole(u - 12, u + 12, s - 6, s);
+  for (const b of boughs) { oval(b.cu, b.s - 4, 40, 20, LF); rect(b.u + 8, b.cu - 22, b.s - 13, b.s + 9, B); oval(b.cu, b.s - 4, 25, 12, B); }
+  // the cap: a dome of heartwood under a shell of leaves, on a flared stalk
+  for (let y = capTop; y <= Bd; y++) { const w = Math.floor(rx * Math.sqrt(Math.max(0, 1 - ((Bd - y) / ry) ** 2))); rect(uc - w, uc + w, y, y, B); }
+  for (let y = capTop; y <= Bd; y++) for (let u = uc - rx; u <= uc + rx; u++) if (cellOf(u, y) === B) { const nm = Math.hypot((u - uc) / rx, (Bd - y) / ry); if (nm > .9 - .05 * treeNoise(u, y, 6, 9)) G[at(u, y)] = LF; }
+  rect(uc - rx, uc + rx, Bd + 1, Bd + 3, B); oval(uc, Bd + 7, 36, 11, B);
+  for (let u = uc - 100; u <= uc + 100; u += 5 + rnd(3)) rect(u, u + 1, Bd + 4, Bd + 4 + 3 + Math.floor(treeNoise(u, 3, 7, 4) * 10), B);
+  for (let k = -4; k <= 4; k++) oval(uc + k * 24 + rnd(8), Bd + 6 + rnd(4), 15 + rnd(6), 6 + rnd(3), LF);
+  for (const d of [-1, 1]) oval(uc + d * 106, Bd + 8, 14, 12, LF);
+  // round it all off
+  for (let round = 0; round < 2; round++) {
+    const cp = G.slice();
+    for (let y = TOP + 1; y < BOT; y++) for (let u = 1; u < U - 1; u++) {
+      const c = cp[at(u, y)], nb = [cp[at(u - 1, y)], cp[at(u + 1, y)], cp[at(u, y - 1)], cp[at(u, y + 1)]];
+      if (solid(c)) { if (nb.includes(0) && treeNoise(u, y, 4.5, 11) > .7) G[at(u, y)] = 0; }
+      else if (c === 0) { const s = nb.find(solid); if (s && treeNoise(u, y, 3.5, 12) > .78) G[at(u, y)] = s; }
+    }
+  }
+  for (let it = 0; it < 2; it++) {
+    const cp = G.slice();
+    for (let y = TOP + 1; y < BOT; y++) for (let u = 1; u < U - 1; u++) {
+      const c = cp[at(u, y)]; let n = 0, lf = 0;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (i || j) { const v = cp[at(u + i, y + j)]; if (solid(v)) { n++; if (v === LF) lf++; } }
+      if (c === 0 && n >= 5) G[at(u, y)] = lf * 2 > n ? LF : B; else if (solid(c) && n <= 2) G[at(u, y)] = 0;
+    }
+  }
+
+  // ---------------- the crown: caves in the cap ----------------
+  const shafts = [];
+  const anchors = [[uc + 68, uc - 70], [uc - 52, uc + 58], [uc + 26, uc - 30]];
+  for (let g2 = 0; g2 < 3; g2++) for (const a of anchors[g2]) shafts.push({ g: g2, ...shaftPlan(a, TY[g2] + 1, TY[g2 + 1] + 1) });
+  const exitShaft = { g: 3, ...shaftPlan(uc, TY[3] + 1, capTop + 2) };
+  const pinsOf = t => {
+    const p = t === 0 ? [[uc, TY[0], 10]] : [];
+    for (const s of shafts) { if (s.g === t) p.push([s.low, TY[t], 6]); if (s.g + 1 === t) p.push([s.high, TY[t], 6]); }
+    if (t === 3) p.push([exitShaft.low, TY[3], 6]);
+    return p;
+  };
+  const tiers = TY.map((Y, t) => profile(uc - TW[t], uc + TW[t], Y, t === 3 ? 3 : 5, pinsOf(t)));
+  tiers.forEach(carve);
+  for (const s of shafts) shaftCarve(s);
+  shaftCarve(exitShaft);
+  // ---------------- the trunk ----------------
+  for (const p of steps) hole(p.u - p.hw, p.u + p.hw, p.s - 5, p.s);
+  for (const [u, s] of bends) { hole(u - 12, u + 12, s - 6, s); oval(u + (u > uc - 10 ? -1 : 1) * 9, s - 7, 6, 3.4, WA, true); }
   hole(40, 62, bends[0][1] - 4, bends[0][1]); // the door
-  for (const b of boughs) { hole(b.u + 10, b.cu - 20, b.s - 5, b.s); hole(b.cu - 20, b.cu + 20, b.s - 8, b.s); }
-  hole(uc - 95, uc + 95, Y1 - 5, Y1);
-  for (const [Y, w] of [[Y2, 82], [Y3, 55], [Y4, 30]]) { rect(uc - w, uc + w, Y + 1, Y + 3, B, true); hole(uc - w, uc + w, Y - 5, Y); }
-  hole(uc + 72, uc + 76, Y2, Y1 - 5); hole(uc - 50, uc - 46, Y3, Y2 - 5); hole(uc + 22, uc + 26, Y4, Y3 - 5); hole(uc - 2, uc + 2, capTop, Y4 - 5);
-  // the ledges
-  for (const [u, s] of steps) rect(u - 5, u + 5, s + 1, s + 1, PL, true);
-  ladder(uc + 72, uc + 76, Y1 + 1, Y2 + 1); ladder(uc - 50, uc - 46, Y2 + 1, Y3 + 1); ladder(uc + 22, uc + 26, Y3 + 1, Y4 + 1); ladder(uc - 2, uc + 2, Y4 + 1, capTop + 2);
-  // the floating way up from the crown to the star landing
-  for (let k = 1; k <= 20; k++) { const f = capTop + 1 - 3 * k, cu = uc + (k % 2 ? -6 : 6); rect(cu - 3, cu + 3, f, f + 1, ST, true); }
-  const landing = capTop - 63;
-  rect(uc - 22, uc + 22, landing, landing + 2, ST, true); rect(uc - 2, uc + 9, landing, landing + 2, 0, true);
-  // lamps and chests
-  const lamps = [], chestSpots = [];
+  for (const p of steps) rect(p.u - p.hw + 1, p.u + p.hw - 1, p.s + 1, p.s + 1, PL, true);
+  for (const b of boughs) {
+    const P = profile(b.u + 10, b.cu - 18, b.s, 3, [[b.u + 12, b.s, 4], [b.cu - 20, b.s, 4]]);
+    carve(P); chamber(b.cu, b.s, 21, 9, 1);
+    for (let u = b.u + 24; u < b.cu - 22; u += 24) lamps.push([u, P.at(u) - hh(u) + 1]);
+    lamps.push([b.cu - 10, b.s - 14], [b.cu + 10, b.s - 14]);
+  }
   for (const [u, s] of bends) lamps.push([u - 8, s - 6], [u + 8, s - 6]);
-  for (const b of boughs) { for (let u = b.u + 22; u < b.cu - 20; u += 14) lamps.push([u, b.s - 5]); lamps.push([b.cu - 12, b.s - 8], [b.cu + 12, b.s - 8]); chestSpots.push([b.cu, b.s, 1]); }
-  for (const [Y, w] of [[Y1, 95], [Y2, 82], [Y3, 55], [Y4, 30]]) for (let u = uc - w + 12; u < uc + w - 8; u += 20) lamps.push([u, Y - 5]);
-  chestSpots.push([bends[0][0] - 6, bends[0][1], 0], [bends[2][0] + 5, bends[2][1], 1], [bends[4][0] + 5, bends[4][1], 1]);
-  chestSpots.push([uc - 84, Y1, 1], [uc + 10, Y1, 1], [uc + 86, Y1, 1], [uc - 72, Y2, 1], [uc + 60, Y2, 2 - 1], [uc - 42, Y3, 2 - 1], [uc + 46, Y3, 1], [uc + 12, Y4, 1]);
-  chestSpots.push([uc - 12, landing - 1, 2]);
-  for (const [u, y] of lamps) paint(u, y, LP, true);
-  for (const [u, y] of chestSpots) paint(u, y, CH, true);
-  paint(uc - 12, Y4, GT, true); paint(uc + 12, landing - 1, GT, true);
+  chestAt(bends[0][0] - 6, bends[0][1], 0); chestAt(bends[2][0] + 3, bends[2][1], 1); chestAt(bends[4][0] + 3, bends[4][1], 1);
+  // doors out of the rim, with balconies of wood
+  for (const d of [-1, 1]) {
+    const f = tiers[0].at(uc + d * 100), a = uc + d * 96, b = uc + d * 118;
+    rect(Math.min(a, b), Math.max(a, b), f - 5, f, WA, true); rect(Math.min(a, b), Math.max(a, b), f + 1, f + 3, B, true);
+    oval(uc + d * 120, f + 4, 9, 4, LF, false); chestAt(uc + d * 114, f, 1); lamps.push([uc + d * 108, f - 5]);
+  }
+  const nRooms = [3, 3, 3, 2], nPits = [3, 3, 2, 1];
+  const roomCenters = tiers.map((P, t) => {
+    const w = TW[t], n = nRooms[t], pins = pinsOf(t), centers = [];
+    for (let i = 0; i < n; i++) {
+      const rx2 = 9 + rnd(6), ry2 = 7 + rnd(4), mid0 = uc - w + (i + .5) * (2 * w) / n;
+      let cu = Math.round(mid0);
+      for (let tries = 0; tries < 24; tries++) { cu = Math.round(mid0 + rnd(25) - 12); if (!pins.some(([pu]) => Math.abs(pu - cu) < rx2 + 12)) break; }
+      centers.push([cu, rx2]);
+      chamber(cu, P.at(cu), rx2, ry2, 1);
+    }
+    return centers;
+  });
+  // pits that drop to hidden nooks
+  tiers.forEach((P, t) => {
+    const w = TW[t], pins = pinsOf(t), centers = roomCenters[t];
+    let made = 0;
+    for (let tries = 0; tries < 40 && made < nPits[t]; tries++) {
+      const u0 = uc - w + 14 + rnd(2 * w - 40);
+      if (pins.some(([pu]) => Math.abs(pu - u0) < 16) || centers.some(([cu, cr]) => Math.abs(cu - u0) < cr + 8)) continue;
+      let f = 1e9; for (let u = u0; u <= u0 + 4; u++) f = Math.min(f, P.at(u));
+      const D = 8 + rnd(3), nookFloor = f + 1 + D;
+      if (!allSolid(u0 - 7, u0 + 12, f + 3, nookFloor + 3)) continue;
+      rect(u0, u0 + 4, f + 1, nookFloor - 1, WA, true); rect(u0 - 5, u0 + 9, nookFloor - 5, nookFloor - 1, WA, true);
+      for (let y = nookFloor - 3, k = 0; y > f + 2; y -= 3, k++) rect(k % 2 ? u0 + 2 : u0, k % 2 ? u0 + 4 : u0 + 2, y, y, PL, true); // ledges to climb back out, on alternate sides so you can also drop in
+      chestAt(u0 + 8, nookFloor - 1, 1);
+      if (t > 0 && r() < .5) lamps.push([u0 + 2, nookFloor - 5]);
+      made++;
+    }
+    for (let i = 0; i < 5; i++) { const u = uc - w + 8 + rnd(2 * w - 16); lamps.push([u, P.at(u) - hh(u) + 1]); }
+  });
+  for (const d of [-16, 16, -8, 8, -24, 24, -4, 4, -30, 30]) { const gu = uc + d, gf = tiers[3].at(gu); if (cellOf(gu, gf) === WA && cellOf(gu, gf + 1) === B && cellOf(gu, gf - 1) === WA && cellOf(gu, gf - 3) === WA) { paint(gu, gf, GT, true); break; } }
+  // the stars above the cap
+  for (let k = 1; k <= 18; k++) { const f = capTop + 1 - 3 * k, cu = uc + (k % 2 ? -6 : 6); rect(cu - 3, cu + 3, f, f + 1, ST, true); }
+  const landing = capTop - 57;
+  rect(uc - 22, uc + 22, landing, landing + 2, ST, true); rect(uc - 2, uc + 9, landing, landing + 2, 0, true);
+  chestAt(uc - 12, landing - 1, 2); paint(uc + 13, landing - 1, GT, true);
+
+  // lamps, hanging things and markings
+  for (const [u, y] of lamps) if (cellOf(u, y) === WA) paint(u, y, LP, true);
+  for (const [u, y, lvl] of chestList) { paint(u, y, CH, true); rich.set(u + ',' + y, lvl); }
+  for (let y = TOP + 1; y < BOT; y++) for (let u = 1; u < U - 1; u++) {
+    const c = G[at(u, y)], up = G[at(u, y - 1)];
+    if (c === WA) {
+      if (solid(up) && treeHash(u, y, 21) < .24) { const len = 1 + Math.floor(treeHash(u, y, 22) * 4); for (let k = 0; k < len && G[at(u, y + k)] === WA; k++) G[at(u, y + k)] = VN; }
+      else if (treeHash(u, y, 23) < .014 && (solid(G[at(u - 1, y)]) || solid(G[at(u + 1, y)]))) G[at(u, y)] = MK;
+    } else if (c === 0 && y < y0 - 3 && solid(up) && treeHash(u, y, 24) < (up === LF ? .34 : .1)) {
+      const len = 1 + Math.floor(treeHash(u, y, 25) * 7); for (let k = 0; k < len && G[at(u, y + k)] === 0; k++) G[at(u, y + k)] = DR;
+    }
+  }
   // into the world
-  const tileOf = [0, TBARK, TWALL, PLATFORM, TLEAF, TCHEST, TLAMP, TGATE, TSTAR];
+  const tileOf = [0, TBARK, TWALL, PLATFORM, TLEAF, TCHEST, TLAMP, TGATE, TSTAR, TVINE, TDRAPE, TMARK];
   if (!sky) sky = new Uint8Array(W * TREE_UP);
   for (let y = TOP; y <= BOT; y++) for (let u = 0; u < U; u++) {
     const c = G[at(u, y)], x = treeX(u);
@@ -2322,10 +2613,10 @@ function buildTree() {
     const t = tileOf[c];
     if (y < 0) { if (y >= -TREE_UP) sky[(y + TREE_UP) * W + x] = t; }
     else if (y < H) world[idx(x, y)] = t;
-    if (c === CH) chests[x + ',' + y] = treeLoot(lr, chestSpots.find(([cu, cy]) => cu === u && cy === y)?.[2] ?? 1);
+    if (c === CH) chests[x + ',' + y] = treeLoot(lr, rich.get(u + ',' + y) ?? 1);
   }
   // roots, in the ground and across it; they never cut into the rooms
-  const HOLLOW_KEEP = new Set([TWALL, PLATFORM, TCHEST, TLAMP, TGATE, TBARK]);
+  const KEEP = new Set([TWALL, PLATFORM, TCHEST, TLAMP, TGATE, TBARK, TVINE, TMARK]);
   const root = (pts, r0, r1) => {
     for (let k = 1; k < pts.length; k++) {
       const [ua, ya] = pts[k - 1], [ub, yb] = pts[k], n = Math.ceil(Math.hypot(ub - ua, yb - ya) * 2);
@@ -2333,16 +2624,30 @@ function buildTree() {
         const t = (i / n + k - 1) / (pts.length - 1), rad = r0 + (r1 - r0) * t, cu = ua + (ub - ua) * i / n, cy = ya + (yb - ya) * i / n + Math.sin(cu * .6) * .8;
         for (let dy = -Math.ceil(rad); dy <= rad; dy++) for (let du = -Math.ceil(rad); du <= rad; du++) {
           const u = Math.round(cu + du), y = Math.round(cy + dy), x = treeX(u);
-          if (du * du + dy * dy <= rad * rad && u >= 0 && u < 130 && x >= 0 && x < W && y >= 0 && y < H && !HOLLOW_KEEP.has(world[idx(x, y)])) world[idx(x, y)] = TROOT;
+          if (du * du + dy * dy <= rad * rad && u >= 0 && u < 140 && x >= 0 && x < W && y >= 0 && y < H && !KEEP.has(world[idx(x, y)])) world[idx(x, y)] = TROOT;
         }
       }
     }
   };
-  root([[34, y0 + 2], [24, y0 + 9], [12, y0 + 15], [5, y0 + 26]], 4.6, 1.3);
-  root([[34, y0 + 2], [48, y0 + 8], [64, y0 + 13], [80, y0 + 22], [96, y0 + 34]], 4.6, 1.3);
-  root([[34, y0 + 3], [38, y0 + 14], [34, y0 + 26], [40, y0 + 38]], 3.6, 1.1);
-  root([[56, y0 + 6], [70, y0 + 1], [84, y0], [100, y0 + 4]], 3, 1.4);
-  root([[12, y0 + 6], [6, y0 + 1]], 2.4, 1.4);
+  root([[34, y0 + 4], [24, y0 + 10], [12, y0 + 16], [5, y0 + 27]], 4.6, 1.3);
+  root([[34, y0 + 4], [48, y0 + 9], [64, y0 + 14], [80, y0 + 23], [96, y0 + 35]], 4.6, 1.3);
+  root([[34, y0 + 5], [38, y0 + 15], [34, y0 + 27], [40, y0 + 39]], 3.6, 1.1);
+  root([[56, y0 + 6], [70, y0 + 2], [84, y0 + 1], [100, y0 + 5]], 3, 1.4);
+  root([[12, y0 + 6], [6, y0 + 2]], 2.4, 1.4);
+  root([[20, y0 + 5], [26, y0 + 18], [20, y0 + 30]], 2.6, 1);
+  root([[120, y0 + 8], [112, y0 + 18], [118, y0 + 30]], 2.4, 1);
+}
+// A tree grown by an older version is taken down and grown again in its new shape.
+function rebuildTree() {
+  if (!tree?.grown) return;
+  const gone = new Set([TBARK, TLEAF, TWALL, TCHEST, TLAMP, TROOT, TSTAR, TGATE, TVINE, TDRAPE, TMARK, TSEED, PLATFORM]);
+  for (let u = 0; u < 262; u++) {
+    const x = treeX(u); if (x < 0 || x >= W) continue;
+    for (let y = 0; y < Math.min(H, tree.y0 + 12); y++) { const t = world[idx(x, y)]; if (gone.has(t) && (t !== PLATFORM || y < tree.y0 + 1)) world[idx(x, y)] = y > tree.y0 ? DIRT : AIR; }
+  }
+  if (sky) sky.fill(0);
+  for (const k of Object.keys(chests)) { const [cx, cy] = k.split(',').map(Number); if (cy < tree.y0 + 3 && inTree(cx, cy)) delete chests[k]; }
+  buildTree(); tree.ver = TREE_VER; chunks.clear();
 }
 
 // ---------- The Sunken Citadel ----------
@@ -2848,7 +3153,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown }, sky: sky ? rle(sky) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0 }, sky: sky ? rle(sky) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, mounts: player.mounts, mount: player.mount, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -2866,7 +3171,7 @@ function apply(w, p) {
   if (![w.x, w.y, w.seed].every(Number.isFinite) || w.x < 0 || w.x > ww - 1 || w.y < -(skyData ? TREE_UP : 50) || w.y > h - 2) throw new Error('bad save');
   H = h; W = ww; world = tiles; explored = seen; surface = surf; seed = w.seed;
   sky = skyData; SKY = sky ? TREE_UP : 50; growY = sky ? -TREE_UP : 0;
-  tree = w.tree && Number.isInteger(w.tree.y0) && (w.tree.side === 0 || w.tree.side === 1) && w.tree.y0 > 8 && w.tree.y0 < 60 ? { side: w.tree.side, y0: w.tree.y0, grown: w.tree.grown === true && !!sky, growing: false } : null;
+  tree = w.tree && Number.isInteger(w.tree.y0) && (w.tree.side === 0 || w.tree.side === 1) && w.tree.y0 > 8 && w.tree.y0 < 60 ? { side: w.tree.side, y0: w.tree.y0, grown: w.tree.grown === true && !!sky, growing: false, ver: w.tree.ver | 0 } : null;
   player.x = w.x; player.y = w.y; player.vx = player.vy = 0;
   player.inv = {};
   for (const id of ITEMS) {
@@ -2960,6 +3265,7 @@ function apply(w, p) {
   postNotices();
   lockVaults();
   loadStory(w.story);
+  if (tree?.grown && tree.ver !== TREE_VER) rebuildTree();
   syncLate(); if (finalDead && !tree) plantSeed(); loadPip(w.pip); loadBruna(w.bruna); loadAldous(w.aldous); loadTold(w.told); updateQuestBadge();
   for (let i = idx(0, H >> 1) - 1; i >= 0; i--) if (world[i] === RUNE) world[i] = AIR; // older worlds lose the stone that stood at the first lair
   if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
@@ -3350,7 +3656,7 @@ function paintThing(g, id) {
     oval(16, 19.6, 1.7, 1.7, '#140d06'); rect(15.4, 19.6, 1.3, 3.6, '#140d06');
     for (const [x, y] of [[4.5, 15.4], [27.5, 15.4], [4.5, 24], [27.5, 24]]) oval(x, y, 1, 1, '#d8bc68');
   }
-  else if (id === TLAMP) { line([[16, 0], [16, 9]], '#3a2a18', 1.4); oval(16, 16, 8, 8.4, 'rgba(255,208,112,.3)'); ball(16, 15, 5, 5.4, '#ffd070'); oval(16, 15, 2.4, 2.8, '#fff4c0'); }
+  else if (id === TLAMP) { line([[16, 0], [16, 8]], '#243818', 1.4); line([[16, 2], [12, 7]], '#243818', .8); oval(16, 16, 8.4, 8.8, 'rgba(150,230,110,.26)'); ball(16, 15, 4.6, 5.4, '#b8f070'); oval(16, 15.6, 2.2, 2.8, '#f0ffc8'); oval(18.4, 17, .9, .9, '#5ab83a'); oval(13.8, 13.4, .8, .8, '#e8ffb0'); }
   else if (id === TGATE) { oval(16, 16, 13, 15, 'rgba(159,232,255,.3)'); oval(16, 16, 9.6, 12.4, '#9fe8ff'); oval(16, 16, 5.4, 8.4, '#e8fcff'); for (const [x, y] of [[8, 8], [24, 12], [10, 24], [23, 25]]) { line([[x - 2, y], [x + 2, y]], '#ffffff', 1); line([[x, y - 2], [x, y + 2]], '#ffffff', 1); } }
   else if (id === TSEED) { oval(16, 24, 12, 7, 'rgba(214,242,90,.28)'); oval(16, 25, 6.4, 7.4, fade(10, 18, 22, 32, '#f4ffa0', '#c8e050', '#6a8a1a')); gleam(13.4, 22, 1.8, 3); curve(16, 18, 16, 10, 16, 5, '#5ac84a', 1.6); poly([[16, 8], [23, 3], [22, 10]], '#8fe070'); poly([[16, 10], [9, 6], [10, 12]], '#5ac84a'); }
   else if (id === VAULT) { // a Citadel strongbox: dark steel with gold bands, a violet crest, and a keyhole
@@ -3714,7 +4020,7 @@ function chunkImage(cx, cy) {
     }
     if (t === LEAVES) continue; // foliage is painted as whole canopies, over the trunks
     else if (t === TRUNK) drawTrunk(g, x, y, px, py);
-    else if (t && (TREE_TILES.has(t) || (tree && TREE_OBJECTS.has(t) && inTree(x, y)))) drawTreeTile(g, t, x, y, px, py);
+    else if (t && (TREE_TILES.has(t) || (tree && TREE_OBJECTS.has(t) && inTree(x, y)))) drawTreeTile(g, t, x, y, px, py, backdrop);
     else if (t) g.drawImage(tileImage(t, layerAt(y)), px, py, 16, 16);
     else if (!wet) drawPlant(g, x, y, px, py);
   }
@@ -6703,21 +7009,23 @@ function glow(x, y, radius, color, strength) {
   ctx.globalAlpha = strength; ctx.drawImage(c, sx - r, sy - r, r * 2, r * 2);
 }
 const ORE_GLOW = { [COPPER]: .1, [TIN]: .1, [IRON]: .09, [SILVER]: .17, [GOLD]: .2, [COBALT]: .3, [JADE]: .28, [EMBER]: .45, [VOID]: .45 };
-const TILE_GLOW = { [SCONCE]: ['#ff9a3a', 3.5, .6], [ENCHANTER]: ['#b48cff', 2.5, .5], [RUNE]: ['#d6f25a', 2, .35], [NOTICE]: ['#ffe2a0', 1.6, .3], [VAULT]: ['#b48cff', 2.4, .45], [TLAMP]: ['#ffd070', 3.2, .5], [TGATE]: ['#9fe8ff', 4.5, .6], [TSEED]: ['#d6f25a', 2.6, .55], [TSTAR]: ['#9fe8ff', 1.2, .12], [ICICLE]: ['#9adfff', 1.4, .2], [BUSH]: ['#ff6a80', 1, .22] };
+const TILE_GLOW = { [SCONCE]: ['#ff9a3a', 3.5, .6], [ENCHANTER]: ['#b48cff', 2.5, .5], [RUNE]: ['#d6f25a', 2, .35], [NOTICE]: ['#ffe2a0', 1.6, .3], [VAULT]: ['#b48cff', 2.4, .45], [TLAMP]: ['#9fe06a', 2.8, .34], [TMARK]: ['#ff5a3a', 1.3, .12], [TGATE]: ['#9fe8ff', 4.5, .6], [TSEED]: ['#d6f25a', 2.6, .55], [TSTAR]: ['#9fe8ff', 1.2, .12], [ICICLE]: ['#9adfff', 1.4, .2], [BUSH]: ['#ff6a80', 1, .22] };
 function drawLight() {
   const px = player.x + PW / 2, py = player.y + PH / 2;
   const deep = Math.max(0, Math.min(1, (py - surface[Math.floor(px)] - 2) / 10)); // 0 on the surface, 1 underground
   // Away from you the dark closes in, more the deeper you are.
-  const dim = Math.max(deep * (.34 + .06 * layerAt(py)), darkness() * .25);
+  const inHollow = tree?.grown && TREE_HOLLOW.has(treeRaw(Math.floor(px), Math.floor(py)));
+  gloom += ((inHollow ? 1 : 0) - gloom) * .05;
+  const dim = Math.max(deep * (.34 + .06 * layerAt(py)), darkness() * .25, gloom * .72);
   if (dim > .01) {
-    const sx = px * TS - camX, sy = py * TS - camY, reach = TS * (has('sight') ? 12 : 9);
+    const sx = px * TS - camX, sy = py * TS - camY, reach = TS * (has('sight') ? 12 : 9) * (1 - gloom * .28);
     const shade = ctx.createRadialGradient(sx, sy, reach * .3, sx, sy, reach);
-    shade.addColorStop(0, 'rgba(8,6,10,0)'); shade.addColorStop(1, 'rgba(8,6,10,' + dim.toFixed(3) + ')');
+    shade.addColorStop(0, 'rgba(8,6,10,0)'); shade.addColorStop(1, gloom > .05 ? 'rgba(4,8,5,' + dim.toFixed(3) + ')' : 'rgba(8,6,10,' + dim.toFixed(3) + ')');
     ctx.fillStyle = shade; ctx.fillRect(0, 0, width, height);
   }
   ctx.globalCompositeOperation = 'lighter';
   const flicker = 1 + Math.sin(performance.now() / 110) * .07 + Math.sin(performance.now() / 47) * .04;
-  glow(px, py, 5.5, '#ffca80', .14 * Math.max(deep, darkness()));
+  glow(px, py, 5.5, '#ffca80', .14 * Math.max(deep, darkness(), gloom * .8));
   for (let y = Math.floor(camY / TS) - 1; y * TS < camY + height + TS; y++)
     for (let x = Math.floor(camX / TS) - 1; x * TS < camX + width + TS; x++) {
       if (inside(x, y) ? !explored[idx(x, y)] && y >= surface[x] : !inSky(x, y)) continue;
@@ -6744,7 +7052,7 @@ function drawLight() {
 
 // Things adrift in the air, different in each place.
 const AIRS = { cave: ['#c9bda8', .25, .2], jungle: ['#a8f070', .6, -.3], desert: ['#e8c47a', .55, 2.4], marsh: ['#d8f060', .8, -.1],
-  tundra: ['#eef8ff', .75, 1.6], dungeon: ['#ff9a4a', .65, -.9], citadel: ['#c8c0dc', .35, .08], tree: ['#d6f25a', .6, -.05], night: ['#e8f27a', .8, 0], hollow: ['#e080ff', .55, -.4] };
+  tundra: ['#eef8ff', .75, 1.6], dungeon: ['#ff9a4a', .65, -.9], citadel: ['#c8c0dc', .35, .08], tree: ['#9fc080', .5, -.04], night: ['#e8f27a', .8, 0], hollow: ['#e080ff', .55, -.4] };
 function drawMotes() {
   const x = Math.floor(player.x + PW / 2), y = Math.floor(player.y + PH / 2), p = pocketAt(x, y);
   const air = y < surface[x] + 4 ? (isNight() ? AIRS.night : null) : p ? AIRS[p.key] : layerAt(y) === 4 ? AIRS.hollow : AIRS.cave;
@@ -10197,7 +10505,7 @@ const MOODS = {
     mood(46, [0, 1, 3, 5, 7, 8, 10], 'triangle', .11, .75), mood(44, [0, 1, 3, 5, 6, 8, 10], 'sine', .1, .8), mood(42, [0, 2, 4, 6, 8, 10], 'sine', .1, .85)],
   jungle: mood(53, [0, 2, 4, 6, 7, 9, 11], 'triangle', .34, .5), desert: mood(52, [0, 1, 4, 5, 7, 8, 10], 'triangle', .22, .6),
   marsh: mood(43, [0, 2, 3, 5, 7, 8, 10], 'sine', .12, .8), tundra: mood(57, [0, 2, 3, 7, 9], 'sine', .3, .65),
-  dungeon: mood(45, [0, 2, 3, 5, 7, 8, 11], 'square', .14, .75), citadel: mood(41, [0, 2, 3, 5, 6, 8, 11], 'sawtooth', .1, .9), tree: mood(43, [0, 2, 4, 7, 9, 11], 'triangle', .13, .8), boss: mood(40, [0, 1, 3, 6, 7, 8], 'sawtooth', .3, .27)
+  dungeon: mood(45, [0, 2, 3, 5, 7, 8, 11], 'square', .14, .75), citadel: mood(41, [0, 2, 3, 5, 6, 8, 11], 'sawtooth', .1, .9), tree: mood(38, [0, 1, 3, 5, 6, 8, 10], 'sawtooth', .07, 1.1), boss: mood(40, [0, 1, 3, 6, 7, 8], 'sawtooth', .3, .27)
 };
 let musicBus = null, nextBeat = 0, beats = 0, chordRoot = 0;
 function currentMood() {
@@ -10467,6 +10775,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 39, notes: ['The Heartwood has been grown again with winding caves in its crown, a darker, older look, and things watching from the walls. Trees from before are regrown the next time you load them.'] },
   { n: 38, notes: ['The sky reaches higher now, for anyone who ends what sleeps below. Something grows at the edge of the world, with new creatures, new loot, and a long climb.'] },
   { n: 37, notes: ['Defeat the keeper of a layer and the other biomes of that layer can be fought too. Their summoning items appear in your crafting list, marked with a red dot.'] },
   { n: 36, notes: ['The Citadel’s chests are now sealed vaults. Each opens only with a key, earned by a quest that joins your log when you walk up to it, with a note beside it that tracks it.'] }
