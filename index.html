@@ -4361,7 +4361,13 @@ function apply(w, p) {
 }
 
 let dirty = false, saveTimer = 0, canSave = true, loaded = false;
-function changed() { dirty = true; if (!saveTimer) saveTimer = setTimeout(saveNow, 2000); }
+let saveDue = 0;
+function changed(wait = 2000) {
+  dirty = true;
+  const due = Date.now() + wait;
+  if (saveTimer && due >= saveDue) return;
+  clearTimeout(saveTimer); saveDue = due; saveTimer = setTimeout(saveNow, wait);
+}
 function saveNow() {
   clearTimeout(saveTimer); saveTimer = 0;
   if (!canSave || !loaded) return;
@@ -4911,7 +4917,7 @@ const nearHidden = (x, y) => hidden(x - 1, y) || hidden(x + 1, y) || hidden(x, y
 // ---------- Chunked rendering ----------
 const CHUNK = 16, chunks = new Map();
 // a block's edges and shadows reach into its neighbours, which may belong to another chunk
-const invalidate = (x, y) => { stirLiquid(x, y); forgetLeaves(x, y); for (const dx of [-1, 1]) for (const dy of [-1, 1]) chunks.delete(Math.floor((x + dx) / CHUNK) + ',' + Math.floor((y + dy) / CHUNK)); plot(x, y); };
+const invalidate = (x, y) => { stirLiquid(x, y); forgetLeaves(x, y); for (const dx of [-1, 1]) for (const dy of [-1, 1]) dropChunk(Math.floor((x + dx) / CHUNK) + ',' + Math.floor((y + dy) / CHUNK)); plot(x, y); };
 const full = (x, y) => !inside(x, y) || TERRAIN.has(world[idx(x, y)]);
 
 // Light along the tops of blocks, shade underneath and at the sides, and rounded outer corners.
@@ -4986,10 +4992,16 @@ function wallSheetFor(layer, soil) {
   wallArt.set(key, c);
   return c;
 }
-const wallDot = document.createElement('canvas'); wallDot.width = wallDot.height = 32;
+const wallCells = new Map();
 function wallImage(layer, soil, x, y) {
-  wallDot.getContext('2d').drawImage(wallSheetFor(layer, soil), (x % SPAN) * 32, ((y % SPAN) + SPAN) % SPAN * 32, 32, 32, 0, 0, 32, 32);
-  return wallDot;
+  const i = x % SPAN, j = ((y % SPAN) + SPAN) % SPAN, key = ((layer * 2 + soil) * SPAN + j) * SPAN + i;
+  let c = wallCells.get(key);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = c.height = 32;
+    c.getContext('2d').drawImage(wallSheetFor(layer, soil), i * 32, j * 32, 32, 32, 0, 0, 32, 32);
+    wallCells.set(key, c);
+  }
+  return c;
 }
 // Ragged gaps in that wall, looking through to the caverns beyond.
 
@@ -5117,7 +5129,7 @@ function canopyImage(cx, cy) {
 }
 // Foliage hangs over its neighbours, so a change can show up to two blocks away.
 function forgetLeaves(x, y) { for (const dx of [-2, 2]) for (const dy of [-2, 2]) canopies.delete(Math.floor((x + dx) / CHUNK) + ',' + Math.floor((y + dy) / CHUNK)); }
-function forgetArt() { chunks.clear(); canopies.clear(); }
+function forgetArt() { ahead = aheadTrees = null; chunks.clear(); canopies.clear(); }
 
 // Grass, flowers, mushrooms and pebbles sit on top of the ground. They are only for show.
 function drawPlant(g, x, y, px, py) {
@@ -5167,11 +5179,26 @@ function backImage(kind, x = 0, y = 0) {
   return c;
 }
 const BACK_COLORS = ['', '#52381f', '#4a4c50', '#6a3128', '#8ab4d0'];
+let ahead = null, aheadTrees = null; // the chunk being painted out of sight
+function dropChunk(key) { chunks.delete(key); if (ahead?.key === key) ahead = null; }
+function keepChunk(key, c) {
+  chunks.set(key, c);
+  if (chunks.size > 40) chunks.delete(chunks.keys().next().value); // iOS limits canvas memory
+  return c;
+}
 function chunkImage(cx, cy) {
   const key = cx + ',' + cy;
   let c = chunks.get(key);
   if (c) { chunks.delete(key); chunks.set(key, c); return c; }
-  c = document.createElement('canvas'); c.width = c.height = CHUNK * 32;
+  // wanted now: finish it if it was already begun, or paint it all at once
+  const steps = ahead?.key === key ? ahead.steps : paintChunk(cx, cy);
+  if (ahead?.key === key) ahead = null;
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return keepChunk(key, step.value);
+}
+function* paintChunk(cx, cy) {
+  const c = document.createElement('canvas'); c.width = c.height = CHUNK * 32;
   const g = c.getContext('2d');
   g.scale(2, 2); // laid out 16 to a block, painted at 32
   // the walls go down first, on their own, so that gaps can be cut through them
@@ -5179,15 +5206,16 @@ function chunkImage(cx, cy) {
   const wg = wallSheet.getContext('2d'); wg.scale(2, 2);
   for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
     const x = cx * CHUNK + i, y = cy * CHUNK + j;
-    if (!inside(x, y) || y <= surface[x] || !(open(x, y) || nearOpen(x, y))) continue;
+    if (!inside(x, y) || y <= surface[x]) continue;
     wg.drawImage(wallImage(layerAt(y), y < surface[x] + 7 ? 1 : 0, x, y), i * 16, j * 16, 16, 16);
     const pocket = pocketAt(x, y);
     if (pocket) { wg.globalAlpha = .6; wg.fillStyle = pocket.wall; wg.fillRect(i * 16, j * 16, 16, 16); wg.globalAlpha = 1; }
   }
   g.drawImage(wallSheet, 0, 0, CHUNK * 16, CHUNK * 16);
   for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
+    if (!i) yield;
     const x = cx * CHUNK + i, y = cy * CHUNK + j, px = i * 16, py = j * 16;
-    if (!inside(x, y) || !(open(x, y) || nearOpen(x, y))) continue; // the fog covers these completely
+    if (!inside(x, y)) continue; // all of it is painted: the fog hides what you haven't seen
     const wet = isLiquid(world[idx(x, y)]), t = wet ? AIR : world[idx(x, y)], here = y > surface[x] && pocketAt(x, y), version = versionAt(x, y);
     // Below ground there is a wall behind anything that doesn't fill its square.
     const built = backs[idx(x, y)];
@@ -5217,8 +5245,6 @@ function chunkImage(cx, cy) {
     else if (t) g.drawImage(tileImage(t, layerAt(y)), px, py, 16, 16);
     else if (!wet && !built) { if (wall && full(x, y - 1)) drawHanging(g, x, y, px, py); drawPlant(g, x, y, px, py); }
   }
-  chunks.set(key, c);
-  if (chunks.size > 40) chunks.delete(chunks.keys().next().value); // iOS limits canvas memory
   return c;
 }
 
@@ -5235,9 +5261,7 @@ function reveal() {
   const fresh = (x, y) => {
     if (isSeen(x, y)) return;
     if (y < 0) skySeen[(y + TREE_UP) * W + x] = 1; else explored[idx(x, y)] = 1;
-    changed(); stirLiquid(x, y); plot(x, y);
-    // the soft edge moves too, sometimes into the next chunk
-    for (const dx of [-1, 1]) for (const dy of [-1, 1]) chunks.delete(Math.floor((x + dx) / CHUNK) + ',' + Math.floor((y + dy) / CHUNK));
+    changed(10000); stirLiquid(x, y); plot(x, y); // exploring alone is saved less often, so walking stays smooth
   };
   for (let y = py - sight; y <= py + sight; y++) for (let x = px - sight; x <= px + sight; x++)
     if (viewable(x, y) && (x - px) ** 2 + (y - py) ** 2 <= sight * sight + 2) fresh(x, y);
@@ -12845,13 +12869,21 @@ async function withLoading(text, work) {
   try { if (work() !== false) await runJobs(groundJobs(), .5, 1, 'Painting the land'); }
   finally { busy = false; $('loading').hidden = true; }
 }
-// Once playing, ground just out of sight is painted ahead of you, one piece at a time.
-let aheadWait = 0;
+// Once playing, ground just out of sight is painted ahead of you, a few milliseconds in each frame,
+// so that it is ready before it comes into view.
 function paintAhead() {
-  if (++aheadWait < 6 || !focus) return;
-  aheadWait = 0;
-  for (const [x, y] of chunksAround(focus.x * TS, focus.y * TS, width / 2 + CHUNK * TS * .6, height / 2 + CHUNK * TS * .6))
-    if (!chunks.has(x + ',' + y)) { chunkImage(x, y); canopyImage(x, y); return; }
+  if (!focus) return;
+  if (aheadTrees) { canopyImage(...aheadTrees); aheadTrees = null; return; }
+  if (!ahead) {
+    const next = chunksAround(focus.x * TS, focus.y * TS, width / 2 + CHUNK * TS * .8, height / 2 + CHUNK * TS * .8).find(([x, y]) => !chunks.has(x + ',' + y));
+    if (!next) return;
+    ahead = { key: next[0] + ',' + next[1], at: next, steps: paintChunk(...next) };
+  }
+  const until = performance.now() + 4;
+  do {
+    const step = ahead.steps.next();
+    if (step.done) { keepChunk(ahead.key, step.value); aheadTrees = ahead.at; ahead = null; return; }
+  } while (performance.now() < until);
 }
 async function boot() {
   busy = true; showLoading(.02, 'Waking the world');
@@ -12955,6 +12987,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 53, notes: ['Exploring new ground is much smoother: the choppiness as you walked into unseen places is fixed.'] },
   { n: 52, notes: ['The backgrounds have far more to see: shaded mountains with snow, crags with old towers, hills with cottages and a turning windmill, layered forests and birds.',
     'Cave walls now show set-back rock, seams, roots, bones, fossils and glowing crystals, different at each depth.'] },
   { n: 51, notes: ['Beds and pockets of earth now run through the underground, so it is not all stone on the way down. In worlds you already have, they appear where you have not explored yet.'] },
