@@ -502,8 +502,8 @@ const TILES = [
   { name: 'Reeds', solid: false, time: .15, gives: 0 },
   { name: 'Icicle', solid: false, time: .3, gives: 0 },
   { name: 'Sconce', solid: false, time: .3, gives: 0 },
-  { name: 'Fruit bush', solid: false, time: .2, gives: FRUIT },
-  { name: 'Fruit', solid: false, time: 0, gives: 0 },
+  { name: 'Apple bush', solid: false, time: .2, gives: FRUIT },
+  { name: 'Apple', solid: false, time: 0, gives: 0 },
   { name: 'Wood wall', solid: true, time: .4, gives: WOOD_WALL },
   { name: 'Stone wall', solid: true, time: .8, gives: STONE_WALL },
   { name: 'Platform', solid: true, time: .3, gives: PLATFORM },
@@ -585,6 +585,21 @@ const TILES = [
 ];
 const BACKS = [0, 1, 2, 3].map(i => TILES.length - 8 + i);
 const HORNS = { brutes: TILES.length - 4, revenge: TILES.length - 3, bees: TILES.length - 2, sasquatch: TILES.length - 1 }, HORN_IDS = Object.values(HORNS);
+// Food. Added after everything else, so that nothing already saved changes its number.
+const [PEAR, PEACH, CHERRY, BERRIES, BERRY_BUSH, RAW_CHICKEN, RAW_RABBIT, RAW_PORK, RAW_MUTTON, WOOL, COOKPOT, CAMPFIRE,
+  COMPOTE, SALAD, ROAST_CHICKEN, RABBIT_STEW, PORK_APPLES, CHERRY_PORK, SHEPHERDS_POT, FEAST] = [...Array(20)].map((_, i) => TILES.length + i);
+TILES.push(...['Pear', 'Peach', 'Cherries', 'Berries'].map(name => ({ name, solid: false, time: 0, gives: 0 })),
+  { name: 'Berry bush', solid: false, time: .2, gives: 0 },
+  ...['Raw chicken', 'Raw rabbit', 'Raw pork', 'Raw mutton', 'Wool'].map(name => ({ name, solid: false, time: 0, gives: 0 })),
+  { name: 'Cooking pot', solid: false, time: .6, gives: COOKPOT }, { name: 'Campfire', solid: false, time: .5, gives: CAMPFIRE },
+  ...['Berry compote', 'Orchard salad', 'Apple roast chicken', 'Berry rabbit stew', 'Pork and apples', 'Cherry glazed pork', 'Shepherd’s pot', 'Farmhouse feast'].map(name => ({ name, solid: false, time: 0, gives: 0 })));
+// What can be eaten as it is, and what has been cooked: health at once, then health a second for a while.
+const RAW_HEAL = { [FRUIT]: 25, [PEAR]: 20, [PEACH]: 22, [CHERRY]: 16, [BERRIES]: 10 };
+const meal = (heal, regen, minutes) => ({ heal, regen, time: minutes * 60 });
+const MEALS = { [COMPOTE]: meal(25, .4, 2), [SALAD]: meal(30, .5, 2.5), [ROAST_CHICKEN]: meal(40, .6, 3), [RABBIT_STEW]: meal(40, .7, 3),
+  [PORK_APPLES]: meal(50, .8, 3.5), [CHERRY_PORK]: meal(55, .9, 4), [SHEPHERDS_POT]: meal(65, 1, 4), [FEAST]: meal(90, 1.3, 5) };
+const EATABLE = [...Object.keys(RAW_HEAL), ...Object.keys(MEALS)].map(Number);
+const INGREDIENTS = [PEAR, PEACH, CHERRY, BERRIES, RAW_CHICKEN, RAW_RABBIT, RAW_PORK, RAW_MUTTON, WOOL];
 // Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
 const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
 const FULL = [[0, 0, 1, 1]], THIN = [[.35, 0, .3, 1]];
@@ -595,7 +610,7 @@ const CHESTS = [CHEST, VINE_CHEST, SUN_CHEST, MIRE_CHEST, FROST_CHEST, IRON_CHES
 const MATS = [GEL, FANG, HIDE, ESSENCE, SAC, SHELL, GLAND, SHARD, PLATE, CREST, STEEL];
 const FRUIT_HEAL = 25;
 // Using something puts everything with the same effect on hold; other effects are unaffected.
-const USE_WAIT = 20, EFFECT = { [FRUIT]: 'heal', [POTION]: 'heal', [ORE_POTION]: 'oreSight', [WARD_POTION]: 'ward', [BREATH_POTION]: 'gills' };
+const USE_WAIT = 20, EFFECT = { ...Object.fromEntries(EATABLE.map(id => [id, 'heal'])), [POTION]: 'heal', [ORE_POTION]: 'oreSight', [WARD_POTION]: 'ward', [BREATH_POTION]: 'gills' };
 const waitFor = key => EFFECT[key] ? Math.ceil(player.waits[EFFECT[key]] || 0) : 0;
 function cooling(key) {
   const left = waitFor(key);
@@ -604,8 +619,8 @@ function cooling(key) {
 }
 const ORE_COLORS = { [COPPER]: '#d4804a', [TIN]: '#cfd8d6', [IRON]: '#c9a58c' };
 for (let id = SILVER; id <= VOID; id++) ORE_COLORS[id] = TILES[id].color;
-const ITEMS = [FRUIT, POTION, RECALL, WAYSTONE, COMPASS, ROPE, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET, ORE_POTION, WARD_POTION, BREATH_POTION, ARROW, DIRT, STONE, PLANK, ...BACKS, ...HORN_IDS, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS, COIN, ...LURE_IDS, METEOR, ALLOY, CORE, PRINTER, FUSER];
-const PLACEABLE = [ROPE, DIRT, STONE, PLANK, ...BACKS, ...PIECES, TABLE, ANVIL, ENCHANTER, PRINTER, FUSER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN];
+const ITEMS = [...EATABLE, ...INGREDIENTS, COOKPOT, CAMPFIRE, POTION, RECALL, WAYSTONE, COMPASS, ROPE, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET, ORE_POTION, WARD_POTION, BREATH_POTION, ARROW, DIRT, STONE, PLANK, ...BACKS, ...HORN_IDS, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS, COIN, ...LURE_IDS, METEOR, ALLOY, CORE, PRINTER, FUSER];
+const PLACEABLE = [COOKPOT, CAMPFIRE, ROPE, DIRT, STONE, PLANK, ...BACKS, ...PIECES, TABLE, ANVIL, ENCHANTER, PRINTER, FUSER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN];
 // Best pickaxe is used automatically. Order matters: saves store the position in this list.
 const PICKS = [
   { name: 'Wooden pickaxe', tier: 0, speed: 1, reach: 4.5, color: '#8a6439' },
@@ -657,7 +672,17 @@ const RECIPES = [
   { gives: DOOR, count: 1, at: TABLE, grid: put([PLANK, 6], [IRON, 1]) },
   { gives: STAIR_R, count: 4, at: TABLE, grid: put([PLANK, 3]) },
   { gives: ROOF_R, count: 4, at: TABLE, grid: put([PLANK, 3]) },
-  { gives: BED, at: TABLE, grid: put([PLANK, 8], [GEL, 6]) },
+  { gives: BED, at: TABLE, grid: put([PLANK, 8], [WOOL, 3]) },
+  { gives: CAMPFIRE, at: 0, grid: put([PLANK, 6], [STONE, 6]) },
+  { gives: COOKPOT, at: TABLE, grid: put([IRON, 6], [STONE, 4]) },
+  { gives: COMPOTE, at: COOKPOT, grid: put([BERRIES, 4], [FRUIT, 1]) },
+  { gives: SALAD, at: COOKPOT, grid: put([FRUIT, 1], [PEAR, 1], [PEACH, 1]) },
+  { gives: ROAST_CHICKEN, at: COOKPOT, grid: put([RAW_CHICKEN, 1], [FRUIT, 2]) },
+  { gives: RABBIT_STEW, at: COOKPOT, grid: put([RAW_RABBIT, 1], [BERRIES, 3]) },
+  { gives: PORK_APPLES, at: COOKPOT, grid: put([RAW_PORK, 1], [FRUIT, 2], [PEAR, 1]) },
+  { gives: CHERRY_PORK, at: COOKPOT, grid: put([RAW_PORK, 2], [CHERRY, 2], [PEACH, 1]) },
+  { gives: SHEPHERDS_POT, at: COOKPOT, grid: put([RAW_MUTTON, 2], [BERRIES, 3], [PEAR, 1]) },
+  { gives: FEAST, at: COOKPOT, grid: put([RAW_CHICKEN, 1], [RAW_PORK, 1], [RAW_MUTTON, 1], [BERRIES, 3], [FRUIT, 2], [CHERRY, 2]) },
   { gives: BACKS[0], count: 6, at: TABLE, grid: put([PLANK, 2]) },
   { gives: BACKS[1], count: 6, at: TABLE, grid: put([STONE, 2]) },
   { gives: BACKS[2], count: 6, at: TABLE, grid: put([STONE, 3], [DIRT, 2]) },
@@ -912,6 +937,7 @@ Object.defineProperty(player, 'gold', { enumerable: true,
   get() { return this.inv[COIN] || 0; },
   set(v) { v = Math.max(0, Math.floor(v) || 0); if (v) this.inv[COIN] = v; else delete this.inv[COIN]; } });
 let mobs = [], drops = [], spawnTimer = 6, petBody = null;
+let animals = [], animalWait = 2, fruitWait = 10, bushed = false;
 let bossDead = false, boss = null, hazards = [];
 let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
 let mark = null, bombs = []; // your waypoint, and lit bombs
@@ -919,7 +945,7 @@ let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bough
 // Story progress belongs to the world, not the character.
 let sky = null, growY = 0, tree = null, gloom = 0, skySeen = null, mapUp = 0;
 let lateHalls = [], lateFelled = [], felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, citadelKey = false, worldName = 'World 1', slot = 1, storyTimer = 1;
-function resetStory() { lateHalls = []; lateFelled = []; felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; told = freshTold(); beatSeen = null; wren = null; finale = null; bruna = freshBruna(); smith = null; cannon = null; aldous = freshAldous(); sir = null; watch = null; pies = []; }
+function resetStory() { bushed = false; lateHalls = []; lateFelled = []; felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; told = freshTold(); beatSeen = null; wren = null; finale = null; bruna = freshBruna(); smith = null; cannon = null; aldous = freshAldous(); sir = null; watch = null; pies = []; }
 const QUESTS = [
   ['Forge a metal pickaxe at an anvil', () => player.pick >= 1],
   ['Silence what stirs beneath the surface', () => bossDead],
@@ -2112,7 +2138,7 @@ function mazePlan({ r, x0, y0, x1, y1, fits, start, extra }) {
 
 // An open hall in the middle of each keeper's pocket, where it sleeps. Things you built are left alone.
 function carveHall(p) {
-  const keep = t => t === TABLE || t === ANVIL || t === PRINTER || t === FUSER || t === ENCHANTER || t === BED || t === BED_END || (t >= WOOD_WALL && t <= BED) || t === PLANK || TILES[t]?.chest;
+  const keep = t => t === TABLE || t === ANVIL || t === PRINTER || t === FUSER || t === ENCHANTER || t === BED || t === BED_END || t === COOKPOT || t === CAMPFIRE || (t >= WOOD_WALL && t <= BED) || t === PLANK || TILES[t]?.chest;
   const set = (x, y, t) => { if (inside(x, y) && !keep(world[idx(x, y)])) { world[idx(x, y)] = t; } };
   const rough = RUINS ? noise2(seed + 191) : null;
   for (let x = p.cx - HALL; x <= p.cx + HALL; x++) {
@@ -3539,7 +3565,7 @@ function hollow() {
 const insideHollow = (x, y) => { const a = hollow(); return x > a.left && x < a.right && y > a.top && y < a.floor; };
 function buildHollow() {
   const a = hollow();
-  const keep = t => t === TABLE || t === ANVIL || t === PRINTER || t === FUSER || t === ENCHANTER || t === BED || t === BED_END || TILES[t]?.chest;
+  const keep = t => t === TABLE || t === ANVIL || t === PRINTER || t === FUSER || t === ENCHANTER || t === BED || t === BED_END || t === COOKPOT || t === CAMPFIRE || TILES[t]?.chest;
   const set = (x, y, t) => { if (inside(x, y) && !keep(world[idx(x, y)])) world[idx(x, y)] = t; };
   for (let y = a.top - 1; y <= a.floor; y++)
     for (let x = a.left - 1; x <= a.right; x++) {
@@ -3903,9 +3929,10 @@ function resetTime() { clock = 30; day = 1; home = null; mark = null; bombs = []
 function tickTime(dt) {
   const was = isNight();
   clock += dt;
-  if (clock >= CYCLE) { clock -= CYCLE; day++; bought = []; if (raid) endRaid('Dawn breaks and the raiders flee'); else toast('Day ' + day); }
+  if (clock >= CYCLE) { clock -= CYCLE; day++; bought = []; sproutBushes(3); if (raid) endRaid('Dawn breaks and the raiders flee'); else toast('Day ' + day); }
   if (!was && isNight()) { trader = null; toast('Night falls'); maybeRaid(); }
   updateRaid(dt);
+  updateFarm(dt);
   updateSiege(dt);
   updateTrader(dt);
   updatePip(dt);
@@ -3997,7 +4024,8 @@ function updateTrader(dt) {
   else { t.grounded = t.vy > 0; t.y = slide(t.y, ny, blocked); t.vy = 0; }
 }
 
-const SELL = { [METEOR]: 40, [ALLOY]: 60, [CORE]: 30, [OBSIDIAN]: 6, [PLANK]: 1, [STONE]: 1, [FRUIT]: 4, [POTION]: 8, [COPPER]: 3, [TIN]: 3, [IRON]: 4, [SILVER]: 7, [GOLD]: 9, [COBALT]: 14, [JADE]: 16, [EMBER]: 24, [VOID]: 30, [GEL]: 2, [FANG]: 3, [HIDE]: 5, [ESSENCE]: 7, [SAC]: 6, [SHELL]: 8, [GLAND]: 7, [SHARD]: 9, [PLATE]: 14, [CREST]: 45, [STEEL]: 20 };
+const SELL = { [PEAR]: 4, [PEACH]: 4, [CHERRY]: 3, [BERRIES]: 1, [RAW_CHICKEN]: 4, [RAW_RABBIT]: 4, [RAW_PORK]: 6, [RAW_MUTTON]: 6, [WOOL]: 4,
+  [COMPOTE]: 6, [SALAD]: 12, [ROAST_CHICKEN]: 12, [RABBIT_STEW]: 10, [PORK_APPLES]: 18, [CHERRY_PORK]: 24, [SHEPHERDS_POT]: 24, [FEAST]: 45, [METEOR]: 40, [ALLOY]: 60, [CORE]: 30, [OBSIDIAN]: 6, [PLANK]: 1, [STONE]: 1, [FRUIT]: 4, [POTION]: 8, [COPPER]: 3, [TIN]: 3, [IRON]: 4, [SILVER]: 7, [GOLD]: 9, [COBALT]: 14, [JADE]: 16, [EMBER]: 24, [VOID]: 30, [GEL]: 2, [FANG]: 3, [HIDE]: 5, [ESSENCE]: 7, [SAC]: 6, [SHELL]: 8, [GLAND]: 7, [SHARD]: 9, [PLATE]: 14, [CREST]: 45, [STEEL]: 20 };
 const GOODS = [[FRUIT, 3, 36], [ARROW, 30, 30], [PLANK, 20, 60], [COPPER, 6, 54], [TIN, 6, 54], [IRON, 6, 72], [SILVER, 6, 130], [GOLD, 6, 170],
   [BED, 1, 30], [CHEST, 1, 30], [DOOR, 2, 30], [STONE_WALL, 12, 24], [BRICK, 15, 45], [MOSS, 15, 30], [SNOW, 15, 30], [SAND, 15, 30]];
 // Fruit and potions are always for sale; three other goods change every day.
@@ -4230,9 +4258,9 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ soil: 1, backs: rle(backs), siegeDay, pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ bushes: bushed ? 1 : 0, soil: 1, backs: rle(backs), siegeDay, pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, gearFix: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
-  pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, mounts: player.mounts, mount: player.mount, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
+  meal: player.meal, pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, mounts: player.mounts, mount: player.mount, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
 function questsIn(w) {
   if (!w) return 0;
@@ -4266,6 +4294,7 @@ function apply(w, p) {
   player.sword = SWORDS[p?.sword] ? p.sword : 0;
   player.vigor = Number.isInteger(p?.vigor) ? Math.max(0, Math.min(VIGOR_MOST, p.vigor)) : 0;
   player.pie = Object.hasOwn(PIES, p?.pie?.kind || '') && p.pie.left > 0 ? { kind: p.pie.kind, left: Math.min(PIE_TIME, p.pie.left) } : null;
+  player.meal = Object.hasOwn(MEALS, p?.meal?.id ?? '') && p.meal.left > 0 ? { id: p.meal.id, left: Math.min(MEALS[p.meal.id].time, p.meal.left) } : null;
   player.hp = Number.isFinite(p?.hp) ? Math.max(1, Math.min(maxHp(), p.hp)) : maxHp();
   player.gold = Number.isSafeInteger(p?.gold) && p.gold > 0 ? p.gold : 0;
   const tempered = v => Number.isInteger(v) && v > 0 ? Math.min(TEMPER_MOST, v) : 0;
@@ -4360,6 +4389,7 @@ function apply(w, p) {
   if (w.v < 6) buildHollow();
   if (w.v >= 4 && w.v < 7) pockets().forEach(carveHall); // older pockets get a hall for their keeper
   if (w.soil !== 1) addSoil(true);
+  bushed = w.bushes === 1;
   if (w.v < 7 && hits(player.x, player.y)) spawn();
 }
 
@@ -4711,6 +4741,7 @@ function terrain(g, r, id, layer) {
 // Every object and item is painted once on a 32 dot square, and the same picture serves the world and the bags.
 function paintThing(g, id) {
   const b = brush(g), { rect, box, oval, poly, line, curve, fade } = b;
+  if (id >= PEAR && id <= FEAST) { paintFood(b, g, id); g.setTransform(1, 0, 0, 1, 0, 0); return; }
   const wood = (x, y, w, h, r = 1.5) => box(x, y, w, h, r, fade(x, y, x + (w < h ? w : 0), y + (w < h ? 0 : h), '#b88a52', '#8a6137', '#6a4727'));
   const metal = (x0, y0, x1, y1) => fade(x0, y0, x1, y1, '#eef2fa', '#9aa4bc', '#5c657c');
   const gleam = (x, y, rx = 2, ry = 1.2) => oval(x, y, rx, ry, 'rgba(255,255,255,.75)', -.6);
@@ -4905,6 +4936,176 @@ function tileImage(id, layer, version = 0) {
   } else c = outlined(32, 1, g => paintThing(g, id));
   tileCache.set(key, c);
   return c;
+}
+
+// ---------- Food ----------
+function paintFood(b, g, id) {
+  const { box, oval, poly, line, curve, fade } = b;
+  const leaf = (x, y, t) => oval(x, y, 4.4, 2.2, '#5a9a3a', t);
+  const gleam = (x, y) => oval(x, y, 2, 1.3, 'rgba(255,255,255,.7)', -.6);
+  const cherry = (x, y, r) => { oval(x, y, r, r, '#8a1228'); oval(x - .5, y - .5, r * .82, r * .82, '#d0243c'); gleam(x - r * .35, y - r * .4); };
+  const bowl = (broth, bits) => {
+    oval(16, 16, 13, 5, '#d8b080'); oval(16, 16, 11, 3.8, broth);
+    for (const [x, y, rx, color] of bits) oval(x, y, rx, rx * .75, color);
+    g.fillStyle = fade(0, 16, 0, 30, '#b88450', '#8a5a32', '#5a3a22'); g.beginPath(); g.moveTo(3, 16); g.quadraticCurveTo(5, 30, 16, 30); g.quadraticCurveTo(27, 30, 29, 16); g.quadraticCurveTo(16, 24, 3, 16); g.fill();
+    for (const x of [11, 19]) curve(x, 10, x - 3, 6, x, 2, 'rgba(255,255,255,.75)', 1.6);
+  };
+  const plate = () => { oval(16, 25, 15, 6, '#c8ccd8'); oval(16, 24, 12, 4.4, '#eef0f6'); };
+  const drumstick = (x, y, s) => { line([[x + 4 * s, y + 2 * s], [x + 10 * s, y + 6 * s]], '#f4eee0', 2.6 * s); oval(x + 10.5 * s, y + 6.8 * s, 2 * s, 2 * s, '#f4eee0'); oval(x, y, 7 * s, 5.4 * s, '#8a4a18', .4); oval(x - .6 * s, y - .8 * s, 5.8 * s, 4.2 * s, '#d8842c', .4); gleam(x - 2 * s, y - 2 * s); };
+  const chop = (x, y, color) => { oval(x, y, 9, 6, '#7a3a20', -.25); oval(x - .5, y - .8, 7.6, 4.6, color, -.25); curve(x - 5, y, x, y - 3, x + 5, y - 2, 'rgba(255,230,200,.6)', 1.2); };
+  if (id === PEAR) { curve(16, 7, 16, 4, 19, 2, '#6a4a28', 2); leaf(21, 6, -.5); oval(16, 21, 9.5, 9, '#8a9a20'); oval(16, 13, 5.4, 7, '#8a9a20'); oval(15.4, 20.4, 8.4, 8, '#c8d84a'); oval(15.4, 13.4, 4.4, 6, '#c8d84a'); gleam(12, 17); }
+  else if (id === PEACH) { curve(16, 8, 16, 5, 18, 3, '#6a4a28', 2); leaf(22, 7, -.3); oval(16, 19, 11.5, 11, '#c8503a'); oval(15.2, 18.2, 10.4, 10, '#f49a58'); oval(12, 16, 5, 6, '#ffc078'); curve(17, 9, 13, 17, 17, 29, '#c8503a', 1.2); gleam(11, 13); }
+  else if (id === CHERRY) { curve(10, 21, 12, 8, 19, 3, '#4a7a28', 1.6); curve(22, 23, 22, 11, 19, 3, '#4a7a28', 1.6); leaf(23, 6, .2); cherry(10, 23, 6.4); cherry(22, 24, 6.4); }
+  else if (id === BERRIES) { leaf(8, 9, .6); leaf(24, 9, -.6); for (const [x, y] of [[11, 16], [21, 16], [16, 13], [13, 23], [20, 23], [17, 19], [16, 28]]) { oval(x, y, 4.4, 4.4, '#28305a'); oval(x - .4, y - .4, 3.4, 3.4, '#5868c0'); gleam(x - 1.5, y - 1.6); } }
+  else if (id === BERRY_BUSH) { for (const [x, y, s, c] of [[8, 25, 8, '#2f5a26'], [24, 25, 8, '#2f5a26'], [16, 22, 11, '#3f7430'], [11, 19, 7, '#52903c'], [22, 20, 6, '#52903c']]) oval(x, y, s, s * .85, c);
+    for (const [x, y] of [[7, 23], [13, 17], [19, 21], [25, 24], [12, 27], [21, 16], [17, 28]]) { oval(x, y, 2.6, 2.6, '#2c2a5a'); oval(x - .4, y - .4, 1.9, 1.9, '#6a74d8'); } }
+  else if (id === RAW_CHICKEN) drumstick(13, 13, 1.3), oval(12, 12, 6.6, 4.6, '#f4bca4', .4);
+  else if (id === RAW_RABBIT) { oval(15, 18, 12, 8, '#a04858', -.3); oval(14.4, 17, 10, 6, '#e8909a', -.3); line([[22, 13], [28, 8]], '#f4eee0', 2.6); line([[8, 22], [4, 27]], '#f4eee0', 2.6); }
+  else if (id === RAW_PORK) { chop(16, 17, '#f4a0a8'); oval(9, 19, 3, 2.4, '#fbe4e0'); }
+  else if (id === RAW_MUTTON) { line([[20, 13], [28, 6]], '#f4eee0', 3.4); oval(28.5, 5.5, 2.4, 2.4, '#f4eee0'); oval(14, 19, 11, 9, '#7a2430', -.4); oval(13.4, 18, 9, 7, '#c8485a', -.4); curve(8, 20, 13, 15, 19, 15, '#f4d8d4', 1.6); }
+  else if (id === WOOL) { for (const [x, y, r] of [[10, 20, 7], [22, 20, 7], [16, 14, 8], [11, 14, 5], [22, 14, 5], [16, 23, 7]]) oval(x, y, r, r, '#c8c0b0'); for (const [x, y, r] of [[10, 19, 5.6], [21, 19, 5.6], [16, 13, 6.6], [16, 21, 5.6]]) oval(x, y, r, r, '#f4efe2'); curve(10, 18, 16, 14, 22, 19, '#c8c0b0', 1.2); }
+  else if (id === COOKPOT) { for (const x of [7, 25]) line([[x, 24], [x + (x < 16 ? -2 : 2), 31]], '#2a2a32', 2.6); oval(16, 30, 7, 2, '#e86a20'); oval(16, 29, 3.4, 1.8, '#ffd060');
+    g.fillStyle = fade(4, 10, 28, 28, '#6a6e80', '#3e4050', '#22222c'); g.beginPath(); g.moveTo(4, 13); g.quadraticCurveTo(3, 29, 16, 28); g.quadraticCurveTo(29, 29, 28, 13); g.fill(); oval(16, 13, 13, 3.6, '#8a8ea0'); oval(16, 13, 11, 2.4, '#c8702c'); curve(5, 12, 16, -3, 27, 12, '#8a8ea0', 1.8); }
+  else if (id === CAMPFIRE) { line([[3, 30], [27, 24]], '#6a4727', 4.4); line([[29, 30], [5, 24]], '#8a6137', 4.4); for (const x of [4, 11, 22, 28]) oval(x, 30, 3, 2, '#8a8490');
+    const flame = (x, y, w, h, color) => { g.fillStyle = color; g.beginPath(); g.moveTo(x, y - h); g.quadraticCurveTo(x + w * 1.4, y - h * .35, x, y); g.quadraticCurveTo(x - w * 1.4, y - h * .35, x, y - h); g.fill(); };
+    flame(16, 27, 9, 24, '#e8601c'); flame(11, 27, 4, 13, '#f48428'); flame(22, 27, 4, 15, '#f48428'); flame(16, 27, 6, 16, '#ffb030'); flame(16, 27, 3, 9, '#fff0a0'); }
+  else if (id === COMPOTE) bowl('#6a2c78', [[11, 15, 3, '#5868c0'], [18, 16, 3, '#d0243c'], [23, 15, 2.4, '#5868c0']]);
+  else if (id === SALAD) bowl('#d8b060', [[10, 15, 3.4, '#e0405c'], [16, 14, 3.4, '#c8d84a'], [22, 15, 3.4, '#f49a58']]);
+  else if (id === ROAST_CHICKEN) { plate(); drumstick(13, 16, 1.25); oval(25, 21, 3.6, 3.4, '#e0405c'); leaf(6, 23, .3); }
+  else if (id === RABBIT_STEW) bowl('#a85a24', [[11, 15, 3.4, '#8a4a28'], [18, 16, 2.6, '#5868c0'], [23, 15, 2.4, '#e8a040']]);
+  else if (id === PORK_APPLES) { plate(); chop(14, 19, '#d8904c'); oval(25, 20, 4, 3.8, '#e0405c'); oval(5, 23, 3, 2.8, '#c8d84a'); }
+  else if (id === CHERRY_PORK) { plate(); chop(16, 19, '#b84838'); cherry(10, 16, 3); cherry(17, 13, 3); cherry(24, 20, 3); }
+  else if (id === SHEPHERDS_POT) { bowl('#e8c878', [[12, 15, 4, '#f4dc94'], [20, 15, 4, '#d8a850'], [16, 13, 3, '#f4dc94']]); box(1, 17, 4, 3, 1, '#8a5a32'); box(27, 17, 4, 3, 1, '#8a5a32'); }
+  else if (id === FEAST) { plate(); drumstick(9, 15, .9); chop(21, 18, '#c87838'); cherry(14, 24, 2.6); cherry(20, 25, 2.6); oval(27, 23, 3, 2.8, '#c8d84a'); oval(17, 10, 4, 3.6, '#e0405c'); leaf(21, 7, -.4); }
+}
+// Which fruit a tree bears is set by where it stands.
+const treeFruit = x => [FRUIT, PEAR, PEACH, CHERRY][Math.floor(lump((x >> 1) * 7919 + seed) * 4) & 3];
+const BUSHES = 40;
+// Berry bushes on the open grass, a few at a time, up to the number a world holds.
+function sproutBushes(most) {
+  if (!world) return;
+  let have = 0;
+  for (let x = 0; x < W; x++) if (surface[x] > 0 && world[idx(x, surface[x] - 1)] === BERRY_BUSH) have++;
+  let want = Math.min(most, BUSHES - have);
+  for (let tries = 0; want > 0 && tries < 4000; tries++) {
+    const x = 2 + Math.floor(Math.random() * (W - 4)), y = surface[x] - 1;
+    if (y < 1 || world[idx(x, y + 1)] !== GRASS || world[idx(x, y)] !== AIR || backs[idx(x, y)]) continue;
+    world[idx(x, y)] = BERRY_BUSH; invalidate(x, y); want--;
+  }
+}
+const ANIMALS = {
+  chicken: { name: 'Chicken', w: .7, h: .8, hp: 12, speed: 1.3, meat: RAW_CHICKEN, most: 1 },
+  rabbit: { name: 'Rabbit', w: .7, h: .75, hp: 8, speed: 2.4, meat: RAW_RABBIT, most: 1, hops: true },
+  pig: { name: 'Pig', w: 1.2, h: .8, hp: 28, speed: 1.1, meat: RAW_PORK, most: 2 },
+  sheep: { name: 'Sheep', w: 1.2, h: .9, hp: 28, speed: 1, meat: RAW_MUTTON, most: 2, wool: true }
+};
+// Puts one on the grass, between near and far blocks to either side of you.
+function spawnAnimal(near, far) {
+  const px = player.x + PW / 2;
+  for (let tries = 0; tries < 12; tries++) {
+    const x = Math.floor(px + (Math.random() < .5 ? -1 : 1) * (near + Math.random() * (far - near)));
+    if (x < 2 || x > W - 4) continue;
+    const y = surface[x], kinds = Object.keys(ANIMALS), kind = kinds[Math.floor(Math.random() * kinds.length)], k = ANIMALS[kind];
+    if (y < 3 || world[idx(x, y)] !== GRASS || hits(x, y - k.h - .01, k.w, k.h, undefined, true) || isLiquid(world[idx(x, y - 1)])) continue;
+    animals.push({ animal: true, kind, x, y: y - k.h - .01, w: k.w, h: k.h, vx: 0, vy: 0, kx: 0, hp: k.hp, way: 0, face: Math.random() < .5 ? -1 : 1, wait: Math.random() * 2, scared: 0, flash: 0, grounded: true });
+    return;
+  }
+}
+function stockFarm() {
+  animals = [];
+  if (!world || player.y > surface[Math.floor(player.x + PW / 2)] + 8) { if (world && !bushed) { sproutBushes(BUSHES); bushed = true; } return; }
+  if (!bushed) { sproutBushes(BUSHES); bushed = true; }
+  for (let i = 0; i < 3; i++) spawnAnimal(5, 22);
+}
+function moveAnimal(m, dt) {
+  const k = ANIMALS[m.kind];
+  m.flash = Math.max(0, m.flash - dt); m.scared = Math.max(0, m.scared - dt);
+  if (m.scared) m.way = Math.sign(m.x - player.x) || 1;
+  else if ((m.wait -= dt) <= 0) { m.way = Math.random() < .5 ? 0 : Math.random() < .5 ? -1 : 1; m.wait = 1 + Math.random() * 3; }
+  if (m.way) m.face = m.way;
+  const speed = k.speed * (m.scared ? 2.4 : 1);
+  // no wandering off a high ledge
+  if (m.way && m.grounded && !m.scared) {
+    const ahead = Math.floor(m.x + m.w / 2 + m.way * (m.w / 2 + .3)), foot = Math.floor(m.y + m.h + .05);
+    if (![0, 1, 2].some(d => solidAt(ahead, foot + d))) { m.way = -m.way; m.face = m.way; }
+  }
+  m.vy = Math.min(m.vy + GRAVITY * dt, m.kind === 'chicken' ? 5 : 18);
+  if (k.hops && m.way && m.grounded) m.vy = -6;
+  m.vx = k.hops && m.grounded ? 0 : m.way * speed * (k.hops ? 1.5 : 1);
+  const nx = m.x + (m.vx + m.kx) * dt;
+  m.kx *= Math.max(0, 1 - 7 * dt);
+  if (nx > 1 && nx < W - 1 - m.w && !hits(nx, m.y, m.w, m.h, undefined, true)) m.x = nx;
+  else if (m.grounded) { if (!hits(nx, m.y - 1.05, m.w, m.h, undefined, true)) m.vy = -9; else { m.way = -m.way; m.face = m.way || m.face; } }
+  const ny = m.y + m.vy * dt, feet = m.vy > 0 ? m.y + m.h : undefined, blocked = v => hits(m.x, v, m.w, m.h, feet, true);
+  m.grounded = false;
+  if (!blocked(ny)) m.y = ny;
+  else { m.grounded = m.vy > 0; m.y = slide(m.y, ny, blocked); m.vy = 0; }
+}
+function hurtAnimal(m, damage) {
+  if (!animals.includes(m)) return;
+  damage = Math.round(damage);
+  m.hp -= damage; m.flash = .12; m.scared = 4;
+  number(m.x + m.w / 2, m.y, damage, '#fff'); burst(m.x + m.w / 2, m.y + m.h / 2, '#f0e0d0', 4);
+  m.kx = (Math.sign(m.x - player.x) || 1) * 6; m.vy = Math.min(m.vy, -4);
+  if (m.hp > 0) return;
+  animals.splice(animals.indexOf(m), 1);
+  const k = ANIMALS[m.kind], x = m.x + m.w / 2, y = m.y + m.h / 2;
+  drops.push({ x, y, vy: -6, item: k.meat, n: 1 + Math.floor(Math.random() * k.most), age: 0 });
+  if (k.wool) drops.push({ x: x + .4, y, vy: -7, item: WOOL, n: 1 + Math.floor(Math.random() * 2), age: 0 });
+  burst(x, y, '#f0e0d0', 12, 5);
+}
+// Animals come and go around you, fruit falls from the trees, and a meal does its slow work.
+function updateFarm(dt) {
+  if (player.meal) {
+    if (player.hp > 0 && player.hp < maxHp()) player.hp = Math.min(maxHp(), player.hp + healing(MEALS[player.meal.id].regen) * dt);
+    if ((player.meal.left -= dt) <= 0) { toast('Your meal has worn off'); player.meal = null; changed(); }
+  }
+  const px = player.x + PW / 2;
+  for (const m of animals) moveAnimal(m, dt);
+  animals = animals.filter(m => Math.abs(m.x - px) < 45 && m.y < H - 3);
+  if (player.y > surface[Math.floor(px)] + 8 || player.y < 0 || siege || raid) return;
+  if ((animalWait -= dt) <= 0) { animalWait = 9; if (animals.length < 4 && !isNight()) spawnAnimal(14, 30); }
+  if ((fruitWait -= dt) <= 0) {
+    fruitWait = 12;
+    if (Math.random() > .45 || drops.filter(d => d.item && RAW_HEAL[d.item]).length > 2) return;
+    const trees = [];
+    for (let x = Math.max(1, Math.floor(px) - 14); x < Math.min(W - 1, px + 14); x++) if (world[idx(x, surface[x] - 1)] === TRUNK) trees.push(x);
+    if (!trees.length) return;
+    const x = trees[Math.floor(Math.random() * trees.length)];
+    let y = surface[x] - 1;
+    while (y > 1 && world[idx(x, y - 1)] === TRUNK) y--;
+    drops.push({ x: x + .5 + (Math.random() < .5 ? -1 : 1), y: y + .5, vy: 0, item: treeFruit(x), n: 1, age: 0 });
+  }
+}
+// The animals are drawn in dots like everyone else: two steps of walking for each.
+const animalArt = new Map();
+function animalImage(kind, step, hurt) {
+  const key = kind + step + hurt;
+  let c = animalArt.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 24;
+  const g = c.getContext('2d', { willReadFrequently: true }), b = brush(g), { box, oval, poly, line } = b;
+  const legs = (xs, top, color, wide) => xs.forEach((x, i) => box(x + (step ? (i % 2 ? 1 : -1) : 0), top, wide, 23 - top, 0, color)); // feet on the bottom row
+  if (kind === 'chicken') { legs([10, 13], 18, '#e8a030', 1); oval(11, 15, 5.5, 4.2, '#f6f2e8'); poly([[6, 12], [4, 9], [8, 13]], '#f6f2e8'); oval(10, 15, 3, 2.2, '#dcd4c4'); oval(16, 10, 3, 3.2, '#f6f2e8'); box(14, 11, 4, 3, 1, '#f6f2e8'); poly([[18.5, 9], [22, 11], [18.5, 12]], '#f0a828'); box(14, 5, 4, 2, 1, '#d83830'); box(17, 12, 2, 2, 1, '#d83830'); box(16, 9, 1.4, 1.4, 0, '#140f0c'); }
+  else if (kind === 'rabbit') { legs([7, 15], 19, '#8a6a4a', 2.4); oval(10, 17, 6, 4.6, '#b8946c'); oval(5, 16, 2.4, 2.4, '#f4eee0'); oval(16, 14, 4, 3.6, '#b8946c'); box(13, 4, 2.2, 8, 1, '#b8946c'); box(16, 5, 2.2, 7, 1, '#b8946c'); box(13.6, 6, 1, 5, 0, '#e8a8a8'); box(17.4, 13, 1.4, 1.4, 0, '#140f0c'); box(19.4, 15, 1.2, 1.2, 0, '#e07880'); }
+  else if (kind === 'pig') { legs([4, 8, 13, 17], 19, '#c87884', 2.4); oval(11, 15, 9, 6, '#f0a0a8'); oval(10, 13, 7, 3.4, '#f8b8bc'); oval(19, 13, 4.6, 4.6, '#f0a0a8'); box(21, 13, 3, 3.4, 1, '#d87c88'); box(22.6, 14, 1, 1, 0, '#8a3a48'); poly([[16, 10], [17, 6], [20, 9]], '#d87c88'); box(19.4, 11, 1.4, 1.4, 0, '#140f0c'); line([[2.4, 13], [1, 11], [2.6, 10]], '#d87c88', 1); }
+  else { legs([5, 8, 13, 16], 18, '#4a3a34', 2); for (const [x, y, r] of [[6, 14, 4.6], [11, 11.5, 5], [15, 14, 4.6], [10, 16, 5], [5, 12, 3], [14, 11, 3.4]]) oval(x, y, r, r, '#bcb4a4'); for (const [x, y, r] of [[6, 13, 3.6], [11, 10.5, 4], [14, 13, 3.6], [10, 15, 4]]) oval(x, y, r, r, '#ded8c8'); box(16, 9, 6, 7, 2.6, '#5a463e'); poly([[16, 10], [13.6, 11.4], [16.4, 12.6]], '#4a3a34'); oval(18, 8.6, 2.6, 1.8, '#ded8c8'); box(19.4, 11, 1.4, 1.4, 0, '#f4eee0'); }
+  pixelate(g, 24, 24);
+  if (hurt) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(0, 0, 24, 24); g.globalCompositeOperation = 'source-over'; }
+  animalArt.set(key, c);
+  return c;
+}
+function drawAnimals() {
+  const size = 24 * TS / 13.5;
+  ctx.imageSmoothingEnabled = false;
+  for (const m of animals) {
+    if (!shown(m.x + m.w / 2, m.y + m.h / 2)) continue;
+    const step = m.way && Math.floor(Math.abs(m.x) * 4) % 2 ? 1 : 0;
+    ctx.save();
+    ctx.translate((m.x + m.w / 2) * TS - camX, (m.y + m.h) * TS - camY); ctx.scale(m.face, 1);
+    ctx.drawImage(animalImage(m.kind, step, m.flash > 0 ? 1 : 0), -size / 2, -size * 23 / 24, size, size);
+    ctx.restore();
+  }
 }
 
 // ---------- Fog ----------
@@ -5653,11 +5854,12 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------- Mining and placing ----------
 let mining = null; // { x, y, done, tick }
-const usable = t => t === PRINTER || t === SPRINTER || t === FUSER || t === CONSOLE || t === TGATE || t === BED || t === BED_END || t === TABLE || t === ANVIL || t === PRINTER || t === FUSER || t === ENCHANTER || t === RUNE || t === NOTICE || !!TILES[t]?.chest;
+const usable = t => t === COOKPOT || t === CAMPFIRE || t === PRINTER || t === SPRINTER || t === FUSER || t === CONSOLE || t === TGATE || t === BED || t === BED_END || t === TABLE || t === ANVIL || t === PRINTER || t === FUSER || t === ENCHANTER || t === RUNE || t === NOTICE || !!TILES[t]?.chest;
 function interact(x, y) {
   const t = get(x, y);
   if (t === CGATE) tryGate();
   else if (t === BED || t === BED_END) sleep(t === BED_END ? x - 1 : x, y);
+  else if (t === COOKPOT || t === CAMPFIRE) { openBag(); category = 'food'; renderCats(); renderBag(); }
   else if (t === TABLE || t === ANVIL || t === PRINTER || t === SPRINTER) openBag();
   else if (t === FUSER) openForge();
   else if (t === ENCHANTER) openEnchant();
@@ -5837,7 +6039,7 @@ function tickSleep(dt) {
   if (bed.t < 1) return; // settle in first
   clock += dt * 90;
   player.hp = Math.min(maxHp(), player.hp + maxHp() * dt / 3); player.mana = MAX_MANA;
-  if (clock >= CYCLE) { clock = 30; day++; bought = []; trader = null; wakeUp('Morning. You wake rested'); saveNow(); }
+  if (clock >= CYCLE) { clock = 30; day++; bought = []; sproutBushes(3); trader = null; wakeUp('Morning. You wake rested'); saveNow(); }
 }
 const inReach = (x, y) => Math.hypot(x + .5 - (player.x + PW / 2), y + .5 - (player.y + PH / 2)) <= reachNow();
 
@@ -5882,6 +6084,9 @@ function breakTile(x, y, quiet) {
     player.inv[item] = (player.inv[item] || 0) + cells.length + extra; updateHotbar();
   }
   if (TILES[t].chest) delete chests[x + ',' + y];
+  if (t === BERRY_BUSH) { player.inv[BERRIES] = (player.inv[BERRIES] || 0) + 2 + Math.floor(Math.random() * 3); updateHotbar(); }
+  if (t === TRUNK && cells.length > 1 && y <= surface[x] && Math.random() < .65)
+    drops.push({ x: x + .5, y: y - 1.5, vy: -5, item: treeFruit(x), n: 1 + Math.floor(Math.random() * 3), age: 0 });
   if (t === BED && home?.x === x && home?.y === y) home = null;
   if (!quiet) sfx.broke();
   changed();
@@ -5904,7 +6109,7 @@ function canPlace(x, y) {
     return inside(x, y) && player.inv[ROPE] > 0 && get(x, y) === AIR && SIDES.some(([a, b]) => solidAt(x + a, y + b) || get(x + a, y + b) === ROPE);
   if (!freeFor(x, y) || !(player.inv[player.selected] > 0)) return false;
   if (player.selected === BED) return bedSpot(x, y) !== null;
-  if (player.selected === TABLE || player.selected === ANVIL || player.selected === ENCHANTER || player.selected === PRINTER || player.selected === FUSER || TILES[player.selected].chest) return solidAt(x, y + 1);
+  if (player.selected === TABLE || player.selected === ANVIL || player.selected === ENCHANTER || player.selected === COOKPOT || player.selected === CAMPFIRE || player.selected === PRINTER || player.selected === FUSER || TILES[player.selected].chest) return solidAt(x, y + 1);
   if (player.selected === DOOR) // two tiles tall, standing on something
     return solidAt(x, y + 1) && get(x, y - 1) === AIR && !(x + 1 > player.x && x < player.x + PW && y > player.y && y - 1 < player.y + PH);
   // Stairs and roofs climb diagonally, so they may also hang from a corner.
@@ -6053,7 +6258,7 @@ function use() {
   const key = handKey(), how = mode();
   if (how === 'place') { const at = target(); if (at) { place(...at); placeWait = .28; } }
   else if (player.weapon) attack();
-  else if (key === FRUIT) eat();
+  else if (EATABLE.includes(key)) eatFood(key);
   else if (key === POTION) drink();
   else if (key === RECALL) recall();
   else if (key === WAYSTONE) waypoint();
@@ -6633,7 +6838,8 @@ const foes = () => boss && !(boss.kind === 'warden' && boss.state !== 'fallen') 
 function aim(range, angle) {
   const px = player.x + PW / 2, py = player.y + PH / 2;
   let target = null, best = range;
-  for (const m of foes()) {
+  // foes first; a farm animal only if there is no foe to aim at
+  for (const list of [foes(), animals]) if (!target) for (const m of list) {
     // distance to the closest edge of the mob
     const d = Math.hypot(Math.max(m.x - px, 0, px - m.x - m.w), Math.max(m.y - py, 0, py - m.y - m.h));
     if (angle !== undefined && Math.abs(Math.atan2(Math.sin(Math.atan2(m.y + m.h / 2 - py, m.x + m.w / 2 - px) - angle), Math.cos(Math.atan2(m.y + m.h / 2 - py, m.x + m.w / 2 - px) - angle))) > 1.2) continue;
@@ -6704,7 +6910,7 @@ function attack() {
     const px = player.x + PW / 2, py = player.y + PH / 2;
     sfx.hit();
     const reachable = m => Math.hypot(m.x + m.w / 2 - px, m.y + m.h / 2 - py) < reach + .5 && clearLine(px, py, m.x + m.w / 2, m.y + m.h / 2);
-    const struck = blade.cleave ? [...new Set([target, ...foes().filter(reachable)])] : [target];
+    const struck = blade.cleave ? [...new Set([target, ...(target.animal ? animals : foes()).filter(reachable)])] : [target];
     for (const m of struck) strike(m, blade.damage, blade);
     if (blade.heals) player.hp = Math.min(maxHp(), player.hp + blade.heals);
   }
@@ -6718,6 +6924,7 @@ function attack() {
 
 // fx are the weapon's own effects; enchantments apply to every weapon. A repeat adds no further repeats.
 function strike(m, damage, fx = {}, repeat = false) {
+  if (m.animal) { hurtAnimal(m, damage); return; }
   if (!(performance.now() - (m.namedAt || 0) < 2200)) { m.namedAt = performance.now(); callout(m === boss ? boss.name : m.name || KINDS[m.kind].name || m.kind[0].toUpperCase() + m.kind.slice(1), m.x + m.w / 2, m.y - .3); }
   const away = Math.sign(m.x + m.w / 2 - player.x - PW / 2) || player.face;
   if (m !== boss && !mobs.includes(m)) return;
@@ -8132,7 +8339,7 @@ function updateCombat(dt) {
     }
     if (b.style && b.life > 0) shed(b, dt);
     const wide = b.size ? b.size * .6 : 0;
-    const hit = b.life > 0 && foes().find(m => !b.struck.includes(m) && b.x > m.x - wide && b.x < m.x + m.w + wide && b.y > m.y - wide && b.y < m.y + m.h + wide);
+    const hit = b.life > 0 && [...foes(), ...(b.pet ? [] : animals)].find(m => !b.struck.includes(m) && b.x > m.x - wide && b.x < m.x + m.w + wide && b.y > m.y - wide && b.y < m.y + m.h + wide);
     if (hit) {
       b.struck.push(hit);
       if (b.pet) { petHit(hit, b.damage, b.pet); b.life = 0; continue; }
@@ -8594,7 +8801,7 @@ function glow(x, y, radius, color, strength) {
   ctx.globalAlpha = strength; ctx.drawImage(c, sx - r, sy - r, r * 2, r * 2);
 }
 const ORE_GLOW = { [COPPER]: .1, [TIN]: .1, [IRON]: .09, [SILVER]: .17, [GOLD]: .2, [COBALT]: .3, [JADE]: .28, [EMBER]: .45, [VOID]: .45 };
-const TILE_GLOW = { [SCONCE]: ['#ff9a3a', 3.5, .6], [ENCHANTER]: ['#b48cff', 2.5, .5], [RUNE]: ['#d6f25a', 2, .35], [NOTICE]: ['#ffe2a0', 1.6, .3], [VAULT]: ['#b48cff', 2.4, .45], [TLAMP]: ['#9fe06a', 2.8, .34], [SLAMP]: ['#9fd8ff', 3.4, .42], [CONSOLE]: ['#7affc0', 1.8, .3], [PRINTER]: ['#7affd0', 1.8, .25], [SPRINTER]: ['#7affd0', 2.2, .35], [FUSER]: ['#d08cff', 2, .3], [METORE]: ['#6ee6ff', 1.3, .2], [TGATE]: ['#9fb8ff', 3, .45], [TMARK]: ['#ff5a3a', 1.3, .12], [TGATE]: ['#9fe8ff', 4.5, .6], [TSEED]: ['#d6f25a', 2.6, .55], [TSTAR]: ['#9fe8ff', 1.2, .12], [ICICLE]: ['#9adfff', 1.4, .2], [BUSH]: ['#ff6a80', 1, .22] };
+const TILE_GLOW = { [CAMPFIRE]: ['#ff9a3a', 3.5, .55], [COOKPOT]: ['#ff8a3a', 2, .35], [SCONCE]: ['#ff9a3a', 3.5, .6], [ENCHANTER]: ['#b48cff', 2.5, .5], [RUNE]: ['#d6f25a', 2, .35], [NOTICE]: ['#ffe2a0', 1.6, .3], [VAULT]: ['#b48cff', 2.4, .45], [TLAMP]: ['#9fe06a', 2.8, .34], [SLAMP]: ['#9fd8ff', 3.4, .42], [CONSOLE]: ['#7affc0', 1.8, .3], [PRINTER]: ['#7affd0', 1.8, .25], [SPRINTER]: ['#7affd0', 2.2, .35], [FUSER]: ['#d08cff', 2, .3], [METORE]: ['#6ee6ff', 1.3, .2], [TGATE]: ['#9fb8ff', 3, .45], [TMARK]: ['#ff5a3a', 1.3, .12], [TGATE]: ['#9fe8ff', 4.5, .6], [TSEED]: ['#d6f25a', 2.6, .55], [TSTAR]: ['#9fe8ff', 1.2, .12], [ICICLE]: ['#9adfff', 1.4, .2], [BUSH]: ['#ff6a80', 1, .22] };
 function drawLight() {
   const px = player.x + PW / 2, py = player.y + PH / 2;
   const deep = Math.max(0, Math.min(1, (py - surface[Math.floor(px)] - 2) / 10)); // 0 on the surface, 1 underground
@@ -8842,14 +9049,15 @@ function buildWiki() {
     return head === 'u' ? 'u:' + a : head === 'a' ? 'set:' + b : head === 'c' ? 'c:' + a : head === 'p' ? 'p:' + a : head === 'f' ? 'f:' + a : head + ':' + a;
   };
   // materials, blocks and things you hold
-  const POTIONS = [POTION, ORE_POTION, WARD_POTION, BREATH_POTION, FRUIT], TOOLS = [RECALL, WAYSTONE, COMPASS, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET], STATIONS = [TABLE, ANVIL, ENCHANTER, PRINTER, FUSER, BED, ...CHESTS];
+  const POTIONS = [POTION, ORE_POTION, WARD_POTION, BREATH_POTION, ...EATABLE, ...INGREDIENTS], TOOLS = [RECALL, WAYSTONE, COMPASS, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET], STATIONS = [TABLE, ANVIL, ENCHANTER, PRINTER, FUSER, BED, COOKPOT, CAMPFIRE, ...CHESTS];
   for (const id of new Set([...ITEMS, ...ORES, METEOR, ALLOY, CORE])) {
     if (!TILES[id]) continue;
     const cat = LURE_IDS.includes(id) || HORN_IDS.includes(id) ? 'summon' : BACKS.includes(id) ? 'blocks' : POTIONS.includes(id) ? 'potions' : TOOLS.includes(id) ? 'tools' : id === ROPE ? 'travel' : id === ARROW ? 'weapons' : STATIONS.includes(id) ? 'stations' : ORES.includes(id) || [METEOR, ALLOY, CORE].includes(id) ? 'materials' : PLACEABLE.includes(id) ? 'blocks' : 'materials';
     const page = add('i:' + id, cat, TILES[id].name, { icon: () => icon(id), tile: id });
     if (ITEM_NOTES[id]) page.text.push(ITEM_NOTES[id]);
     if (TILES[id].tier) page.stats.push(['Needs', NEEDS[TILES[id].tier]]);
-    if (id === FRUIT) page.stats.push(['Heals', FRUIT_HEAL + ' health']);
+    if (RAW_HEAL[id]) page.stats.push(['Heals', RAW_HEAL[id] + ' health']);
+    if (MEALS[id]) page.stats.push(['Heals', MEALS[id].heal + ' health'], ['Then', MEALS[id].regen + ' health a second for ' + MEALS[id].time / 60 + ' minutes']);
     if (id === POTION) page.stats.push(['Heals', POTION_HEAL + ' health']);
     if (SELL[id]) page.stats.push(['Trader pays', SELL[id] >= 1 ? SELL[id] + ' gold' : '1 gold for 4']);
     if ([METEOR, ALLOY, CORE, ...LURE_IDS, ...HORN_IDS].includes(id)) page.spoiler = true;
@@ -9983,7 +10191,7 @@ function eatPie(kind) {
 function kitchen(greeting) {
   const short = player.gold < PIE_GOLD || (player.inv[FRUIT] || 0) < PIE_FRUIT;
   talk([...(greeting || ['Hungry?']),
-    'Each pie: ' + PIE_GOLD + ' gold and ' + PIE_FRUIT + ' fruit' + (short ? ' (not enough yet)' : '') + '. It lasts ' + PIE_TIME / 60 + ' minutes, one at a time.',
+    'Each pie: ' + PIE_GOLD + ' gold and ' + PIE_FRUIT + ' apples' + (short ? ' (not enough yet)' : '') + '. It lasts ' + PIE_TIME / 60 + ' minutes, one at a time.',
     Object.values(PIES).map(pie => pie.name + ': ' + pie.note).join(' · ')],
     [...(short ? [] : Object.entries(PIES).map(([kind, pie]) => [pie.name, () => eatPie(kind)])), ['Close', null]], ALDOUS);
 }
@@ -10813,6 +11021,7 @@ function draw() {
     const frame = flying ? Math.floor(now / 90) % 2 : Math.abs(b.vx) > .3 ? Math.floor(now / 110) % 2 : Math.floor(now / 600) % 2;
     stamp(() => paintPet(player.pet, frame, flying), (b.x + PET_W / 2) * TS - camX, (b.y + PET_H) * TS - camY, b.left, false);
   }
+  drawAnimals();
   for (const m of mobs) {
     if (!seen(m.x + m.w / 2, m.y + m.h / 2)) continue;
     const x = m.x * TS - camX, y = m.y * TS - camY, w = m.w * TS, h = m.h * TS;
@@ -11439,6 +11648,9 @@ function takeOff(spot) {
 // The same screen is the trader's: goods to buy are shelved above, and anything you own can be sold from it.
 let drag = null, inspect = null, shopMode = false, chestMode = false, confirmSell = null;
 const ITEM_NOTES = {
+  [PEAR]: 'Falls from some of the trees.', [PEACH]: 'Falls from some of the trees.', [CHERRY]: 'Falls from some of the trees.', [BERRIES]: 'Picked from the berry bushes that grow on the grass.',
+  [RAW_CHICKEN]: 'From a chicken. Cook it first.', [RAW_RABBIT]: 'From a rabbit. Cook it first.', [RAW_PORK]: 'From a pig. Cook it first.', [RAW_MUTTON]: 'From a sheep. Cook it first.',
+  [WOOL]: 'From a sheep. Makes a bed.', [COOKPOT]: 'Set it down and cook meals over it.', [CAMPFIRE]: 'Cooks just as a cooking pot does.',
   ...Object.fromEntries(Object.entries(LURE).map(([k, id]) => [id, LURES[k].note])),
   [METEOR]: 'Cold blue metal from the asteroids. A 3D printer can work it.', [ALLOY]: 'Plating from the Visitor’s own hull, and rarely found in the station.', [CORE]: 'The humming heart of a scout craft.',
   [COIN]: 'Your gold. The trader takes it for goods and gear, and you lose a quarter of it if you fall.',
@@ -11493,14 +11705,15 @@ function enchantKeyOf(key) {
 function describe(key) {
   const out = { name: slotName(key), kind: '', lines: [], note: '' };
   if (typeof key === 'number') {
-    out.kind = [RECALL, WAYSTONE, COMPASS, BUCKET, WATER_BUCKET, LAVA_BUCKET, BOMB, ROPE].includes(key) ? 'Tool' : key === ORE_POTION || key === WARD_POTION || key === BREATH_POTION ? 'Potion' : key === FRUIT ? 'Food' : key === POTION ? 'Potion' : key === ARROW ? 'Ammo' : ORE_COLORS[key] ? 'Ore'
-      : TILES[key].chest || [TABLE, ANVIL, ENCHANTER, BED, PRINTER, FUSER].includes(key) ? 'Furniture' : 'Block';
+    out.kind = [RECALL, WAYSTONE, COMPASS, BUCKET, WATER_BUCKET, LAVA_BUCKET, BOMB, ROPE].includes(key) ? 'Tool' : key === ORE_POTION || key === WARD_POTION || key === BREATH_POTION ? 'Potion' : EATABLE.includes(key) ? 'Food' : INGREDIENTS.includes(key) ? 'Ingredient' : key === POTION ? 'Potion' : key === ARROW ? 'Ammo' : ORE_COLORS[key] ? 'Ore'
+      : TILES[key].chest || [TABLE, ANVIL, ENCHANTER, BED, PRINTER, FUSER, COOKPOT, CAMPFIRE].includes(key) ? 'Furniture' : 'Block';
     if (![RECALL, WAYSTONE, COMPASS].includes(key)) out.lines.push('You have ' + (player.inv[key] || 0));
     if (LURE_IDS.includes(key)) { out.kind = 'Summoning item'; out.lines.push('Used up when it wakes its boss', 'Returned if the fight ends without a winner'); }
     if (HORN_IDS.includes(key)) { out.kind = 'Event item'; out.lines.push('Calls an attack on the surface', 'Used up only if you win'); }
     if (BACKS.includes(key)) out.kind = 'Background wall';
     if (EFFECT[key]) out.lines.push(EFFECT[key] === 'heal' ? 'Healing food and potions share a ' + USE_WAIT + ' second cooldown' : USE_WAIT + ' second cooldown');
-    if (key === FRUIT) out.lines.push('Heals ' + Math.round(healing(FRUIT_HEAL)) + ' health');
+    if (RAW_HEAL[key]) out.lines.push('Heals ' + Math.round(healing(RAW_HEAL[key])) + ' health');
+    if (MEALS[key]) out.lines.push('Heals ' + Math.round(healing(MEALS[key].heal)) + ' health at once', 'Then ' + healing(MEALS[key].regen).toFixed(1) + ' health a second for ' + MEALS[key].time / 60 + ' minutes', 'One meal at a time');
     if (key === POTION) out.lines.push('Heals ' + Math.round(healing(POTION_HEAL)) + ' health');
     if (TILES[key].tier) out.lines.push('Needs ' + NEEDS[TILES[key].tier] + ' to mine');
     const uses = [...new Set(RECIPES.filter(r => r.grid.some(c => c && c[0] === key)).map(recipeName))];
@@ -11551,6 +11764,7 @@ function describe(key) {
 }
 // What the trader would take for it. Gear goes by its shop name; anything else by the stack.
 function sellOf(key) {
+  if (key === COIN) return null; // money is not for sale
   if (typeof key === 'number') { const n = player.inv[key] || 0; return n > 0 ? { key, n, gear: false } : null; }
   let k = null, n = 1, extra;
   if (key === 's:') { if (player.sword) { k = 'sword'; n = player.sword; } }
@@ -11858,13 +12072,18 @@ function tidyPack() {
   mining = null; changed();
 }
 
-function eat() {
-  if (!(player.inv[FRUIT] > 0)) return;
-  if (player.hp >= maxHp()) { toast('Your health is full'); return; }
-  if (cooling(FRUIT)) return;
-  player.inv[FRUIT]--; player.hp = Math.min(maxHp(), player.hp + healing(FRUIT_HEAL)); player.waits.heal = USE_WAIT;
-  sfx.heart(); changed(); updateHotbar();
+function eatFood(key) {
+  const cooked = MEALS[key];
+  if (!(player.inv[key] > 0) || !EATABLE.includes(key)) return;
+  if (!cooked && player.hp >= maxHp()) { toast('Your health is full'); return; }
+  if (cooling(key)) return;
+  const healed = Math.min(healing(cooked ? cooked.heal : RAW_HEAL[key]), maxHp() - player.hp);
+  player.inv[key]--; player.hp += healed; player.waits.heal = USE_WAIT;
+  if (healed >= 1) number(player.x + PW / 2, player.y, '+' + Math.round(healed), '#7ee08a');
+  if (cooked) { player.meal = { id: key, left: cooked.time }; toast(TILES[key].name + ': mends you for ' + cooked.time / 60 + ' minutes'); }
+  sfx.heart(); changed(); updateHotbar(); updatePotion();
 }
+const eat = () => eatFood(FRUIT);
 
 function drink() {
   if (!(player.inv[POTION] > 0)) return;
@@ -11887,7 +12106,7 @@ function useLabel() {
   if (wearable(key)) return key[0] === 'p' ? 'Call' : 'Wear';
   if (typeof key !== 'number') return 'Attack';
   if (waitFor(key)) return 'Wait ' + waitFor(key) + 's';
-  if (key === FRUIT) return 'Eat';
+  if (EATABLE.includes(key)) return 'Eat';
   if (key === RECALL) return 'Go home';
   if (key === WAYSTONE) return 'Waypoint';
   if (key === COMPASS) return 'Search';
@@ -12101,7 +12320,7 @@ function nearStation(id) {
   const px = Math.floor(player.x + PW / 2), py = Math.floor(player.y + PH / 2);
   for (let y = py - STATION_RANGE; y <= py + STATION_RANGE; y++)
     for (let x = px - STATION_RANGE; x <= px + STATION_RANGE; x++)
-      if (inside(x, y) ? world[idx(x, y)] === id : y < 0 && !!tree?.grown && id === PRINTER && treeRaw(x, y) === SPRINTER) return true;
+      if (inside(x, y) ? world[idx(x, y)] === id || (id === COOKPOT && world[idx(x, y)] === CAMPFIRE) : y < 0 && !!tree?.grown && id === PRINTER && treeRaw(x, y) === SPRINTER) return true;
   return false;
 }
 function cost(recipe) {
@@ -12125,7 +12344,7 @@ function blocker(r) {
   if (r.charm && player.charms.includes(r.charm)) return 'You have this';
   const missing = cost(r).filter(([id, n]) => (player.inv[id] || 0) < n);
   if (missing.length) return 'Missing ' + missing.map(([id, n]) => n - (player.inv[id] || 0) + ' ' + TILES[id].name.toLowerCase()).join(', ');
-  if (!nearStation(r.at)) return 'Stand near ' + (r.at === TABLE ? 'a crafting table' : r.at === PRINTER ? 'a 3D printer' : 'an anvil');
+  if (!nearStation(r.at)) return 'Stand near ' + (r.at === COOKPOT ? 'a cooking pot or campfire' : r.at === TABLE ? 'a crafting table' : r.at === PRINTER ? 'a 3D printer' : 'an anvil');
   return '';
 }
 function craft(r) {
@@ -12251,6 +12470,7 @@ const CATEGORIES = [
   ['weapons', 'Weapons', 'weapon sword blade fight attack damage combat ammo'],
   ['armor', 'Armor', 'armor armour defense defence protection clothing wear gear charm'],
   ['tools', 'Tools', 'tool pickaxe mining dig'],
+  ['food', 'Food', 'food meal cook eat stew roast'],
   ['potions', 'Potions', 'potion heal health drink brew'],
   ['travel', 'Travel', 'travel mount ride fly flight jetpack transport teleport'],
   ['stations', 'Stations', 'station furniture storage crafting'],
@@ -12261,6 +12481,8 @@ function categoryOf(r) {
   if (r.lure || HORN_IDS.includes(r.gives)) return 'summoning';
   if (r.mount || r.flight || [ROPE, RECALL, WAYSTONE, COMPASS].includes(r.gives)) return 'travel';
   if (r.piece || r.charm) return 'armor';
+  if (MEALS[r.gives]) return 'food';
+  if (r.gives === COOKPOT || r.gives === CAMPFIRE) return 'stations';
   if (r.sword || r.bow || r.wand || r.gives === ARROW || r.gives === BOMB) return 'weapons';
   if (r.pick || r.gives === BUCKET) return 'tools';
   if ([POTION, ORE_POTION, WARD_POTION, BREATH_POTION].includes(r.gives)) return 'potions';
@@ -12324,7 +12546,7 @@ function updateDepth() {
   $('hp').style.width = Math.max(0, player.hp) / maxHp() * 100 + '%';
   const frac = player.hp / maxHp(), low = player.hp > 0 && frac < .3 && !intro;
   $('lowHp').classList.toggle('on', low); $('lowHp').classList.toggle('crit', low && frac < .15);
-  const vitals = Math.ceil(player.hp) + ' HP · ' + player.gold + ' gold' + (player.pie ? ' · pie ' + Math.ceil(player.pie.left / 60) + 'm' : '');
+  const vitals = Math.ceil(player.hp) + ' HP · ' + player.gold + ' gold' + (player.pie ? ' · pie ' + Math.ceil(player.pie.left / 60) + 'm' : '') + (player.meal ? ' · fed ' + Math.ceil(player.meal.left / 60) + 'm' : '');
   if ($('vitalText').textContent !== vitals) $('vitalText').textContent = vitals;
   $('boss').style.display = boss ? 'block' : 'none';
   if (boss) { $('bossHp').style.width = Math.max(0, boss.hp) / boss.max * 100 + '%'; const calm = ['wake', 'rest', 'exposed', 'fallen', 'circle', 'rise', 'burrow', 'stalk'].includes(boss.state);
@@ -12368,7 +12590,7 @@ function widenBeds() {
 }
 function enterWorld() {
   if (tree?.grown && player.y < SPACE_Y && hits(player.x, player.y)) { const [x, y] = dockSpot(); player.x = x + 2.5 - PW / 2; player.y = y + 1 - PH - .001; } // a new rock drifted in where you stood
-  perches = []; player.softLand = player.y + PH < surface[Math.floor(player.x + PW / 2)] - 8; player.asleep = null; player.oreSight = player.ward = player.gills = player.under = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); scanTraps(); shedLeaves(); forgetArt(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); mountButton(); }
+  perches = []; player.softLand = player.y + PH < surface[Math.floor(player.x + PW / 2)] - 8; player.asleep = null; player.oreSight = player.ward = player.gills = player.under = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); stockFarm(); scanTraps(); shedLeaves(); forgetArt(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); mountButton(); }
 $('openMenu').onclick = openMenu;
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 // Up to three worlds. The character is saved on its own and travels between them.
@@ -12502,7 +12724,7 @@ $('filePick').onchange = async () => {
 const mapImage = document.createElement('canvas');
 mapImage.width = W; mapImage.height = H;
 const mapPen = mapImage.getContext('2d');
-const MAP_TILES = { [GRASS]: '#6f9440', [DIRT]: '#7d5a3a', [TRUNK]: '#6e5033', [LEAVES]: '#456332', [PLANK]: '#b0814c', [BEDROCK]: '#2a272c',
+const MAP_TILES = { [BERRY_BUSH]: '#6a74d8', [COOKPOT]: '#c8702c', [CAMPFIRE]: '#ff9a3a', [GRASS]: '#6f9440', [DIRT]: '#7d5a3a', [TRUNK]: '#6e5033', [LEAVES]: '#456332', [PLANK]: '#b0814c', [BEDROCK]: '#2a272c',
   [TABLE]: '#ffd27a', [ROPE]: '#b8955c', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [NOTICE]: '#eadcb4', [VAULT]: '#c8a0ff', [ROCK]: '#8a8294', [METORE]: '#8fe8ff', [HULL]: '#66709a', [PANEL]: '#232842', [PRINTER]: '#7affd0', [SPRINTER]: '#7affd0', [FUSER]: '#d08cff', [CONSOLE]: '#7affc0', [SLAMP]: '#cfefff', [TBARK]: '#6b4a2b', [TLEAF]: '#2f7a3a', [TROOT]: '#5a3a24', [TWALL]: '#2a1a0e', [TLAMP]: '#ffd070', [TSTAR]: '#6a74c8', [TSEED]: '#d6f25a', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [CBRICK]: '#4a5274', [CGATE]: '#e8c860', [SPIKES]: '#b8c0d0', [DARTER]: '#a04030', [VENT]: '#d06a2a', [BED]: '#d05050', [BED_END]: '#d05050', [ENCHANTER]: '#b48cff', [WATER]: '#3a78c8', [LAVA]: '#ff6a1a', [OBSIDIAN]: '#4a3a78' };
 function mapColor(x, y) {
   const t = y < 0 ? treeRaw(x, y) : world[idx(x, y)];
@@ -12989,6 +13211,10 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 55, notes: ['Food! Trees let fall apples, pears, peaches and cherries, and berry bushes grow on the grass.',
+    'Chickens, rabbits, pigs and sheep wander the surface. Sheep give wool, which beds are now made from.',
+    'Make a campfire or cooking pot and cook meals: they heal you at once and keep mending you for 2 to 5 minutes.',
+    'Your gold coins can no longer be sold to the trader.'] },
   { n: 54, notes: ['The waypoint stone now works anywhere, including high up and out in space.',
     'In worlds you already have, the old rocks left around the space station have drifted off, so the sky matches the newest layout.'] },
   { n: 53, notes: ['Exploring new ground is much smoother: the choppiness as you walked into unseen places is fixed.'] },
