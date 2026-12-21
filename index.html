@@ -217,6 +217,12 @@
   .slider output { width: 30px; text-align: right; color: #a89c82; font-size: 12px; }
   #panel textarea { box-sizing: border-box; width: 100%; height: 70px; margin-top: 8px; font: 16px ui-monospace, monospace;
     -webkit-user-select: text; user-select: text; }
+  #loading { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: #15110c; color: #e8dfcc; text-align: center; touch-action: none; }
+  #loading[hidden] { display: none; }
+  #loading strong { display: block; font: 700 34px Georgia, serif; letter-spacing: 3px; color: #fff0c0; margin-bottom: 18px; }
+  #loading .bar { width: min(260px, 70vw); height: 12px; border: 2px solid #5a4a30; border-radius: 8px; overflow: hidden; background: #221b12; margin: 0 auto 10px; }
+  #loading i { display: block; height: 100%; width: 0; background: linear-gradient(#a8d060, #6a9a38); transition: width .12s linear; }
+  #loading small { color: #a89c82; font-size: 13px; }
   #wiki { inset: 0; display: none; flex-direction: column; z-index: 3; background: #17140f; box-sizing: border-box; color: #e8dfcc;
     padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px) 0 calc(env(safe-area-inset-left) + 12px); }
   #wikiBar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -411,6 +417,7 @@
   <input id="wikiSearch" type="search" placeholder="Search the wiki" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Search the wiki">
   <div id="wikiBody"></div>
 </div>
+<div id="loading"><div><strong>Strataria</strong><div class="bar"><i id="loadFill"></i></div><small id="loadText">Loading</small></div></div>
 <div class="hud" id="looks">
   <div class="row"><strong>Your character</strong><button id="closeLooks">Done</button></div>
   <canvas id="preview" width="160" height="170"></canvas>
@@ -564,8 +571,20 @@ const TILES = [
   { name: 'Scout core', solid: false, time: Infinity, gives: 0 },
   { name: '3D printer', solid: false, time: .8, gives: PRINTER },
   { name: 'Station printer', solid: false, time: Infinity, gives: 0 },
-  { name: 'Fusion forge', solid: false, time: .8, gives: FUSER }
+  { name: 'Fusion forge', solid: false, time: .8, gives: FUSER },
+  // Background walls sit behind everything else, in a layer of their own.
+  { name: 'Timber backwall', solid: false, time: .35, gives: 0 },
+  { name: 'Stone backwall', solid: false, time: .45, gives: 0 },
+  { name: 'Brick backwall', solid: false, time: .45, gives: 0 },
+  { name: 'Window', solid: false, time: .3, gives: 0 },
+  // Items that call a surface event.
+  { name: 'War drum', solid: false, time: Infinity, gives: 0 },
+  { name: 'Grudge root', solid: false, time: Infinity, gives: 0 },
+  { name: 'Royal jelly', solid: false, time: Infinity, gives: 0 },
+  { name: 'Frozen idol', solid: false, time: Infinity, gives: 0 }
 ];
+const BACKS = [0, 1, 2, 3].map(i => TILES.length - 8 + i);
+const HORNS = { brutes: TILES.length - 4, revenge: TILES.length - 3, bees: TILES.length - 2, sasquatch: TILES.length - 1 }, HORN_IDS = Object.values(HORNS);
 // Building pieces are slimmer than blocks. Boxes are [left, top, width, height] within a tile.
 const STEP_R = [[0, .5, 1, .5], [.5, 0, .5, .5]], STEP_L = [[0, .5, 1, .5], [0, 0, .5, .5]];
 const FULL = [[0, 0, 1, 1]], THIN = [[.35, 0, .3, 1]];
@@ -585,8 +604,8 @@ function cooling(key) {
 }
 const ORE_COLORS = { [COPPER]: '#d4804a', [TIN]: '#cfd8d6', [IRON]: '#c9a58c' };
 for (let id = SILVER; id <= VOID; id++) ORE_COLORS[id] = TILES[id].color;
-const ITEMS = [FRUIT, POTION, RECALL, WAYSTONE, COMPASS, ROPE, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET, ORE_POTION, WARD_POTION, BREATH_POTION, ARROW, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS, COIN, ...LURE_IDS, METEOR, ALLOY, CORE, PRINTER, FUSER];
-const PLACEABLE = [ROPE, DIRT, STONE, PLANK, ...PIECES, TABLE, ANVIL, ENCHANTER, PRINTER, FUSER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN];
+const ITEMS = [FRUIT, POTION, RECALL, WAYSTONE, COMPASS, ROPE, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET, ORE_POTION, WARD_POTION, BREATH_POTION, ARROW, DIRT, STONE, PLANK, ...BACKS, ...HORN_IDS, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS, COIN, ...LURE_IDS, METEOR, ALLOY, CORE, PRINTER, FUSER];
+const PLACEABLE = [ROPE, DIRT, STONE, PLANK, ...BACKS, ...PIECES, TABLE, ANVIL, ENCHANTER, PRINTER, FUSER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN];
 // Best pickaxe is used automatically. Order matters: saves store the position in this list.
 const PICKS = [
   { name: 'Wooden pickaxe', tier: 0, speed: 1, reach: 4.5, color: '#8a6439' },
@@ -639,6 +658,14 @@ const RECIPES = [
   { gives: STAIR_R, count: 4, at: TABLE, grid: put([PLANK, 3]) },
   { gives: ROOF_R, count: 4, at: TABLE, grid: put([PLANK, 3]) },
   { gives: BED, at: TABLE, grid: put([PLANK, 8], [GEL, 6]) },
+  { gives: BACKS[0], count: 6, at: TABLE, grid: put([PLANK, 2]) },
+  { gives: BACKS[1], count: 6, at: TABLE, grid: put([STONE, 2]) },
+  { gives: BACKS[2], count: 6, at: TABLE, grid: put([STONE, 3], [DIRT, 2]) },
+  { gives: BACKS[3], count: 2, at: TABLE, grid: put([PLANK, 1], [STONE, 1], [GEL, 1]) },
+  { gives: HORNS.brutes, at: PRINTER, grid: put([METEOR, 6], [HIDE, 12]) },
+  { gives: HORNS.revenge, at: PRINTER, grid: put([METEOR, 8], [PLANK, 30], [HIDE, 8]) },
+  { gives: HORNS.bees, at: PRINTER, grid: put([METEOR, 8], [FRUIT, 12], [SAC, 10]) },
+  { gives: HORNS.sasquatch, at: PRINTER, grid: put([METEOR, 10], [SNOW, 20], [SHARD, 10]) },
   { gives: POTION, at: TABLE, grid: put([FRUIT, 4], [GEL, 2]) },
   { gives: RECALL, at: TABLE, grid: put([STONE, 10], [COPPER, 6], [GEL, 4]) },
   { gives: ROPE, count: 12, at: TABLE, grid: put([PLANK, 3], [GEL, 1]) },
@@ -876,7 +903,7 @@ const LAYERS = [
 const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 
 // ---------- State ----------
-let world, explored, surface, seed;
+let world, explored, surface, seed, backs;
 const player = { temper: { weapon: 0, armor: 0 }, x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, sword: 0, hp: MAX_HP, vigor: 0,
   uniques: [], equip: '', slots: ['s:', 'pick', DIRT, STONE, PLANK], hand: 0, pieces: [], dressed: { head: 0, body: 0, feet: 0 }, fused: [], look: {}, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', mounts: [], mount: '', riding: false, hovering: false, charms: [], worn: [], pets: [], pet: '', questsDone: 0, gearEnch: {}, ench: { weapon: '', tool: '', body: '' },
   mana: MAX_MANA, waits: {}, walked: 0, squash: 0, run: 0, early: 0, jumping: false, jumpTime: 0, dash: 0, dashWay: 0, dashRest: 0, airDash: true, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
@@ -1318,6 +1345,7 @@ function generate(newSeed) {
   const rand = rng(seed), hill = noise2(seed), cave = noise2(seed + 1), big = noise2(seed + 2);
   world = new Uint8Array(W * H);
   explored = new Uint8Array(W * H);
+  backs = new Uint8Array(W * H);
   surface = new Uint8Array(W);
   const hills = bigHills();
   for (let x = 0; x < W; x++) {
@@ -2458,7 +2486,7 @@ function skyChunk(cx, cy) {
     if (y < SPACE_Y ? t || inStation(x, y) : t) (y < SPACE_Y ? drawSpaceTile : drawTreeTile)(g, t, x, y, i * 16, j * 16);
   }
   chunks.set(key, c);
-  if (chunks.size > 36) chunks.delete(chunks.keys().next().value); // iOS limits canvas memory
+  if (chunks.size > 40) chunks.delete(chunks.keys().next().value); // iOS limits canvas memory
   return c;
 }
 function drawSpace() {
@@ -3323,13 +3351,353 @@ function buildHollow() {
   for (const x of [a.left + 1, a.right - 2]) for (let y = a.floor - 3; y < a.floor; y++) set(x, y, RUNE);
 }
 
+// ---------- Raids and special events ----------
+// Four attacks on the surface. One may come on any day; each can also be called with its own printed item.
+const SIEGES = {
+  brutes: { name: 'Brute Invasion', warn: 'War drums in the distance. Brutes are coming!', open: () => true },
+  revenge: { name: 'The Rootbound’s Revenge', warn: 'The ground splits with old roots. Something remembers you.', open: () => bossDead },
+  bees: { name: 'Queen Bee Bonanza', warn: 'A humming fills the air. The hive is coming!', open: () => bossDead },
+  sasquatch: { name: 'Sasquatch Strike', warn: 'The air turns bitter cold. A blizzard is rolling in!', open: () => bossDead && felled.length > 0 }
+};
+const SIEGE_CHANCE = .3, BRUTE_WAVES = 5, BEE_WAVES = 3;
+let siege = null, siegeDay = 0, honey = [];
+const openSky = () => player.y > 0 && player.y + PH < surface[Math.floor(player.x + PW / 2)] + 5;
+const threat = () => 1 + .18 * bossesDown();
+const bite = base => Math.round(base * (1 + .1 * bossesDown()));
+// The ground a creature would stand on in this column. Roofs well above the land are ignored.
+function floorAt(x) {
+  const col = Math.max(1, Math.min(W - 2, Math.floor(x)));
+  let y = Math.max(0, surface[col] - 3);
+  while (y < H - 3 && !solidAt(col, y)) y++;
+  return y;
+}
+function startSiege(kind, summoned) {
+  siege = { kind, summoned: !!summoned, wave: 0, timer: summoned ? 2.5 : 8, queue: [], spawnWait: 0, x0: player.x, age: 0, boss: false };
+  siegeDay = day; mining = null; player.recall = null;
+  toast(SIEGES[kind].warn); sfx.roar(); changed();
+}
+function endSiege(text) {
+  if (!siege) return;
+  const bossHere = boss?.siege;
+  siege = null; mobs = mobs.filter(m => !m.siege);
+  if (bossHere) { boss = null; hazards = []; }
+  if (text) toast(text);
+  changed();
+}
+function useHorn(id) {
+  const kind = Object.keys(HORNS).find(k => HORNS[k] === id);
+  if (!kind || !(player.inv[id] > 0)) return;
+  if (boss || raid || siege) { toast('Not while something hunts you'); return; }
+  if (!openSky()) { toast('Take it up to the surface'); return; }
+  startSiege(kind, true);
+}
+function siegeMob(kind, side, strong, big) {
+  const k = KINDS[kind];
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const way = attempt % 2 ? -side : side, x = Math.floor(player.x) + way * (10 + Math.floor(Math.random() * 7));
+    if (x < 2 || x >= W - 3) continue;
+    const size = big ? 1.5 : 1, w = k.w * size, h = k.h * size;
+    const top = (k.flies ? Math.max(1, floorAt(x) - 6 - Math.random() * 3) : floorAt(x) - h) - .01;
+    if (hits(x + .05, top, w, h, undefined, true) || sheltered(x, Math.floor(top))) continue;
+    const m = makeMob(kind, x + .05, top, true);
+    m.siege = true; m.w = w; m.h = h;
+    m.hp = m.maxHp = Math.round(k.hp * toughness() * threat() * strong.hp * (big ? 4 : 1));
+    m.damage = Math.round(bite(k.damage) * strong.hit * (big ? 1.3 : 1));
+    m.gold = Math.round(k.gold * strong.gold * (big ? 8 : 1));
+    m.quick = strong.quick || 1;
+    mobs.push(m); burst(x + .5, top + h / 2, m.tint, 10, 4);
+    return true;
+  }
+  return false;
+}
+const waveStrength = w => ({ hp: 1 + .32 * (w - 1), hit: 1 + .12 * (w - 1), gold: 1 + .3 * (w - 1), quick: 1 + .04 * (w - 1) });
+function nextWave() {
+  const s = siege;
+  s.wave++; s.spawnWait = 0;
+  if (s.kind === 'brutes') {
+    s.queue = Array(2 + s.wave).fill('brute');
+    if (s.wave === BRUTE_WAVES) s.queue.push('chief');
+    toast('Wave ' + s.wave + ' of ' + BRUTE_WAVES);
+  } else {
+    s.queue = Array([0, 4, 6, 3][s.wave]).fill('bee');
+    toast(s.wave === BEE_WAVES ? 'Wave 3 of 3. The queen is coming!' : 'Wave ' + s.wave + ' of ' + BEE_WAVES);
+    if (s.wave === BEE_WAVES) { wakeSiegeBoss('queen'); s.boss = true; }
+  }
+  sfx.roar();
+}
+function updateSiege(dt) {
+  updateHoney(dt);
+  if (!siege) { maybeSiege(); return; }
+  const s = siege, px = player.x + PW / 2;
+  if (player.y > floorAt(px) + 16 || player.y < -1 || Math.abs(player.x - s.x0) > 80) { endSiege('The attack loses track of you' + (s.summoned ? '. Your item is kept' : '')); return; }
+  if (s.timer > 0) { s.timer -= dt; return; }
+  s.age += dt;
+  const alive = mobs.filter(m => m.siege);
+  for (const m of alive) if (Math.abs(m.x - player.x) > 34) mobs.splice(mobs.indexOf(m), 1), s.queue.push(m.w > KINDS[m.kind].w ? 'chief' : m.kind); // fallen too far behind: comes round again
+  if (s.kind === 'revenge') { if (!s.boss) { wakeSiegeBoss('revenge'); s.boss = true; } return; }
+  if (s.kind === 'sasquatch') {
+    if (!s.boss && s.age > 9) { wakeSiegeBoss('sasquatch'); s.boss = true; }
+    if ((s.spawnWait -= dt) <= 0) {
+      s.spawnWait = 4.5;
+      if (alive.length < (s.boss ? 3 : 4)) siegeMob(['yeti', 'snowman', 'frostling'][Math.floor(Math.random() * 3)], Math.random() < .5 ? -1 : 1, { hp: 1, hit: 1, gold: 1 });
+    }
+    return;
+  }
+  if (!s.wave) { nextWave(); return; }
+  if (s.queue.length) {
+    if (alive.length < 5 && (s.spawnWait -= dt) <= 0) {
+      const next = s.queue[0], kind = next === 'chief' ? 'brute' : next;
+      if (siegeMob(kind, Math.random() < .5 ? -1 : 1, waveStrength(s.wave), next === 'chief')) s.queue.shift();
+      s.spawnWait = 1.1;
+    }
+  } else if (!alive.length && !s.boss) {
+    if (s.wave >= BRUTE_WAVES && s.kind === 'brutes') { winSiege(player.x + PW / 2, player.y); return; }
+    s.timer = 4; nextWave();
+  }
+}
+// One may arrive on any day from the third, at a time set by the world and the day, if you are out in the open.
+function maybeSiege() {
+  if (day < 3 || day - siegeDay < 2 || boss || raid || player.asleep || !openSky()) return;
+  const roll = rng(seed + day * 977 + 5), chance = roll(), at = 40 + roll() * (CYCLE - 180), pick = roll();
+  if (chance > SIEGE_CHANCE || clock < at || clock > at + 90) return;
+  const list = Object.keys(SIEGES).filter(k => SIEGES[k].open());
+  startSiege(list[Math.floor(pick * list.length)], false);
+}
+function winSiege(x, y) {
+  const s = siege;
+  if (!s) return;
+  const b = bossesDown(), give = (id, n) => { player.inv[id] = (player.inv[id] || 0) + n; };
+  if (s.summoned && player.inv[HORNS[s.kind]] > 0) player.inv[HORNS[s.kind]]--;
+  const prizes = {
+    brutes: { gold: 120 + 35 * b, mats: [[HIDE, 12], [FANG, 8], [POTION, 3]], gear: [['a:body:7', 'c:tusk', 'a:head:7'], .5] },
+    revenge: { gold: 160 + 40 * b, mats: [[PLANK, 50], [HIDE, 10], [ESSENCE, 6]], gear: [['c:tooth', 'a:body:4', 'u:thorn'], .7] },
+    bees: { gold: 160 + 40 * b, mats: [[FRUIT, 14], [SAC, 12], [POTION, 4]], gear: [['u:venom', 'c:coin', 'p:dew'], .65] },
+    sasquatch: { gold: 220 + 50 * b, mats: [[HIDE, 16], [SHARD, 14], [SNOW, 30]], gear: [['u:frost', 'c:tundra', 'f:silver'], .85] }
+  }[s.kind];
+  for (const [id, n] of prizes.mats) give(id, n);
+  const [list, chance] = prizes.gear, fits = list.filter(k => petsOpen() || !k.startsWith('p:'));
+  if (Math.random() < chance) { const k = fits[Math.floor(Math.random() * fits.length)]; drops.push({ x, y, vy: -10, gear: k, ench: Math.random() < .5 ? rollEnchant(k, Math.random) : '', age: 0 }); }
+  spill(x, y, 8, Math.round(prizes.gold / 8), 4);
+  const name = SIEGES[s.kind].name, got = prizes.mats.map(([id, n]) => n + ' ' + TILES[id].name.toLowerCase()).join(', ');
+  siege = null; mobs = mobs.filter(m => !m.siege);
+  toast(name + ' is beaten. You take ' + got); sfx.roar(); updateHotbar(); saveNow(); changed();
+}
+
+// The three leaders.
+function wakeSiegeBoss(kind) {
+  const side = Math.random() < .5 ? -1 : 1, x = Math.max(4, Math.min(W - 8, player.x + side * 9));
+  const spec = { revenge: ['The Rootbound, Avenger', 850, 3, 3.6], sasquatch: ['The Supreme Sasquatch', 1100, 3.2, 4.4], queen: ['The Queen Bee', 850, 3.4, 2.6] }[kind];
+  const [name, base, w, h] = spec, hp = Math.round(base * threat()), flies = kind === 'queen';
+  boss = { kind, key: kind === 'sasquatch' ? 'tundra' : kind === 'queen' ? 'honey' : 'root', siege: true, name, max: hp, hp, w, h,
+    x, y: flies ? Math.max(1, floorAt(x) - 12) : floorAt(x + w / 2) - h, vx: 0, vy: 0, state: 'wake', time: 1.8, step: 0, flash: 0, left: side > 0 };
+  hazards = []; mining = null;
+  toast(name + (kind === 'revenge' ? ' claws up out of the earth, clad in iron' : ' arrives!')); sfx.roar(); changed();
+}
+const siegeShare = () => boss.state === 'exposed' ? 1 : boss.kind === 'revenge' ? (boss.hp > boss.max / 2 ? .35 : .6) : boss.kind === 'sasquatch' ? .55 : .65;
+const lob = (type, x, y, tx, ty, time, delay) => hazards.push({ type, x, y, vx: (tx - x) / time, vy: (ty - y) / time - 8 * time, t: -delay });
+function siegeMove() {
+  const b = boss, px = player.x + PW / 2, py = player.y + PH / 2, cx = b.x + b.w / 2, rage = b.hp < b.max / 2;
+  const moves = b.kind === 'queen' ? ['honey', 'dive', 'honey', 'swarm'] : b.kind === 'revenge' ? ['roots', 'leap', 'seeds', 'charge'] : ['snow', 'leap', 'charge', 'slam'];
+  const move = moves[b.step++ % moves.length];
+  b.mark = null; b.state = move;
+  b.move = { honey: 'Honey spit', dive: 'Sting dive', swarm: 'Call the hive', roots: 'Root spears', seeds: 'Seed storm', leap: 'Great leap', charge: 'Rampage', snow: 'Boulder throw', slam: 'Ground pound' }[move];
+  if (move === 'honey') {
+    for (let i = 0; i < (rage ? 5 : 3); i++) lob('honey', cx, b.y + b.h * .8, px + (i - (rage ? 2 : 1)) * 2.6, floorAt(px), .9, .45 + i * .18);
+    sfx.spit(); b.time = 2;
+  } else if (move === 'swarm') {
+    for (let i = 0; i < 2; i++) if (mobs.filter(m => m.siege).length < 4) siegeMob('bee', i ? 1 : -1, waveStrength(2));
+    b.time = 1.4;
+  } else if (move === 'dive') {
+    b.state = 'aim'; b.time = rage ? .55 : .8; b.tx = px; b.ty = py;
+    b.mark = { kind: 'line', x: cx, y: b.y + b.h / 2, to: [px, py] };
+  } else if (move === 'roots') {
+    (rage ? [0, -3, 3, -6, 6, -9, 9] : [0, -3, 3, -7, 7]).forEach((o, i) => { const x = Math.floor(px + o); hazards.push({ type: 'spike', x, floor: floorAt(x), dmg: bite(22), t: -(i ? 1.1 : .85) }); });
+    b.time = 1.9;
+  } else if (move === 'seeds') {
+    for (const o of rage ? [-8, -5, -2, 1, 4, 7] : [-5, 0, 5]) lob('seed', cx, b.y + .5, px + o, floorAt(px + o), 1.1, .45);
+    sfx.spit(); b.time = 2.1;
+  } else if (move === 'snow') {
+    for (let i = 0; i < (rage ? 4 : 3); i++) lob('snowball', cx, b.y + .6, px + (i - 1) * 3, py, .85, .5 + i * .25);
+    b.time = 2.2;
+  } else if (move === 'slam') {
+    b.state = 'windup'; b.time = rage ? .6 : .85; b.mark = { kind: 'spot', x: cx, y: floorAt(cx), r: 3 };
+  } else if (move === 'leap') {
+    b.state = 'crouch'; b.time = rage ? .45 : .7; b.tx = px;
+    b.mark = { kind: 'spot', x: px, y: floorAt(px), r: b.w / 2 };
+  } else {
+    b.state = 'aim'; b.time = rage ? .6 : .85; b.way = Math.sign(px - cx) || 1; b.left = b.way < 0;
+    b.mark = { kind: 'lane', x: b.way > 0 ? cx : cx - 13, y: floorAt(cx), w: 13, h: b.h * .7 };
+  }
+}
+function updateSiegeBoss(dt) {
+  const b = boss, px = player.x + PW / 2, py = player.y + PH / 2, rage = b.hp < b.max / 2;
+  let cx = b.x + b.w / 2;
+  b.time -= dt;
+  const clampX = () => { b.x = Math.max(1, Math.min(W - 2 - b.w, b.x)); cx = b.x + b.w / 2; };
+  const rest = () => { b.state = 'rest'; b.time = rage ? .6 : 1.1; b.mark = null; };
+  if (b.kind === 'queen') {
+    const glide = (tx, ty, rate) => { b.x += (tx - b.x - b.w / 2) * Math.min(1, rate * dt); b.y += (ty - b.y - b.h / 2) * Math.min(1, rate * dt); clampX(); };
+    if (b.state === 'dash') {
+      b.x += b.vx * dt; b.y += b.vy * dt; clampX();
+      if (b.time <= 0 || solidAt(Math.floor(cx), Math.floor(b.y + b.h))) { b.state = 'exposed'; b.time = 1.8; }
+    } else if (b.state === 'exposed') { if (b.time <= 0) rest(); }
+    else {
+      if (b.state !== 'aim') glide(px + Math.sin(performance.now() / 700) * 6, Math.min(py - 4.5, floorAt(px) - 6) + Math.sin(performance.now() / 260), 1.5);
+      if (b.time <= 0) {
+        if (b.state === 'rest') siegeMove();
+        else if (b.state === 'aim') { const dx = b.tx - cx, dy = b.ty - b.y - b.h / 2, d = Math.hypot(dx, dy) || 1; b.vx = dx / d * 14; b.vy = dy / d * 14; b.state = 'dash'; b.time = Math.min(1.1, d / 14 + .2); b.mark = null; }
+        else rest();
+      }
+    }
+    b.left = px < cx;
+    if (b.state !== 'exposed' && b.state !== 'wake' && touches(b.x + .3, b.y + .3, b.w - .6, b.h - .6)) hurt(bite(18), awayFrom(cx));
+    return;
+  }
+  // the two that walk
+  if (b.state === 'leap') {
+    b.vy += GRAVITY * dt; b.x += b.vx * dt; clampX(); b.y += b.vy * dt;
+    const floor = floorAt(cx) - b.h;
+    if (b.vy > 0 && b.y >= floor) {
+      b.y = floor; b.vy = b.vx = 0; b.state = 'exposed'; b.time = 2; b.mark = null; sfx.slam(); jolt(6);
+      for (const dir of [-1, 1]) hazards.push({ type: 'wave', x: cx + dir * b.w / 2, dir, t: 0, floor: floorAt(cx), l: cx - 14, r: cx + 14 });
+    }
+  } else {
+    b.y += (floorAt(cx) - b.h - b.y) * Math.min(1, 9 * dt);
+    if (b.state === 'dash') {
+      b.x += b.way * (rage ? 15 : 12) * dt; clampX();
+      if (Math.random() < dt * 30) burst(cx, b.y + b.h, b.kind === 'sasquatch' ? '#eef6ff' : '#8a6a40', 2, 3);
+      if (b.time <= 0) { b.state = 'exposed'; b.time = 1.7; }
+    } else if (b.state === 'rest') {
+      const way = Math.sign(px - cx);
+      if (Math.abs(px - cx) > 2.5) { b.x += way * (rage ? 3.6 : 2.4) * dt; clampX(); }
+      b.left = way < 0;
+      if (b.time <= 0) siegeMove();
+    } else if (b.time <= 0) {
+      if (b.state === 'crouch') { b.state = 'leap'; b.vy = -15; b.vx = Math.max(-13, Math.min(13, (b.tx - cx) / .94)); b.time = 9; sfx.jump(); }
+      else if (b.state === 'aim') { b.state = 'dash'; b.time = 1; b.mark = null; sfx.roar(); }
+      else if (b.state === 'windup') {
+        const floor = floorAt(cx); sfx.slam(); jolt(8); b.mark = null;
+        for (const dir of [-1, 1]) for (const later of rage ? [0, -.45] : [0]) hazards.push({ type: 'wave', x: cx + dir * b.w / 2, dir, t: later, floor, l: cx - 16, r: cx + 16 });
+        if (touches(cx - 3, floor - 2, 6, 2)) hurt(bite(24), awayFrom(cx));
+        b.state = 'exposed'; b.time = 1.6;
+      } else rest();
+    }
+  }
+  if (b.state !== 'exposed' && b.state !== 'wake' && touches(b.x + .3, b.y + .3, b.w - .6, b.h - .3)) hurt(bite(b.state === 'dash' ? 24 : 16), awayFrom(cx));
+}
+// Spat honey and thrown snow. Honey that misses lies where it lands for a while.
+function updateLob(h, dt) {
+  if (h.t < 0) return;
+  h.vy += 16 * dt;
+  const ox = h.x, oy = h.y;
+  h.x += h.vx * dt; h.y += h.vy * dt;
+  const sweet = h.type === 'honey';
+  if (touches(h.x - .3, h.y - .3, .6, .6)) { hurt(bite(sweet ? 12 : 18), awayFrom(h.x)); player.slow = Math.max(player.slow, sweet ? 2 : 1); h.done = true; }
+  else if (solidAt(Math.floor(h.x), Math.floor(h.y))) {
+    h.done = true;
+    burst(ox, oy, sweet ? '#ffc830' : '#eef6ff', 10, 3);
+    if (sweet) {
+      const x = Math.floor(ox);
+      let y = Math.floor(oy);
+      while (y < H - 2 && !solidAt(x, y + 1)) y++;
+      if (!solidAt(x, y)) { const old = honey.find(p => p.x === x && p.y === y); if (old) old.t = 15; else honey.push({ x, y, t: 15 }); }
+    }
+  } else if (h.t > 4) h.done = true;
+}
+function updateHoney(dt) {
+  for (const p of honey) {
+    p.t -= dt;
+    if (player.x < p.x + 1 && player.x + PW > p.x && player.y < p.y + 1.05 && player.y + PH > p.y + .2) player.slow = Math.max(player.slow, .12);
+  }
+  honey = honey.filter(p => p.t > 0 && !solidAt(p.x, p.y));
+}
+function drawHoney() {
+  const now = performance.now();
+  for (const p of honey) {
+    const x = p.x * TS - camX, y = p.y * TS - camY;
+    if (x < -TS || y < -TS || x > width || y > height) continue;
+    ctx.globalAlpha = Math.min(1, p.t / 2) * .92;
+    ctx.fillStyle = '#e09a10'; ctx.beginPath(); ctx.moveTo(x, y + TS);
+    ctx.lineTo(x, y + TS * .42);
+    for (let i = 0; i <= 4; i++) ctx.lineTo(x + TS * i / 4, y + TS * (.3 + .07 * Math.sin(now / 420 + i * 1.7 + p.x)));
+    ctx.lineTo(x + TS, y + TS); ctx.fill();
+    ctx.fillStyle = '#ffc830'; ctx.fillRect(x + TS * .08, y + TS * .46, TS * .84, TS * .34);
+    ctx.fillStyle = '#fff0a0'; ctx.fillRect(x + TS * .18, y + TS * .5, TS * .22, TS * .1); ctx.fillRect(x + TS * .62, y + TS * .66, TS * .1, TS * .08);
+    ctx.globalAlpha = 1;
+  }
+}
+function drawBlizzard() {
+  if (siege?.kind !== 'sasquatch' || !openSky()) return;
+  const now = performance.now() / 1000, strength = Math.min(1, siege.age / 3 + .25);
+  ctx.fillStyle = 'rgba(205,225,245,' + (.2 * strength).toFixed(3) + ')'; ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 110; i++) {
+    const a = lump(i * 131 + 7), c = lump(i * 317 + 3), deep = .4 + lump(i * 71) * .6;
+    const x = ((a * (width + 40) - now * 420 * deep - camX * deep) % (width + 40) + width + 40) % (width + 40) - 20;
+    const y = ((c * (height + 40) + now * 130 * deep + Math.sin(now * 3 + i) * 10 - camY * deep) % (height + 40) + height + 40) % (height + 40) - 20;
+    ctx.globalAlpha = strength * (.35 + .55 * deep);
+    ctx.fillRect(x, y, 2 + deep * (i % 9 ? 2 : 14), 1.5 + deep * 2);
+  }
+  ctx.globalAlpha = 1;
+}
+function paintQueen(state, now) {
+  const flap = Math.floor(now / 60) % 2 ? -6 : 0, rest = state === 'exposed';
+  const wing = 'rgba(225,240,255,.75)';
+  Qe(wing, -6, -34 + (rest ? 8 : flap), 9, 14); Qe(wing, 8, -36 + (rest ? 9 : flap), 8, 12);
+  Qp('#f0ead8', [[-24, -10], [-33, -4], [-22, -6]]); // sting
+  Qb('#f0b428', -13, -15, 13, 11);
+  for (const x of [-20, -13, -6]) Ql('#2a1d12', x, -24, x - 2, -7, 3);
+  Qb('#6a4a1c', 3, -18, 8, 8);
+  for (const x of [-2, 4, 9]) Ql('#2a1d12', x, -12, x + 3, -2, 2);
+  Qb('#e8a820', 14, -22, 9, 9);
+  Qe('#2a0e18', 17, -23, 3, 4); Q('#ff5a5a', 17, -25, 2, 2);
+  Ql('#2a1d12', 13, -30, 10, -39, 1.5); Ql('#2a1d12', 18, -30, 22, -38, 1.5);
+  Qp('#ffd94a', [[8, -29], [8, -37], [11, -33], [14, -39], [17, -33], [20, -37], [20, -29]]); Q('#ff6a8a', 13, -32, 3, 3);
+}
+function paintSasquatch(state, now) {
+  const up = state === 'windup', low = state === 'crouch' || state === 'exposed' ? 4 : 0, run = state === 'dash' || state === 'rest' ? Math.round(sin(now / (state === 'dash' ? 60 : 160)) * 3) : 0;
+  const fur = '#6a4a34', dark = '#46301f', skin = '#a87860';
+  Qb(dark, -8 - run, -8, 6, 9); Qb(dark, 8 + run, -8, 6, 9);
+  Q('#2a1c12', -15 - run, -3, 12, 4); Q('#2a1c12', 3 + run, -3, 12, 4);
+  Qb(fur, 0, -25 + low, 15, 15);
+  Qe('#8a6a50', 3, -22 + low, 7, 9);
+  for (const dir of [-1, 1]) {
+    const hy = up ? -52 : -12 + low, hx = dir * (up ? 17 : 20);
+    Ql(dark, dir * 11, -34 + low, hx, hy, 9); Ql(fur, dir * 11, -35 + low, hx, hy - 1, 6); Qb(skin, hx, hy + 2, 5, 5);
+  }
+  Qb(fur, 2, -41 + low, 9, 9);
+  Qp(dark, [[-6, -46 + low], [-2, -53 + low], [2, -47 + low], [6, -54 + low], [10, -45 + low]]);
+  Qe(skin, 5, -39 + low, 6, 5);
+  for (const x of [2, 8]) { Q('#1a100a', x, -42 + low, 3, 2); Q(state === 'exposed' ? '#8fd8ff' : '#ff5a3a', x + 1, -42 + low, 1, 1); }
+  Q('#2a140e', 2, -37 + low, 8, state === 'aim' || up ? 4 : 2); Q('#f4efe0', 3, -37 + low, 1, 2); Q('#f4efe0', 8, -37 + low, 1, 2);
+  for (const [x, y] of [[-10, -33], [9, -30], [-4, -14], [-9, -22]]) Qe('#eef6ff', x, y + low, 2, 1);
+}
+function paintAvenger(state, now) {
+  paintRoot(state, now);
+  const drop = state === 'crouch' ? 5 : 0;
+  if (boss.hp > boss.max / 2) { // iron plates, which crack off when it is half beaten
+    for (const [x, y, w, h] of [[-12, -34, 10, 9], [2, -34, 10, 9], [-8, -23, 16, 8], [-12, -49, 9, 6], [3, -49, 9, 6]]) {
+      Q('#2e3440', x - 1, y - 1 + drop, w + 2, h + 2); Q('#8a94a8', x, y + drop, w, h); Q('#c8d0e0', x, y + drop, w, 2); Q('#3a4050', x + 2, y + 3 + drop, 2, 2); Q('#3a4050', x + w - 4, y + 3 + drop, 2, 2);
+    }
+    for (const x of [-9, -3, 3, 9]) Qp('#c8d0e0', [[x - 2, -52 + drop], [x, -59 + drop], [x + 2, -52 + drop]]);
+  }
+  for (const x of [-6, 4]) { Q('#ff3a2a', x, -43 + drop, 4, 2); Q('#5a0a08', x + (x < 0 ? 0 : 1), -46 + drop, 3, 1); }
+}
+function drawSiegeBoss(X, Y) {
+  const b = boss, x = X(b.x + b.w / 2), y = Y(b.y + b.h), now = performance.now();
+  if (b.kind === 'revenge') { rageGlow(x, y - b.h * TS / 2, b.w * TS * 1.5); bigStamp(() => paintAvenger(b.state === 'dash' || b.state === 'aim' ? 'crouch' : b.state, now), x, y, false, b.flash > 0, 1.1); }
+  else if (b.kind === 'sasquatch') bigStamp(() => paintSasquatch(b.state, now), x, y, b.left, b.flash > 0, 1);
+  else bigStamp(() => paintQueen(b.state, now), x, y + TS * .2, b.left, b.flash > 0, 1.1);
+  if (b.state === 'windup' || b.state === 'aim') { ctx.fillStyle = '#ff5a4a'; ctx.font = 'bold ' + Math.round(TS * 1.2) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('!', x, Y(b.y) - TS * .8); }
+}
+
 // ---------- Days, home, raids and the trader ----------
 const DAY = 360, NIGHT = 240, CYCLE = DAY + NIGHT;
 const RAID_CHANCE = .3, BATTER = { [STONE_WALL]: 16 };
 const isNight = () => clock >= DAY;
 // 0 in daylight, 1 deep in the night, easing over a minute at either end of the day.
 const darkness = () => clock >= CYCLE - 60 ? 1 - smooth((clock - CYCLE + 60) / 60) : smooth((clock - DAY + 40) / 60);
-function resetTime() { clock = 30; day = 1; home = null; mark = null; bombs = []; raid = null; raidDay = 0; sold = []; bought = []; trader = null; }
+function resetTime() { clock = 30; day = 1; home = null; mark = null; bombs = []; raid = null; raidDay = 0; sold = []; bought = []; trader = null; siege = null; siegeDay = 0; honey = []; }
 
 function tickTime(dt) {
   const was = isNight();
@@ -3337,6 +3705,7 @@ function tickTime(dt) {
   if (clock >= CYCLE) { clock -= CYCLE; day++; bought = []; if (raid) endRaid('Dawn breaks and the raiders flee'); else toast('Day ' + day); }
   if (!was && isNight()) { trader = null; toast('Night falls'); maybeRaid(); }
   updateRaid(dt);
+  updateSiege(dt);
   updateTrader(dt);
   updatePip(dt);
   updateBruna(dt);
@@ -3350,7 +3719,7 @@ const nearHome = far => homeStands() && Math.hypot(player.x - home.x, player.y -
 
 // Raids are rare, never on the first night, and only come for a home at the surface while you are there.
 function maybeRaid() {
-  if (day < 2 || day - raidDay < 2 || !nearHome(30) || home.y > surface[home.x] + 3 || Math.random() > RAID_CHANCE) return;
+  if (siege || day < 2 || day - raidDay < 2 || !nearHome(30) || home.y > surface[home.x] + 3 || Math.random() > RAID_CHANCE) return;
   startRaid();
 }
 function startRaid() {
@@ -3636,7 +4005,7 @@ function settle() {
   player.fallTop = player.y; player.hurtFor = 1.5;
   mobs = []; drops = []; spawnTimer = 6;
   if (boss) leaveBoss(); // a summoned one that you lose to gives its item back
-  boss = null; hazards = []; shots = []; spellBits = []; bolts = []; player.slow = 0; petBody = null;
+  boss = null; hazards = []; shots = []; spellBits = []; bolts = []; player.slow = 0; petBody = null; honey = [];
 }
 
 // ---------- Save and load ----------
@@ -3660,7 +4029,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ backs: rle(backs), siegeDay, pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, gearFix: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, mounts: player.mounts, mount: player.mount, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -3678,6 +4047,9 @@ function apply(w, p) {
   const skyData = typeof w.sky === 'string' && w.sky ? skyRead(w.sky, TILES.length - 1) : null;
   const tiles = unrle(w.tiles, ww * h, TILES.length - 1), seen = unrle(w.seen, ww * h, 1), surf = unrle(w.surface, ww, h - 1);
   if (![w.x, w.y, w.seed].every(Number.isFinite) || w.x < 0 || w.x > ww - 1 || w.y < -(skyData ? TREE_UP : 50) || w.y > h - 2) throw new Error('bad save');
+  let walls = new Uint8Array(ww * h);
+  if (typeof w.backs === 'string' && w.backs) walls = unrle(w.backs, ww * h, BACKS.length);
+  backs = walls;
   H = h; W = ww; world = tiles; explored = seen; surface = surf; seed = w.seed;
   sky = skyData; SKY = sky ? TREE_UP : 50; growY = sky ? -TREE_UP : 0;
   skySeen = skyData && typeof w.skySeen === 'string' && w.skySeen ? skyRead(w.skySeen, 1) : null;
@@ -3766,6 +4138,7 @@ function apply(w, p) {
   if (Number.isFinite(w.clock) && w.clock >= 0 && w.clock < CYCLE) clock = w.clock;
   if (Number.isSafeInteger(w.day) && w.day > 0) day = w.day;
   if (Number.isSafeInteger(w.raidDay) && w.raidDay >= 0) raidDay = w.raidDay;
+  if (Number.isSafeInteger(w.siegeDay) && w.siegeDay >= 0) siegeDay = w.siegeDay;
   if (Number.isInteger(w.home?.x) && Number.isInteger(w.home?.y) && inside(w.home.x, w.home.y)) home = { x: w.home.x, y: w.home.y };
   if (Number.isFinite(w.mark?.x) && Number.isFinite(w.mark?.y) && inside(Math.floor(w.mark.x), Math.floor(w.mark.y))) mark = { x: w.mark.x, y: w.mark.y };
   if (Array.isArray(w.sold)) sold = w.sold.filter(validSale).slice(0, 6);
@@ -3856,12 +4229,6 @@ function sheetImage(id, layer = 0) {
   paintSheet(c.getContext('2d'), rng(key * 977 + 11), id, layer);
   paintings.set(key, c);
   return c;
-}
-// painted one at a time after the game opens, so that walking into new ground doesn't stall it
-function readyPaintings() {
-  const list = [[DIRT], [STONE, 0], [SAND], [MOSS], [SNOW], [MUD], [STONE, 1], [STONE, 2], [BEDROCK], [OBSIDIAN], [STONE, 3], [STONE, 4]];
-  const next = () => { const job = list.shift(); if (!job) return; sheetImage(...job); setTimeout(next, 250); };
-  setTimeout(next, 400);
 }
 // Smooth noise that wraps at the edges of a sheet; n is how many lumps fit across it.
 function wrapNoise(r, n) {
@@ -4186,6 +4553,11 @@ function paintThing(g, id) {
     oval(16, 19, 6.6, 1.4, shade(liquid, .45)); line([[11, 17], [10, 21], [11, 25]], 'rgba(255,255,255,.8)', 1.6); oval(19, 24, 1.2, 1.2, 'rgba(255,255,255,.6)');
     wood(12.5, 2, 7, 6, 2);
   };
+  if (BACKS.includes(id)) { g.drawImage(backImage(BACKS.indexOf(id) + 1), 3, 3, 26, 26); return; }
+  if (id === HORNS.brutes) { box(6, 10, 20, 18, 4, fade(6, 10, 26, 28, '#b8804a', '#8a5a30', '#5a381c')); oval(16, 11, 10, 4, '#e8d8b0'); line([[8, 14], [16, 26], [24, 14]], '#e8dfcc', 1.5); line([[4, 3], [13, 11]], '#8a6137', 2.5); line([[28, 3], [19, 11]], '#8a6137', 2.5); return; }
+  if (id === HORNS.revenge) { oval(16, 19, 10, 11, '#5a4027'); line([[10, 12], [4, 4]], '#5a4027', 3); line([[22, 12], [28, 4]], '#5a4027', 3); line([[9, 28], [4, 31]], '#3a2917', 3); line([[23, 28], [28, 31]], '#3a2917', 3); oval(12, 17, 3, 2.5, '#ff4a3a'); oval(20, 17, 3, 2.5, '#ff4a3a'); return; }
+  if (id === HORNS.bees) { box(8, 10, 16, 20, 5, fade(8, 10, 24, 30, '#ffe080', '#f0b020', '#a86a10')); box(10, 4, 12, 7, 2, '#8a6137'); oval(12, 16, 2.5, 4, 'rgba(255,255,255,.7)'); poly([[11, 22], [16, 19], [21, 22], [21, 26], [16, 29], [11, 26]], '#c8800c'); return; }
+  if (id === HORNS.sasquatch) { poly([[16, 2], [27, 12], [23, 30], [9, 30], [5, 12]], fade(5, 2, 27, 30, '#eaffff', '#8fd8ff', '#3a6a9a')); oval(16, 16, 6, 7, '#6a5040'); oval(13.5, 14, 1.3, 1.3, '#ffffff'); oval(18.5, 14, 1.3, 1.3, '#ffffff'); line([[12, 20], [20, 20]], '#2a1d12', 1.5); return; }
   if (id === TABLE) { for (const x of [5, 23]) wood(x, 14, 4, 17); wood(7, 21, 18, 3); wood(1, 9, 30, 6, 2); line([[3, 11], [29, 11]], '#d8b074', 1); wood(9, 4, 4, 6); box(18, 5, 8, 4, 1, metal(18, 5, 18, 9)); }
   else if (id === NOTICE) { rect(14, 18, 4, 14, '#5a3d22'); rect(3, 3, 26, 19, '#3a2616'); rect(4, 4, 24, 17, '#8a6439'); rect(8, 6, 16, 13, '#eadcb4'); for (const [y, w] of [[9, 12], [12, 10], [15, 12]]) rect(10, y, w, 1.5, '#6b5330'); rect(15, 5, 2.5, 2.5, '#c04838'); }
   else if (id === RUNE) { poly([[7, 32], [6, 8], [11, 2], [21, 1], [26, 7], [25, 32]], fade(6, 0, 26, 0, '#b8b4c0', '#8a8692', '#57535f')); line([[13, 7], [19, 12], [14, 17], [19, 23]], 'rgba(214,242,90,.35)', 5); line([[13, 7], [19, 12], [14, 17], [19, 23]], '#d6f25a', 2); oval(16, 27, 2, 2, '#d6f25a'); line([[8, 28], [11, 24]], '#57535f', 1); }
@@ -4551,11 +4923,11 @@ function canopyImage(cx, cy) {
     // never over the ground or anything built
     for (let y = y0; y < y0 + CHUNK; y++) for (let x = x0; x < x0 + CHUNK; x++) {
       const t = get(x, y);
-      if (inside(x, y) && t !== AIR && t !== LEAVES && t !== TRUNK) g.clearRect((x - x0) * D, (y - y0) * D, D, D);
+      if (inside(x, y) && ((t !== AIR && t !== LEAVES && t !== TRUNK) || backs[idx(x, y)])) g.clearRect((x - x0) * D, (y - y0) * D, D, D);
     }
   }
   canopies.set(key, c);
-  if (canopies.size > 24) canopies.delete(canopies.keys().next().value); // iOS limits canvas memory
+  if (canopies.size > 40) canopies.delete(canopies.keys().next().value); // iOS limits canvas memory
   return c;
 }
 // Foliage hangs over its neighbours, so a change can show up to two blocks away.
@@ -4579,6 +4951,37 @@ function drawPlant(g, x, y, px, py) {
   else if (n === 3) for (const [sx, h] of [[6, 5], [11, 3.5]]) { curve(sx, 16, sx - .5, 16 - h / 2, sx, 16 - h, '#cfc7b2', 1.3); g.fillStyle = '#a496cc'; g.beginPath(); g.ellipse(sx, 16.4 - h, h * .55, h * .42, 0, Math.PI, 0); g.fill(); }
   g.restore();
 }
+// Background walls: 1 timber, 2 stone, 3 brick, 4 window. Painted once each, darker than the blocks in front.
+const backArt = new Map();
+function backImage(kind, x = 0, y = 0) {
+  const v = versionAt(x, y), key = kind * 8 + v;
+  let c = backArt.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'), r = rng(key * 331 + 5);
+  const fill = (color, a, b, w, h) => { g.fillStyle = color; g.fillRect(a, b, w, h); };
+  if (kind === 1) { // upright boards
+    fill('#4a3220', 0, 0, 32, 32);
+    for (let i = 0; i < 4; i++) { fill(['#52381f', '#47301c', '#4f3522', '#442e1b'][(i + v) % 4], i * 8, 0, 8, 32); fill('#2a1b0e', i * 8, 0, 1.5, 32); fill('rgba(255,220,170,.1)', i * 8 + 1.5, 0, 1, 32);
+      fill('#2f1f10', i * 8 + 3 + r() * 3, r() * 26, 1, 4 + r() * 5); }
+    fill('#2a1b0e', 0, v % 2 ? 9 : 22, 32, 1);
+  } else if (kind === 2 || kind === 3) { // courses of stone or brick
+    const [mortar, shades, tall, long] = kind === 2 ? ['#26272a', ['#4a4c50', '#424448', '#515358', '#3d3f44'], 10.67, 16] : ['#2c1512', ['#6a3128', '#5c2a23', '#74382c', '#54261f'], 8, 16];
+    fill(mortar, 0, 0, 32, 32);
+    for (let j = 0; j * tall < 32; j++) for (let i = -1; i < 3; i++) {
+      const a = i * long + (j % 2) * long / 2;
+      fill(shades[Math.floor(r() * 4)], a + 1, j * tall + 1, long - 1.5, tall - 1.5);
+      fill('rgba(255,235,210,.1)', a + 1, j * tall + 1, long - 1.5, 1);
+    }
+  } else if (kind === 4) { // a framed pane you can see through
+    fill('rgba(170,214,240,.3)', 0, 0, 32, 32);
+    for (const [a, b, w, h] of [[0, 0, 32, 3], [0, 29, 32, 3], [0, 0, 3, 32], [29, 0, 3, 32], [14.5, 0, 3, 32], [0, 14.5, 32, 3]]) { fill('#6a4a2a', a, b, w, h); fill('rgba(255,225,180,.25)', a, b, w, 1); }
+    g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(5, 12); g.lineTo(11, 5); g.moveTo(20, 27); g.lineTo(26, 20); g.stroke();
+  }
+  backArt.set(key, c);
+  return c;
+}
+const BACK_COLORS = ['', '#52381f', '#4a4c50', '#6a3128', '#8ab4d0'];
 function chunkImage(cx, cy) {
   const key = cx + ',' + cy;
   let c = chunks.get(key);
@@ -4603,9 +5006,12 @@ function chunkImage(cx, cy) {
     if (!inside(x, y) || !(open(x, y) || nearOpen(x, y))) continue; // the fog covers these completely
     const wet = isLiquid(world[idx(x, y)]), t = wet ? AIR : world[idx(x, y)], here = y > surface[x] && pocketAt(x, y), version = versionAt(x, y);
     // Below ground there is a wall behind anything that doesn't fill its square.
-    const wall = y > surface[x] ? wallImage(layerAt(y), y < surface[x] + 7 ? 1 : 0, x, y) : null;
+    const built = backs[idx(x, y)];
+    let wall = y > surface[x] ? wallImage(layerAt(y), y < surface[x] + 7 ? 1 : 0, x, y) : null;
+    if (built && built < 4) { wall = backImage(built, x, y); g.drawImage(wall, px, py, 16, 16); }
+    else if (built) { if (wall) g.drawImage(wall, px, py, 16, 16); g.drawImage(backImage(built, x, y), px, py, 16, 16); }
     const backdrop = () => {
-      if (wall) { g.globalAlpha = .72; g.drawImage(wall, px, py, 16, 16); g.globalAlpha = 1; }
+      if (wall && !built) { g.globalAlpha = .72; g.drawImage(wall, px, py, 16, 16); g.globalAlpha = 1; }
       // A pocket's backdrop lets a little of the rock behind show through.
       if (here) { g.globalAlpha = .7; g.fillStyle = here.wall; g.fillRect(px, py, 16, 16); g.globalAlpha = 1; }
     };
@@ -4625,10 +5031,10 @@ function chunkImage(cx, cy) {
     else if (t === TRUNK) drawTrunk(g, x, y, px, py);
     else if (t && (TREE_TILES.has(t) || (tree && TREE_OBJECTS.has(t) && inTree(x, y)))) drawTreeTile(g, t, x, y, px, py, backdrop);
     else if (t) g.drawImage(tileImage(t, layerAt(y)), px, py, 16, 16);
-    else if (!wet) { if (wall && full(x, y - 1)) drawHanging(g, x, y, px, py); drawPlant(g, x, y, px, py); }
+    else if (!wet && !built) { if (wall && full(x, y - 1)) drawHanging(g, x, y, px, py); drawPlant(g, x, y, px, py); }
   }
   chunks.set(key, c);
-  if (chunks.size > 36) chunks.delete(chunks.keys().next().value); // iOS limits canvas memory
+  if (chunks.size > 40) chunks.delete(chunks.keys().next().value); // iOS limits canvas memory
   return c;
 }
 
@@ -4768,7 +5174,8 @@ const sfx = {
 };
 
 // ---------- Input ----------
-const canvas = $('game'), ctx = canvas.getContext('2d');
+const canvas = $('game');
+let ctx = canvas.getContext('2d');
 let width = 0, height = 0, scale = 1, TS = 30, camX = 0, camY = 0;
 // The camera lets you move a little before it glides after you.
 let focus = null, goal = null; // in tiles
@@ -5065,14 +5472,14 @@ function nearItem() {
 const RECALL_TIME = 1.5;
 function recall() {
   if (player.recall) return;
-  if (boss || raid) { toast('Not now. Something is after you'); return; }
+  if (boss || raid || siege) { toast('Not now. Something is after you'); return; }
   player.recall = { t: 0, x: player.x, y: player.y, key: RECALL };
   sfx.heart(); toast(homeStands() ? 'Heading to your bed. Hold still' : 'Heading to the start. Hold still');
 }
 function tickRecall(dt) {
   const spell = player.recall;
   if (!spell) return;
-  if (boss || raid || handKey() !== spell.key || Math.hypot(player.x - spell.x, player.y - spell.y) > .25) { player.recall = null; toast('The stone goes quiet'); return; }
+  if (boss || raid || siege || handKey() !== spell.key || Math.hypot(player.x - spell.x, player.y - spell.y) > .25) { player.recall = null; toast('The stone goes quiet'); return; }
   spell.t += dt;
   burst(player.x + Math.random() * PW, player.y + PH - Math.random() * PH * spell.t / RECALL_TIME, '#9adfff', 2, 1.2);
   if (spell.t < RECALL_TIME) return;
@@ -5083,7 +5490,7 @@ function tickRecall(dt) {
 // The waypoint stone marks where you stand. Used again near your bed or the start, it takes you back there.
 function waypoint() {
   if (player.recall) return;
-  if (boss || raid) { toast('Not now. Something is after you'); return; }
+  if (boss || raid || siege) { toast('Not now. Something is after you'); return; }
   if (player.y < 0) { toast('Too high to mark. Come down first'); return; }
   const near = (x, y) => Math.hypot(player.x - x, player.y - y) < 8;
   if (mark && (homeStands() ? near(home.x, home.y) : near(W / 2, surface[W / 2]))) {
@@ -5203,7 +5610,7 @@ function quaff(key) {
 }
 // Sleeping runs the clock forward to morning and heals you. Moving, jumping or tapping gets you up.
 function sleep(x, y) {
-  if (boss || raid) { toast('Not now. Something is after you'); return; }
+  if (boss || raid || siege) { toast('Not now. Something is after you'); return; }
   if (foes().some(m => Math.hypot(m.x - x, m.y - y) < 9)) { toast('Not safe to sleep with monsters near'); return; }
   home = { x, y }; stopInput(); mobs = [];
   const at = x + 1 - PW / 2, feet = y + 1 - PH - .01;
@@ -5274,7 +5681,15 @@ const freeFor = (x, y) => inside(x, y) && (get(x, y) === AIR || isLiquid(get(x, 
   && ![{ x: player.x, y: player.y, w: PW, h: PH }, ...mobs].some(b => x + 1 > b.x + 1e-6 && x < b.x + b.w - 1e-6 && y + 1 > b.y + 1e-6 && y < b.y + b.h - 1e-6);
 // A bed is two blocks side by side on solid ground. Returns the column of its head, or null.
 const bedSpot = (x, y) => [x, x - 1].find(a => [a, a + 1].every(c => freeFor(c, y) && solidAt(c, y + 1))) ?? null;
+// A backwall goes behind anything but a full block. It needs another wall or something solid beside it.
+function canBack(x, y) {
+  if (!inside(x, y) || backs[idx(x, y)] || !(player.inv[player.selected] > 0)) return false;
+  const t = get(x, y);
+  if (TERRAIN.has(t) || isLiquid(t) || TREE_MASS.has(t)) return false;
+  return t !== AIR && t !== LEAVES && solidAt(x, y + 1) || SIDES.some(([a, b]) => inside(x + a, y + b) && (backs[idx(x + a, y + b)] || solidAt(x + a, y + b)));
+}
 function canPlace(x, y) {
+  if (BACKS.includes(player.selected)) return canBack(x, y);
   if (player.selected === ROPE) // hangs from anything beside or above it, and may run past you
     return inside(x, y) && player.inv[ROPE] > 0 && get(x, y) === AIR && SIDES.some(([a, b]) => solidAt(x + a, y + b) || get(x + a, y + b) === ROPE);
   if (!freeFor(x, y) || !(player.inv[player.selected] > 0)) return false;
@@ -5387,12 +5802,21 @@ function target() {
     const at = [Math.floor(player.x + PW / 2 + cursor.ox), Math.floor(player.y + PH / 2 + cursor.oy)];
     if (inReach(...at) && canPlace(...at) && explored[idx(...at)]) return at;
   }
+  if (how === 'place' && BACKS.includes(player.selected)) { // walls may also go behind you, so the cursor is tried first
+    const at = [Math.floor(player.x + PW / 2 + cursor.ox), Math.floor(player.y + PH / 2 + cursor.oy)];
+    if (inReach(...at) && canBack(...at) && explored[idx(...at)]) return at;
+  }
   if (how === 'place') return castAim(4.5).open.find(([x, y]) => canPlace(x, y) && explored[idx(x, y)]) || null;
   return null;
 }
 
 function place(x, y) {
   if (!canPlace(x, y)) return;
+  if (BACKS.includes(player.selected)) {
+    backs[idx(x, y)] = BACKS.indexOf(player.selected) + 1; player.inv[player.selected]--;
+    invalidate(x, y); updateHotbar(); sfx.place(); changed();
+    return;
+  }
   if (player.selected === ROPE) { // it unrolls downward until it meets something
     for (let n = 0; n < 12 && player.inv[ROPE] > 0 && inside(x, y + n) && get(x, y + n) === AIR; n++) { world[idx(x, y + n)] = ROPE; player.inv[ROPE]--; invalidate(x, y + n); }
     updateHotbar(); sfx.place(); changed();
@@ -5429,9 +5853,35 @@ function use() {
   else if (key === ORE_POTION || key === WARD_POTION || key === BREATH_POTION) quaff(key);
   else if (key === 'star') summon();
   else if (LURE_IDS.includes(key)) useLure(key);
+  else if (HORN_IDS.includes(key)) useHorn(key);
   else if (wearable(key)) wear(key);
 }
 
+// The first backwall along the aim that has nothing in front of it.
+function backTarget() {
+  const cx = player.x + PW / 2, cy = player.y + PH / 2;
+  const free = (x, y) => inside(x, y) && backs[idx(x, y)] && get(x, y) === AIR && explored[idx(x, y)] && inReach(x, y);
+  const at = [Math.floor(cx + cursor.ox), Math.floor(cy + cursor.oy)];
+  if (free(...at)) return at;
+  for (let d = .2; d <= Math.min(5, reachNow()); d += .2) {
+    const x = Math.floor(cx + Math.cos(aimed.angle) * d), y = Math.floor(cy + Math.sin(aimed.angle) * d);
+    if (solidAt(x, y)) return null;
+    if (free(x, y)) return [x, y];
+  }
+  return null;
+}
+function digBack(dt) {
+  const at = backTarget();
+  if (!at) { mining = null; return; }
+  const [x, y] = at, kind = backs[idx(x, y)], id = BACKS[kind - 1];
+  if (!mining || !mining.back || mining.x !== x || mining.y !== y) { mining = { x, y, back: true, done: 0, tick: 0 }; callout(TILES[id].name, x + .5, y - .1); }
+  player.digging = .15; player.chop += dt; player.digAt = [x, y];
+  mining.done += dt * PICKS[player.pick].speed / TILES[id].time;
+  if ((mining.tick -= dt) <= 0) { sfx.tick(); mining.tick = .18; burst(x + .5, y + .5, BACK_COLORS[kind], 2, 3); }
+  if (mining.done < 1) return;
+  backs[idx(x, y)] = 0; player.inv[id] = (player.inv[id] || 0) + 1; mining = null;
+  invalidate(x, y); burst(x + .5, y + .5, BACK_COLORS[kind], 8); sfx.broke(); updateHotbar(); changed();
+}
 function act(dt) {
   placeWait -= dt;
   steerAim();
@@ -5439,7 +5889,7 @@ function act(dt) {
   const how = mode();
   if (inMenu() || !firing() || (how !== 'dig' && how !== 'place')) { mining = null; return; }
   const at = target();
-  if (!at) { mining = null; return; }
+  if (!at) { if (how === 'dig' && !boss) digBack(dt); else mining = null; return; }
   const [x, y] = at, t = get(x, y);
   if (boss) { toast(boss.kind === 'root' ? 'The roots hold fast' : 'Not while it hunts you'); mining = null; return; }
   if (how === 'place') {
@@ -5582,6 +6032,7 @@ function slide(from, to, blocked) {
 }
 // True when a spot lies inside walls the player built: a small closed space with at least one piece in its shell.
 function sheltered(x, y) {
+  if (inside(x, y) && backs[idx(x, y)]) return true; // nothing turns up indoors
   const seen = new Set([idx(x, y)]), queue = [[x, y]];
   let built = false;
   while (queue.length) {
@@ -5617,7 +6068,7 @@ function update(dt) {
   const drag = wet === LAVA ? .45 : wet ? .65 : 1;
   if (player.grounded || wet || !wings() || onRope()) player.jetting = false;
   const cruise = player.jetting ? wings().cruise : 1; // a better pack also carries you sideways faster
-  const pace = SPEED * cruise * (wears('desert') ? 1.2 : 1) * (setIs(1) ? 1.1 : 1) * (ridden()?.speed || 1) * (player.pie?.kind === 'swift' ? 1.15 : 1) * drag, want = move * pace * (player.slow > 0 ? .55 : 1);
+  const pace = SPEED * cruise * (wears('desert') ? 1.2 : 1) * (setIs(1) ? 1.1 : 1) * (ridden()?.speed || 1) * (player.pie?.kind === 'swift' ? 1.15 : 1) * (siege?.kind === 'sasquatch' && openSky() ? .72 : 1) * drag, want = move * pace * (player.slow > 0 ? .55 : 1);
   const grip = (!player.grounded ? 40 : move ? 55 : 70) * dt;
   player.run += Math.max(-grip, Math.min(grip, want - player.run));
   player.dashRest -= dt;
@@ -5737,6 +6188,10 @@ const KINDS = {
   beetle: { name: 'Bark beetle', ai: 'walk', w: 1.1, h: .7, hp: 80, damage: 11, gold: 20, speed: 3.8, tint: '#7a5230', tree: true },
   moth: { name: 'Glow moth', ai: 'fly', w: .9, h: .7, hp: 50, damage: 10, gold: 22, speed: 3.6, flies: true, tint: '#e8e4a8', tree: true },
   thornling: { name: 'Thornling', ai: 'walk', w: .85, h: 1.6, hp: 80, damage: 12, gold: 28, speed: 1.9, tint: '#5a9a4a', tree: true, shoot: { rate: 2.2, speed: 13, range: 15, keep: 6, color: '#b8f070' } },
+  // Only in the raids and special events.
+  bee: { name: 'Bee warrior', ai: 'fly', w: .9, h: .7, hp: 34, damage: 9, gold: 8, speed: 3.8, flies: true, tint: '#f0b428', event: 'Queen Bee Bonanza' },
+  yeti: { name: 'Yeti', ai: 'walk', w: 1.2, h: 1.9, hp: 90, damage: 14, gold: 18, speed: 2.5, tint: '#dbe8f4', chills: true, event: 'Sasquatch Strike' },
+  snowman: { name: 'Snowman', ai: 'walk', w: 1, h: 1.6, hp: 50, damage: 10, gold: 12, speed: 1.6, tint: '#f2f8ff', event: 'Sasquatch Strike', shoot: { rate: 3, speed: 9, range: 13, keep: 5, color: '#e8f6ff', slow: true } },
   // Out in space.
   saucer: { name: 'Scout saucer', ai: 'strafe', w: 1.4, h: .7, hp: 95, damage: 14, gold: 34, speed: 6.5, flies: true, tint: '#8a94bc', space: true },
   dart: { name: 'Scout dart', ai: 'dive', w: 1, h: .6, hp: 70, damage: 17, gold: 28, speed: 4.5, flies: true, tint: '#8a6ad0', space: true },
@@ -5758,6 +6213,9 @@ const darker = (hex, f) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slic
 const stir = ores => setTimeout(() => toast(ores ? 'The earth shifts. New ore has formed below: ' + ores : 'The world grows darker. Its creatures are stronger now.'), 3700);
 // What each creature may drop: materials as [item, chance, least, most] and finds as [gear, chance]. Rarer creatures give rarer things.
 const LOOT = {
+  bee: { mats: [[SAC, .35, 1, 1], [FRUIT, .25, 1, 2]], gear: [['c:coin', .006]] },
+  yeti: { mats: [[HIDE, .6, 1, 3], [SHARD, .4, 1, 2]], gear: [['c:tooth', .012]] },
+  snowman: { mats: [[SNOW, .8, 2, 4], [SHARD, .25, 1, 1]], gear: [['c:tundra', .008]] },
   slime: { mats: [[GEL, .6, 1, 2], [FRUIT, .08, 1, 1]], gear: [['c:coin', .004], ['p:dew', .002]] },
   bat: { mats: [[FANG, .45, 1, 1]], gear: [['a:feet:7', .008], ['p:newt', .002]] },
   brute: { mats: [[HIDE, .5, 1, 2], [POTION, .05, 1, 1]], gear: [['a:body:7', .015], ['c:tusk', .01], ['p:shell', .004]] },
@@ -5849,6 +6307,7 @@ function spawnInTree(px, py) {
   }
 }
 function trySpawn() {
+  if (siege) return;
   const px = player.x + PW / 2, py = player.y + PH / 2;
   if (tree?.grown && py < SPACE_Y) { if (!boss) spawnSpace(px, py); return; }
   if (tree?.grown && !boss && inTree(Math.floor(px), Math.floor(py)) && py < tree.y0 && nearHollow(Math.floor(px), Math.floor(py))) { spawnInTree(px, py); return; }
@@ -5886,7 +6345,7 @@ function moveMob(m, dt) {
   const dist = Math.hypot(dx, dy), fierce = FIERCE[m.rank || 0], reach = (k.shoot ? 16 : 11) + fierce.reach;
   // once it has seen you, a fiercer creature keeps after you for a while even when you pull away
   m.alert = dist < reach ? fierce.memory : Math.max(0, m.alert - dt);
-  const near = raiding || m.kind === 'raider' || dist < reach || m.alert > 0, speed = k.speed * (m.quick || 1) * (m.slow > 0 ? .4 : 1);
+  const near = raiding || m.siege || m.kind === 'raider' || dist < reach || m.alert > 0, speed = k.speed * (m.quick || 1) * (m.slow > 0 ? .4 : 1);
   m.slow = Math.max(0, m.slow - dt);
   if (k.ghost) { // drifts through the walls toward you
     const d = dist || 1;
@@ -6065,7 +6524,7 @@ function strike(m, damage, fx = {}, repeat = false) {
   }
   if (m === boss) {
     // Bark and scale turn most of a blow aside unless the heart is showing.
-    const share = boss.kind === 'keeper' ? keeperTakes() : boss.kind === 'warden' || boss.state === 'exposed' ? 1 : boss.kind === 'root' ? .3 : .4;
+    const share = boss.siege ? siegeShare() : boss.kind === 'keeper' ? keeperTakes() : boss.kind === 'warden' || boss.state === 'exposed' ? 1 : boss.kind === 'root' ? .3 : .4;
     const open = share === 1, dealt = Math.ceil(damage * share);
     boss.hp -= dealt;
     boss.flash = .1;
@@ -6118,7 +6577,7 @@ function hurt(amount, push, ignoreCooldown) {
   if (player.hp > 0) return;
   const lost = Math.ceil(player.gold * .25);
   player.gold -= lost; player.hp = maxHp(); player.riding = false; mountButton();
-  raid = null; stopInput(); respawn(); player.oreSight = player.ward = player.gills = player.under = 0; seenAt = ''; saveNow(); // dying ends a raid with no reward
+  raid = null; endSiege(siege?.summoned ? 'The attack is over. Your item is kept' : ''); stopInput(); respawn(); player.oreSight = player.ward = player.gills = player.under = 0; seenAt = ''; saveNow(); // dying ends a raid with no reward
   toast(lost ? 'You died and lost ' + lost + ' gold' : 'You died');
 }
 
@@ -6131,7 +6590,7 @@ const petDamage = pet => Math.round(pet.damage * (1 + .2 * bossesDown()));
 function petHit(m, damage, fx) {
   if (m !== boss && !mobs.includes(m)) return;
   if (m === boss) {
-    const share = boss.kind === 'keeper' ? keeperTakes() : boss.kind === 'warden' || boss.state === 'exposed' ? 1 : boss.kind === 'root' ? .3 : .4;
+    const share = boss.siege ? siegeShare() : boss.kind === 'keeper' ? keeperTakes() : boss.kind === 'warden' || boss.state === 'exposed' ? 1 : boss.kind === 'root' ? .3 : .4;
     const dealt = Math.ceil(damage * share);
     boss.hp -= dealt; boss.flash = .1;
     number(boss.x + boss.w / 2, boss.y, dealt, '#9fd8ff');
@@ -6437,6 +6896,7 @@ function drawPerches() {
   }
 }
 function leaveBoss(text) {
+  if (boss?.siege) { endSiege((text ? text + '. ' : '') + 'The attack breaks off'); return; }
   if (boss?.late && !boss.won) { // a summoning that came to nothing gives its item back
     player.inv[LURE[boss.key]] = (player.inv[LURE[boss.key]] || 0) + 1; updateHotbar();
     text = (text ? text + '. ' : '') + 'The summoning item is returned';
@@ -7055,15 +7515,17 @@ function updateBoss(dt) {
   else if (boss.kind === 'warden') updateWarden(dt);
   else if (boss.kind === 'keeper') updateKeeper(dt);
   else if (boss.kind === 'ufo') { updateUfo(dt); if (!boss) return; }
+  else if (boss.siege) updateSiegeBoss(dt);
   else updateRoot(dt);
   if (boss) boss.flash = Math.max(0, boss.flash - dt);
 
   for (const h of hazards) {
     if (!boss) return; // the player died and the arena was reset
     h.t += dt;
-    if (h.type === 'spike') {
+    if (h.type === 'honey' || h.type === 'snowball') updateLob(h, dt);
+    else if (h.type === 'spike') {
       if (h.t >= 0 && !h.up) { h.up = true; sfx.spike(); }
-      if (h.t >= 0 && h.t < .35 && touches(h.x, (h.floor ?? a.floor) - 3, 1, 3)) hurt(18, awayFrom(h.x + .5));
+      if (h.t >= 0 && h.t < .35 && touches(h.x, (h.floor ?? a.floor) - 3, 1, 3)) hurt(h.dmg ?? 18, awayFrom(h.x + .5));
       h.done = h.t >= .45;
     } else if (h.type === 'wave') {
       h.x += h.dir * 9 * dt;
@@ -7102,6 +7564,7 @@ function spill(x, y, piles, gold, hearts) {
 }
 function killBoss() {
   const x = boss.x + boss.w / 2, y = boss.y + boss.h / 2;
+  if (boss.siege) { boss = null; hazards = []; winSiege(x, y); return; }
   if (!boss.late) setTimeout(() => { story.newCraft = true; updateCraftBadge(); toast('It can be summoned again: see your crafting list'); changed(); }, 7000);
   if (boss.kind === 'ufo') {
     const again = boss.late; boss.won = true; leaveBoss(); mobs = [];
@@ -7183,7 +7646,8 @@ function drawBoss() {
     const ground = h.floor ?? a.floor;
     if (h.t < 0) { // still only a warning
       if (h.type === 'orb') path(h.x, h.y, ...rayEnd(h.x, h.y, h.vx, h.vy));
-      else if (h.type === 'seed') spot(h.to, a.floor, .6);
+      else if (h.type === 'seed') spot(h.to ?? h.x + h.vx * 1.1, h.to === undefined ? floorAt(h.x + h.vx * 1.1) : a.floor, .6);
+      else if (h.type === 'honey' || h.type === 'snowball') continue;
       else if (h.type === 'spike') column(h.x + .5, ground, 1, 3);
       else if (h.type === 'shard') {
         const [, y] = rayEnd(h.x, h.y0, 0, h.up ? -1 : 1);
@@ -7194,6 +7658,13 @@ function drawBoss() {
       }
       if (h.type === 'spike' || h.type === 'lash') continue;
     }
+    if (h.type === 'honey' || h.type === 'snowball') {
+      const sweet = h.type === 'honey';
+      for (const [dx, dy, r, color] of [[0, 0, sweet ? .34 : .42, sweet ? '#b87800' : '#9ac0e0'], [-.04, -.04, sweet ? .26 : .34, sweet ? '#ffc830' : '#eef6ff'], [-.1, -.12, .09, '#ffffff']]) {
+        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(X(h.x + dx), Y(h.y + dy), r * TS, 0, 7); ctx.fill();
+      }
+      continue;
+    }
     drawHazard(h, ground, T, tick, X, Y);
   }
   if (!boss) return;
@@ -7201,12 +7672,14 @@ function drawBoss() {
   if (boss.kind === 'unburied') { drawUnburied(); return; }
   if (boss.kind === 'keeper') { drawKeeper(); return; }
   if (boss.kind === 'ufo') { drawUfo(); return; }
+  if (boss.siege) { drawSiegeBoss(X, Y); return; }
   rageGlow(X(boss.x + boss.w / 2), Y(boss.y + boss.h / 2), boss.w * TS * 1.5);
   bigStamp(() => paintRoot(boss.state, performance.now()), X(boss.x + boss.w / 2), Y(boss.y + boss.h), false, boss.flash > 0);
 }
 
 // Each boss throws its own kind of thing: thorns, sand, slime, ice or cursed fire.
 const HAZ = {
+  honey: { main: '#ffc830', core: '#fff0a0', dark: '#8a5a00', soft: '#ffe080' },
   root: { main: '#c8e050', core: '#fff6a0', dark: '#7a5532' },
   jungle: { main: '#6cc23a', core: '#eaffb0', dark: '#2f6a22', soft: '#a8e070' },
   desert: { main: '#e0a848', core: '#fff0b8', dark: '#9a6a28', soft: '#f4d890' },
@@ -7410,7 +7883,7 @@ function updateCombat(dt) {
   updateBoss(dt); updateTraps(dt);
   if ((spawnTimer -= dt) <= 0) { spawnTimer = 2.5; if (!boss && !player.asleep) trySpawn(); }
   const px = player.x + PW / 2, py = player.y + PH / 2;
-  mobs = mobs.filter(m => m.kind === 'raider' || m.kind === 'pylon' || Math.hypot(m.x - px, m.y - py) < 30);
+  mobs = mobs.filter(m => m.siege || m.kind === 'raider' || m.kind === 'pylon' || Math.hypot(m.x - px, m.y - py) < 30);
   for (const m of mobs) {
     moveMob(m, dt);
     if (m.damage && m.x < player.x + PW && m.x + m.w > player.x && m.y < player.y + PH && m.y + m.h > player.y)
@@ -7515,7 +7988,7 @@ function drawFog() {
 }
 
 // Caverns far behind the caves, on three planes that slide past at their own pace, the nearest the darkest.
-const PLANE = 256, deepArt = new Map();
+const PLANE = 256, DEEP_PLANES = 2, deepArt = new Map();
 const DEEP_LIGHT = ['255,196,110', '190,214,236', '80,232,200', '176,134,255', '255,96,170'];
 function deepPlane(layer, n) {
   const key = layer * 3 + n;
@@ -7545,7 +8018,7 @@ function deepPlane(layer, n) {
 function drawDeep(layer) {
   const k = TS / 17;
   ctx.imageSmoothingEnabled = true;
-  [.18, .34, .55].forEach((slow, n) => {
+  [.12, .24].forEach((slow, n) => {
     const art = deepPlane(layer, n), size = PLANE * k * [.8, 1, 1.3][n];
     const ox = -((camX * slow + n * 131) % size + size) % size, oy = -((camY * slow + n * 67) % size + size) % size;
     for (let x = ox; x < width; x += size) for (let y = oy; y < height; y += size) ctx.drawImage(art, x, y, size + .5, size + .5);
@@ -7567,7 +8040,7 @@ function drawScenery(horizon, night, tones) {
   const spread = (slow, step, draw) => { const shift = camX * slow; for (let k = Math.floor((shift - 90) / step); k * step - shift < width + 90; k++) { const h = lump(k * 1013 + Math.round(slow * 100)); draw(k * step - shift + (lump(k * 577 + 3) - .5) * step * .6, h, lump(k * 211 + 9)); } };
 
   // 1: the farthest peaks, snow on their heads
-  let floor = base(.22), ridge = x => { const u = (x + camX * .025) / TS; return floor - (8.4 + Math.abs(Math.sin(u * .13 + 4)) * 3.4 + Math.abs(Math.sin(u * .41)) * 1.3) * TS; };
+  let floor = base(.22), ridge = x => { const u = (x + camX * .012) / TS; return floor - (8.4 + Math.abs(Math.sin(u * .13 + 4)) * 3.4 + Math.abs(Math.sin(u * .41)) * 1.3) * TS; };
   band(ridge, paint([92, 112, 160], .66, floor, 13));
   ctx.fillStyle = 'rgba(240,246,255,' + (.55 * (1 - night * .7)).toFixed(3) + ')'; ctx.beginPath();
   for (let x = -20; x <= width + 26; x += 6) { const y = ridge(x); if (y < floor - 10.6 * TS) { ctx.moveTo(x - 3, y); ctx.lineTo(x + 3, ridge(x + 6)); ctx.lineTo(x + 3, ridge(x + 6) + TS * .5); ctx.lineTo(x - 3, y + TS * (.45 + Math.abs(Math.sin(x * .7)) * .4)); } }
@@ -7575,7 +8048,7 @@ function drawScenery(horizon, night, tones) {
   veil(floor - 5.5 * TS, TS * 3.5, .12 + morning * .4);
 
   // 2: a nearer range, lit on its western faces
-  floor = base(.4); ridge = x => { const u = (x + camX * .07) / TS; return floor - (6.6 + Math.abs(Math.sin(u * .19)) * 2.6 + Math.abs(Math.sin(u * .47 + 2)) * 1.1 + Math.sin(u * 1.9) * .12) * TS; };
+  floor = base(.4); ridge = x => { const u = (x + camX * .035) / TS; return floor - (6.6 + Math.abs(Math.sin(u * .19)) * 2.6 + Math.abs(Math.sin(u * .47 + 2)) * 1.1 + Math.sin(u * 1.9) * .12) * TS; };
   band(ridge, paint([76, 100, 134], .46, floor, 10));
   ctx.strokeStyle = 'rgba(255,240,220,' + (.26 * (1 - night)).toFixed(3) + ')'; ctx.lineWidth = 2.5; ctx.beginPath();
   for (let x = -20, was = false; x <= width + 26; x += 6) { const y = ridge(x), up = ridge(x + 6) < y; if (up) ctx[was ? 'lineTo' : 'moveTo'](x, y + 1); was = up; }
@@ -7583,16 +8056,16 @@ function drawScenery(horizon, night, tones) {
   veil(floor - 3.6 * TS, TS * 3, .1 + morning * .42);
 
   // 3: hills with a fringe of far trees
-  floor = base(.6); ridge = x => { const u = (x + camX * .15) / TS; return floor - (5.2 + Math.sin(u * .23) * 1.4 + Math.sin(u * .61 + 3) * .7) * TS; };
+  floor = base(.6); ridge = x => { const u = (x + camX * .08) / TS; return floor - (5.2 + Math.sin(u * .23) * 1.4 + Math.sin(u * .61 + 3) * .7) * TS; };
   let fill = paint([66, 102, 92], .3, floor, 7);
   band(ridge, fill);
   ctx.fillStyle = fill; ctx.beginPath();
-  spread(.15, TS * .34, (x, h) => { const y = ridge(x) + 3, s = TS * (.12 + h * .2); ctx.moveTo(x - s, y); ctx.lineTo(x, y - s * 3); ctx.lineTo(x + s, y); });
+  spread(.08, TS * .34, (x, h) => { const y = ridge(x) + 3, s = TS * (.12 + h * .2); ctx.moveTo(x - s, y); ctx.lineTo(x, y - s * 3); ctx.lineTo(x + s, y); });
   ctx.fill();
   veil(floor - 2.4 * TS, TS * 2.4, .08 + morning * .45);
 
   // 4: a wood, or whatever grows in this country
-  floor = base(.78); ridge = x => { const u = (x + camX * .3) / TS; return floor - (3.3 + Math.sin(u * .17 + 1) * 1.1 + Math.sin(u * .53) * .5) * TS; };
+  floor = base(.78); ridge = x => { const u = (x + camX * .16) / TS; return floor - (3.3 + Math.sin(u * .17 + 1) * 1.1 + Math.sin(u * .53) * .5) * TS; };
   fill = paint([46, 76, 48], .14, floor, 6);
   band(ridge, fill);
   const fir = (x, y, s) => { for (const [w, lo, hi] of [[1, 0, 1.7], [.8, .9, 2.5], [.55, 1.8, 3.3]]) { ctx.moveTo(x - s * w, y - s * lo); ctx.lineTo(x, y - s * hi); ctx.lineTo(x + s * w, y - s * lo); ctx.closePath(); } };
@@ -7607,14 +8080,14 @@ function drawScenery(horizon, night, tones) {
   const grow = (slow, step, size, lift) => {
     ctx.beginPath(); spread(slow, step, (x, h, h2) => (h2 > .55 ? fir : crown)(x, lift(x) + 4, size * (.6 + h * .8))); ctx.fill();
   };
-  ctx.fillStyle = fill; grow(.3, TS * .9, TS * .5, ridge);
+  ctx.fillStyle = fill; grow(.16, TS * .9, TS * .5, ridge);
   veil(floor - 1.2 * TS, TS * 2, .06 + morning * .42);
 
   // 5: trees close by, dark and tall
-  floor = base(.92); ridge = x => { const u = (x + camX * .52) / TS; return floor - (1.3 + Math.sin(u * .29) * .6 + Math.sin(u * .83 + 2) * .25) * TS; };
+  floor = base(.92); ridge = x => { const u = (x + camX * .28) / TS; return floor - (1.3 + Math.sin(u * .29) * .6 + Math.sin(u * .83 + 2) * .25) * TS; };
   fill = paint([34, 58, 36], .05, floor, 5);
   band(ridge, fill);
-  ctx.fillStyle = fill; grow(.52, TS * 3.1, TS * 1.05, ridge);
+  ctx.fillStyle = fill; grow(.28, TS * 3.1, TS * 1.05, ridge);
 }
 const mix = (a, b, t) => 'rgb(' + a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',') + ')';
 const blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -7641,7 +8114,24 @@ function clouds() {
   })));
   return cloudArt;
 }
+// The far land is soft, so it is painted at a lower resolution than the rest, and only again once the view has moved.
+const farLayer = document.createElement('canvas'), farPen = farLayer.getContext('2d');
+let farAt = '';
 function drawBackdrop() {
+  const fine = Math.min(scale, 1.5), w = Math.ceil(width * fine), h = Math.ceil(height * fine);
+  const now = [Math.round(camX * fine), Math.round(camY * fine), w, h, Math.floor(performance.now() / 150), layerAt(player.y + PH / 2)].join();
+  if (farLayer.width !== w || farLayer.height !== h) { farLayer.width = w; farLayer.height = h; farAt = ''; }
+  if (now !== farAt) {
+    farAt = now;
+    const main = ctx;
+    ctx = farPen;
+    try { ctx.setTransform(fine, 0, 0, fine, 0, 0); ctx.imageSmoothingEnabled = false; paintBackdrop(); } finally { ctx = main; }
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(farLayer, 0, 0, w / fine, h / fine);
+  ctx.imageSmoothingEnabled = false;
+}
+function paintBackdrop() {
   const night = darkness(), low = lowSun(), now = performance.now();
   const tones = SKIES.day.map((c, i) => blend(blend(c, SKIES.night[i], night), SKIES.dusk[i], low * .9));
   const sky = ctx.createLinearGradient(0, 0, 0, height);
@@ -7954,9 +8444,9 @@ $('openLooks').onclick = () => { $('menu').style.display = 'none'; $('looks').st
 const WIKI_CATS = [
   ['start', 'Getting started'], ['mech', 'Mechanics'], ['weapons', 'Weapons'], ['tools', 'Tools'], ['armor', 'Armor'], ['charms', 'Charms'],
   ['travel', 'Travel'], ['pets', 'Pets'], ['potions', 'Potions and food'], ['stations', 'Furniture and stations'], ['blocks', 'Blocks'],
-  ['materials', 'Materials and ores'], ['enemies', 'Enemies'], ['bosses', 'Bosses'], ['summon', 'Summoning items'], ['places', 'Places'], ['people', 'People']
+  ['materials', 'Materials and ores'], ['events', 'Raids and events'], ['enemies', 'Enemies'], ['bosses', 'Bosses'], ['summon', 'Summoning items'], ['places', 'Places'], ['people', 'People']
 ];
-const WIKI_GROUPS = [['Guides', ['start', 'mech']], ['Items', ['weapons', 'tools', 'armor', 'charms', 'travel', 'pets', 'potions', 'stations', 'blocks', 'materials']], ['Creatures', ['enemies', 'bosses', 'summon', 'people']], ['World', ['places']]];
+const WIKI_GROUPS = [['Guides', ['start', 'mech']], ['Items', ['weapons', 'tools', 'armor', 'charms', 'travel', 'pets', 'potions', 'stations', 'blocks', 'materials']], ['Creatures', ['events', 'enemies', 'bosses', 'summon', 'people']], ['World', ['places']]];
 let wikiPages = null, wikiTrail = [], wikiSpoil = false;
 const wikiName = k => cap(k);
 const percent = chance => (chance * 100 >= 1 ? Math.round(chance * 100) : (chance * 100).toFixed(1)) + '%';
@@ -7976,14 +8466,14 @@ function buildWiki() {
   const POTIONS = [POTION, ORE_POTION, WARD_POTION, BREATH_POTION, FRUIT], TOOLS = [RECALL, WAYSTONE, COMPASS, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET], STATIONS = [TABLE, ANVIL, ENCHANTER, PRINTER, FUSER, BED, ...CHESTS];
   for (const id of new Set([...ITEMS, ...ORES, METEOR, ALLOY, CORE])) {
     if (!TILES[id]) continue;
-    const cat = LURE_IDS.includes(id) ? 'summon' : POTIONS.includes(id) ? 'potions' : TOOLS.includes(id) ? 'tools' : id === ROPE ? 'travel' : id === ARROW ? 'weapons' : STATIONS.includes(id) ? 'stations' : ORES.includes(id) || [METEOR, ALLOY, CORE].includes(id) ? 'materials' : PLACEABLE.includes(id) ? 'blocks' : 'materials';
+    const cat = LURE_IDS.includes(id) || HORN_IDS.includes(id) ? 'summon' : BACKS.includes(id) ? 'blocks' : POTIONS.includes(id) ? 'potions' : TOOLS.includes(id) ? 'tools' : id === ROPE ? 'travel' : id === ARROW ? 'weapons' : STATIONS.includes(id) ? 'stations' : ORES.includes(id) || [METEOR, ALLOY, CORE].includes(id) ? 'materials' : PLACEABLE.includes(id) ? 'blocks' : 'materials';
     const page = add('i:' + id, cat, TILES[id].name, { icon: () => icon(id), tile: id });
     if (ITEM_NOTES[id]) page.text.push(ITEM_NOTES[id]);
     if (TILES[id].tier) page.stats.push(['Needs', NEEDS[TILES[id].tier]]);
     if (id === FRUIT) page.stats.push(['Heals', FRUIT_HEAL + ' health']);
     if (id === POTION) page.stats.push(['Heals', POTION_HEAL + ' health']);
     if (SELL[id]) page.stats.push(['Trader pays', SELL[id] >= 1 ? SELL[id] + ' gold' : '1 gold for 4']);
-    if ([METEOR, ALLOY, CORE, ...LURE_IDS].includes(id)) page.spoiler = true;
+    if ([METEOR, ALLOY, CORE, ...LURE_IDS, ...HORN_IDS].includes(id)) page.spoiler = true;
   }
   const ORE_WHERE = { [COPPER]: 'Found from the start, in the rock below the soil.', [TIN]: 'Found from the start, in the rock below the soil.', [IRON]: 'Found from the start, in the rock below the soil.',
     [SILVER]: 'Appears after your first great foe falls, thickest in the second layer.', [GOLD]: 'Appears after your first great foe falls, thickest in the second layer.',
@@ -8028,7 +8518,7 @@ function buildWiki() {
     const portrait = k.space ? null : () => wikiPortrait(() => paintMob(makeMob(kind, 0, 0, false), 0), Math.min(10, 11 / Math.max(k.h, k.w)));
     const page = add('e:' + kind, 'enemies', name, { portrait, icon: () => icon(k.space ? CORE : LOOT[kind].mats[0][0]), spoiler: late });
     const homes = POCKETS.filter(p => p.mob === kind).map(p => p.name);
-    const where = homes.length ? homes[0] : k.space ? 'Outer space' : k.tree ? 'The Heartwood' : late ? 'The Sunken Citadel' : { slime: 'The surface and caves', bat: 'Caves', brute: 'Caves', shade: 'The surface at night', raider: 'Raids on your home' }[kind] || 'Caves';
+    const where = k.event ? k.event : homes.length ? homes[0] : k.space ? 'Outer space' : k.tree ? 'The Heartwood' : late ? 'The Sunken Citadel' : { slime: 'The surface and caves', bat: 'Caves', brute: 'Caves', shade: 'The surface at night', raider: 'Raids on your home' }[kind] || 'Caves';
     page.stats.push(['Found in', where], ['Health', k.hp], ['Damage', k.damage], ['Gold', k.gold]);
     if (habit[k.ai]) page.text.push(k.shoot ? 'Keeps its distance and shoots.' : k.ghost ? 'Drifts through walls toward you.' : habit[k.ai]);
     page.text.push('Health, damage and gold shown are the starting values. In play they are higher in deeper and later places, and rise as great foes fall.');
@@ -8046,6 +8536,18 @@ function buildWiki() {
   }
   pages.get('u:thorn')?.sources.push('Left by the Rootbound the first time it falls.');
   for (const [id] of GOODS) pages.get('i:' + id)?.sources.push('Sold by the trader, on some days.');
+  // raids and events
+  const HOW = {
+    brutes: ['Five waves of brutes on the surface, each tougher and hitting harder than the last. A great chieftain leads the fifth.', 'May arrive from the third day.'],
+    revenge: ['The Rootbound climbs out of the earth again, clad in iron. Its plates turn most blows aside until it is half beaten.', 'May arrive once the Rootbound has fallen.'],
+    bees: ['Three waves of bee warriors. The queen joins the third. Her honey lies where it lands for 15 seconds and slows anyone wading through it.', 'May arrive once the Rootbound has fallen.'],
+    sasquatch: ['A blizzard slows you while yetis, snowmen and frostlings close in, followed by the Supreme Sasquatch.', 'May arrive once the Rootbound and the keeper of a pocket have fallen.']
+  };
+  for (const [key, e] of Object.entries(SIEGES)) {
+    const page = add('ev:' + key, 'events', e.name, { icon: () => icon(HORNS[key]), text: [...HOW[key], 'One may come on any day while you are on the surface. Leaving for the depths calls it off.'] });
+    page.stats.push(['Call it with', { to: 'i:' + HORNS[key] }]);
+    pages.get('i:' + HORNS[key]).stats.push(['Calls', { to: page.id }]);
+  }
   // places
   const place = (key, title, id, text, spoiler) => add('at:' + key, 'places', title, { icon: () => icon(id), text, spoiler });
   place('surface', 'The surface', DIRT, ['Grass, woods and open sky. Calm by day; more dangerous after dark. Trees give wood, and bushes grow fruit.']);
@@ -8127,7 +8629,7 @@ function wikiArticle(page) {
   return out;
 }
 function wikiFront() {
-  const tiles = { start: PLANK, mech: ENCHANTER, weapons: null, tools: null, armor: null, charms: null, travel: ROPE, pets: null, potions: POTION, stations: TABLE, blocks: DIRT, materials: IRON, enemies: GEL, bosses: BEDROCK, summon: LURE.root, places: STONE, people: COIN };
+  const tiles = { start: PLANK, mech: ENCHANTER, weapons: null, tools: null, armor: null, charms: null, travel: ROPE, pets: null, potions: POTION, stations: TABLE, blocks: DIRT, materials: IRON, events: HORNS.brutes, enemies: GEL, bosses: BEDROCK, summon: LURE.root, places: STONE, people: COIN };
   const art = { weapons: () => swordIcon(SWORDS[3]), tools: () => pickIcon(3), armor: () => gearIcon('body', ARMOR[2].color), charms: () => charmIcon('jungle'), pets: () => petIcon('fox') };
   const out = [el('h2', { textContent: 'Welcome to the Strataria Wiki' }), el('p', { textContent: wikiPages.size + ' pages on what to make, what to fight and where to go.' })];
   for (const [label, cats] of WIKI_GROUPS) out.push(el('h3', { textContent: label }), el('div', { className: 'tiles' }, ...cats.map(c => el('button', { className: 'tile', onclick: () => wikiGo('cat', c) }, art[c] ? art[c]() : icon(tiles[c]), WIKI_CATS.find(x => x[0] === c)[1]))));
@@ -8307,6 +8809,11 @@ const CRITTERS = {
     for (const d of [-1, 1]) art.poly([[d * .5, -5], [d * 1.7, -7], [d * 1.8, -4.4]], tint);
     for (const d of [-1, 1]) { art.oval(d * .75 + .2, -3.7, .5, .45, '#ffd850'); art.poly([[d * .5 - .25 + .2, -2.3], [d * .5 + .25 + .2, -2.3], [d * .5 + .2, -1.4]], '#f4f1ea'); }
   },
+  bee(tint, frame) {
+    this.stinger(tint, frame);
+    art.line([[1.4, -1.6], [6.4, -2.6]], '#8a6137', .6); art.poly([[6, -3.4], [8.2, -2.7], [6.2, -1.9]], '#dce4f2'); // spear
+    art.poly([[1.2, -3.8], [1.8, -5.2], [3.2, -5.6], [4.2, -4.6], [4.2, -3.8]], '#c23a30'); art.line([[2.6, -5.4], [1.8, -6.8]], '#ffd94a', .6); // helmet and plume
+  },
   stinger(tint, frame) {
     art.poly([[-4.2, -2.4], [-6, -1.7], [-4.2, -1.6]], '#e8dfcc');
     art.oval(-2.4, -2.4, 2.6, 1.9, lit(tint, -5, -4.3, 5.2, 3.8), -.15);
@@ -8456,6 +8963,24 @@ function paintMob(m, now) {
   else if (m.kind === 'toad') critter('toad', tint, air ? 1 : 0);
   else if (m.kind === 'bat') critter('bat', tint, Math.floor(now / 110) % 2);
   else if (m.kind === 'stinger') critter('stinger', tint, Math.floor(now / 50) % 2);
+  else if (m.kind === 'bee') critter('bee', tint, Math.floor(now / 50) % 2);
+  else if (m.kind === 'yeti') {
+    const step = walk === undefined ? 0 : [0, 1, 0, -1][walk];
+    for (const d of [-1, 1]) { box(d * 2 - 1.4 + d * step * .6, -3.4, 2.8, 3.4, 1, tone(tint, -.2)); box(d * 2.2 - 1.8 + d * step * .6, -.9, 3.6, 1.1, .4, '#7a94b0'); }
+    blobPath([[-4, -3], [-4.8, -8], [-2.6, -11], [2.6, -11], [4.8, -8], [4, -3], [0, -2.2]], lit(tint, -5, -11, 10, 9));
+    for (const d of [-1, 1]) { line([[d * 3.6, -9], [d * 5.6, -4.6 - step * d]], tone(tint, d < 0 ? -.2 : 0), 2.2); oval(d * 5.7, -4.2 - step * d, 1.2, 1.1, '#9ab0c8'); }
+    blobPath([[-2.4, -10], [-2, -14], [.4, -15.4], [3, -14], [3.2, -10.6]], lit(tint, -3, -15.4, 6, 6));
+    oval(1.2, -12, 2, 1.7, '#6a90b4'); for (const x of [.4, 2.2]) oval(x, -12.6, .45, .45, '#ffffff'); line([[.4, -11.2], [2.4, -11.2]], '#1a2a3c', .5);
+    for (const d of [-1, 1]) spike(.6 + d * 2.2, -14, '#8fb8d8', 1.8, 1);
+  }
+  else if (m.kind === 'snowman') {
+    for (const [y, r] of [[-3, 3.4], [-7.4, 2.6], [-11, 2]]) { oval(0, y, r, r * .95, tone(tint, -.18)); oval(-.3, y - .3, r * .85, r * .8, tint); }
+    for (const x of [0, 1.6]) oval(x, -11.5, .4, .4, '#1a1a24'); poly([[1, -11], [4, -10.4], [1, -10.2]], '#ff8a2a');
+    box(-2, -9.6, 4.2, 1.1, .4, '#c23a30'); box(-2.6, -9.2, 1.2, 2.8, .4, '#c23a30');
+    box(-2.2, -13.4, 4.4, .8, .2, '#2a2a34'); box(-1.4, -15.8, 2.8, 2.6, .3, '#2a2a34');
+    for (const y of [-7.8, -6.4]) oval(.6, y, .35, .35, '#1a1a24');
+    line([[-2.2, -8], [-5, -10]], '#6a4a2a', .6); line([[2.2, -8], [5, -9.6]], '#6a4a2a', .6);
+  }
   else if (m.kind === 'scarab') critter('scarab', tint, moving ? Math.floor(now / 90) % 2 : 0);
   else if (m.kind === 'ooze') critter('ooze', tint, air ? 2 : m.wait < .18 || breathe ? 1 : 0);
   else if (m.kind === 'beetle') critter('beetle', tint, moving ? Math.floor(now / 90) % 2 : 0);
@@ -9970,6 +10495,7 @@ function draw() {
   drawMist();
   drawFog();
   drawMotes();
+  drawHoney(); drawBlizzard();
   // Prospector: ores nearby shine, even through rock you have not seen.
   if (has('seek') || player.oreSight > 0) {
     const cx = Math.floor(player.x), cy = Math.floor(player.y), far = player.oreSight > 0 ? 18 : 9;
@@ -10545,6 +11071,11 @@ const ITEM_NOTES = {
   [STEEL]: 'Dark castle steel. Citadel armor is forged from it.',
   [FRUIT]: 'Sweet and filling. Hold it and press the action button to eat it.',
   [RECALL]: 'Hold it, press the action button and stand still. It takes you to the bed you last slept in, or to where you first arrived. Never used up.',
+  ...Object.fromEntries(BACKS.map((id, i) => [id, ['Boards', 'Dressed stone', 'Brickwork', 'A glazed pane'][i] + ' for behind a room. Place it like a block; dig it out again with your pickaxe.'])),
+  [HORNS.brutes]: 'Beat it on open ground to call a Brute Invasion. Used up only if you win.',
+  [HORNS.revenge]: 'Plant it on open ground and the Rootbound comes back for revenge. Used up only if you win.',
+  [HORNS.bees]: 'Spill it on open ground to bring the Queen Bee Bonanza. Used up only if you win.',
+  [HORNS.sasquatch]: 'Raise it on open ground to call the Sasquatch and its blizzard. Used up only if you win.',
   [ROPE]: 'Place it beside or under something solid and it unrolls downward. Hold jump or push the walking stick up to climb, down to slide.',
   [WAYSTONE]: 'Use it out in the world to mark the spot. Use it again near your bed, or the start, and stand still to go back.',
   [COMPASS]: 'Hold it and an arrow points to the nearest chest nobody has opened.',
@@ -10587,6 +11118,8 @@ function describe(key) {
       : TILES[key].chest || [TABLE, ANVIL, ENCHANTER, BED, PRINTER, FUSER].includes(key) ? 'Furniture' : 'Block';
     if (![RECALL, WAYSTONE, COMPASS].includes(key)) out.lines.push('You have ' + (player.inv[key] || 0));
     if (LURE_IDS.includes(key)) { out.kind = 'Summoning item'; out.lines.push('Used up when it wakes its boss', 'Returned if the fight ends without a winner'); }
+    if (HORN_IDS.includes(key)) { out.kind = 'Event item'; out.lines.push('Calls an attack on the surface', 'Used up only if you win'); }
+    if (BACKS.includes(key)) out.kind = 'Background wall';
     if (EFFECT[key]) out.lines.push(EFFECT[key] === 'heal' ? 'Healing food and potions share a ' + USE_WAIT + ' second cooldown' : USE_WAIT + ' second cooldown');
     if (key === FRUIT) out.lines.push('Heals ' + Math.round(healing(FRUIT_HEAL)) + ' health');
     if (key === POTION) out.lines.push('Heals ' + Math.round(healing(POTION_HEAL)) + ' health');
@@ -10979,7 +11512,7 @@ function useLabel() {
   if (key === RECALL) return 'Go home';
   if (key === WAYSTONE) return 'Waypoint';
   if (key === COMPASS) return 'Search';
-  if (LURE_IDS.includes(key)) return 'Summon';
+  if (LURE_IDS.includes(key) || HORN_IDS.includes(key)) return 'Summon';
   if (key === BOMB) return 'Throw';
   if (key === BUCKET) return 'Scoop';
   if (key === WATER_BUCKET || key === LAVA_BUCKET) return 'Pour';
@@ -11346,7 +11879,7 @@ const CATEGORIES = [
   ['summoning', 'Summoning', 'summon boss lure call']
 ];
 function categoryOf(r) {
-  if (r.lure) return 'summoning';
+  if (r.lure || HORN_IDS.includes(r.gives)) return 'summoning';
   if (r.mount || r.flight || [ROPE, RECALL, WAYSTONE, COMPASS].includes(r.gives)) return 'travel';
   if (r.piece || r.charm) return 'armor';
   if (r.sword || r.bow || r.wand || r.gives === ARROW || r.gives === BOMB) return 'weapons';
@@ -11465,13 +11998,16 @@ function enterSlot(n) {
   enterWorld(); saveNow(); $('menu').style.display = 'none';
 }
 function playWorld(n) {
-  saveNow();
-  const before = slot, p = character();
-  try { slot = n; apply(readJson(worldKey(n)), p); }
-  catch (e) { slot = before; toast('That world could not be read'); return; }
-  enterSlot(n); toast(worldName);
+  withLoading('Loading the world', () => {
+    saveNow();
+    const before = slot, p = character();
+    try { slot = n; apply(readJson(worldKey(n)), p); }
+    catch (e) { slot = before; toast('That world could not be read'); return false; }
+    enterSlot(n); toast(worldName);
+  });
 }
-function createWorld(n, name) {
+const createWorld = (n, name) => withLoading('Shaping a new world', () => makeWorld(n, name));
+function makeWorld(n, name) {
   saveNow();
   const p = character();
   generate(Math.floor(Math.random() * 1e9)); spawn();
@@ -11857,6 +12393,7 @@ drawLogo();
 // ---------- Opening ----------
 // The camera starts on the sky and tilts down to the land while the title comes down to meet it.
 const INTRO_TIME = 5;
+let introReady = null; // the fogged ground around you, painted before the opening so that handing over is smooth
 function startIntro(done) {
   const title = $('introTitle'), logo = $('logo');
   title.width = logo.width; title.height = logo.height; title.getContext('2d').drawImage(logo, 0, 0);
@@ -11893,7 +12430,10 @@ function endIntro(skipped) {
     shot.width = canvas.width; shot.height = canvas.height; shot.getContext('2d').drawImage(canvas, 0, 0);
     shot.style.display = 'block'; box.style.opacity = 0; box.style.pointerEvents = 'none';
   }
-  intro = null; forgetArt(); // paint the fog back
+  intro = null;
+  chunks.clear(); // paint the fog back
+  for (const [key, art] of introReady || []) chunks.set(key, art);
+  introReady = null;
   document.body.classList.remove('intro');
   setTimeout(() => { box.hidden = true; done(); }, skipped ? 0 : 600);
 }
@@ -11902,11 +12442,79 @@ const tapIntro = () => endIntro(!$('intro').classList.contains('ready'));
 $('intro').addEventListener('pointerup', tapIntro);
 addEventListener('keydown', tapIntro);
 
+// ---------- Loading ----------
+// Everything slow to paint is made behind a bar before the world is shown, a few pieces at a time so the bar moves.
+let busy = false;
+const nextPaint = () => new Promise(done => setTimeout(done, 16));
+function showLoading(share, text) { $('loading').hidden = false; $('loadFill').style.width = Math.round(share * 100) + '%'; $('loadText').textContent = text; }
+async function runJobs(jobs, from, to, text) {
+  let since = performance.now();
+  for (let i = 0; i < jobs.length; i++) {
+    try { jobs[i](); } catch (e) { console.error(e); } // one painting that fails is made later instead
+    if (performance.now() - since > 45) { showLoading(from + (to - from) * (i + 1) / jobs.length, text); await nextPaint(); since = performance.now(); }
+  }
+  showLoading(to, text); await nextPaint();
+}
+function artJobs() {
+  const jobs = [[DIRT], [STONE, 0], [SAND], [MOSS], [SNOW], [MUD], [STONE, 1], [STONE, 2], [BEDROCK], [OBSIDIAN], [STONE, 3], [STONE, 4]].map(job => () => sheetImage(...job));
+  for (const id of TERRAIN) if (!SOFT.has(id)) for (let v = 0; v < VERSIONS; v++) jobs.push(() => tileImage(id, 0, v));
+  jobs.push(clouds);
+  for (let layer = 0; layer < LAYERS.length; layer++) for (let n = 0; n < DEEP_PLANES; n++) jobs.push(() => deepPlane(layer, n));
+  return jobs;
+}
+// The chunks the camera can see from here, and one beyond on every side.
+function chunksAround(cx, cy, across, down) {
+  const size = CHUNK * TS, list = [];
+  for (let y = Math.floor((cy - down) / size); y * size < cy + down; y++)
+    for (let x = Math.floor((cx - across) / size); x * size < cx + across; x++)
+      if (x >= 0 && y >= 0 && x * CHUNK < W && y * CHUNK < H) list.push([x, y]);
+  return list;
+}
+function groundJobs() {
+  focus = null; followCamera(0);
+  return chunksAround(focus.x * TS, focus.y * TS, width / 2 + CHUNK * TS * .5, height / 2 + CHUNK * TS * .4).slice(0, 20)
+    .flatMap(([x, y]) => [() => chunkImage(x, y), () => canopyImage(x, y)]);
+}
+// The opening looks from the sky down to the land, over ground shown without its fog.
+function introJobs() {
+  const col = Math.max(0, Math.min(W - 1, Math.floor(player.x + PW / 2)));
+  return chunksAround((col + .5) * TS, (surface[col] - 4) * TS, width / 2, height).slice(0, 16)
+    .flatMap(([x, y]) => [() => chunkImage(x, y), () => canopyImage(x, y)]);
+}
+// Switching worlds or making a new one waits behind the same bar.
+async function withLoading(text, work) {
+  if (busy) return;
+  busy = true; showLoading(0, text); await nextPaint(); await nextPaint();
+  try { if (work() !== false) await runJobs(groundJobs(), .5, 1, 'Painting the land'); }
+  finally { busy = false; $('loading').hidden = true; }
+}
+// Once playing, ground just out of sight is painted ahead of you, one piece at a time.
+let aheadWait = 0;
+function paintAhead() {
+  if (++aheadWait < 6 || !focus) return;
+  aheadWait = 0;
+  for (const [x, y] of chunksAround(focus.x * TS, focus.y * TS, width / 2 + CHUNK * TS * .6, height / 2 + CHUNK * TS * .6))
+    if (!chunks.has(x + ',' + y)) { chunkImage(x, y); canopyImage(x, y); return; }
+}
+async function boot() {
+  busy = true; showLoading(.02, 'Waking the world');
+  await nextPaint(); await nextPaint();
+  load(); enterWorld();
+  await runJobs(artJobs(), .15, .65, 'Painting the rocks');
+  await runJobs(groundJobs(), .65, .85, 'Painting the land');
+  const ready = new Map(chunks);
+  startIntro(() => showNews(returning)); // what changed is told once the opening is over
+  introReady = ready;
+  await runJobs(introJobs(), .85, 1, 'Opening the sky');
+  $('loading').hidden = true; busy = false;
+}
+
 // ---------- Main loop ----------
 let last = 0;
 function frame(now) {
   const dt = Math.min((now - last) / 1000, .05);
   last = now;
+  if (busy) { requestAnimationFrame(frame); return; }
   if (intro) {
     intro.start ??= now;
     const t = (now - intro.start) / 1000;
@@ -11917,7 +12525,7 @@ function frame(now) {
     shake = shake > .3 ? shake * Math.exp(-14 * dt) : 0;
     if (freeze > 0) freeze -= dt; // hold the picture for an instant so a hit registers
     else { update(dt); updateCombat(dt); reveal(); act(dt); updateDepth(); updatePotion(); }
-    draw(); drawMinimap();
+    draw(); drawMinimap(); paintAhead();
   }
   requestAnimationFrame(frame);
 }
@@ -11990,6 +12598,9 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 48, notes: ['The game now paints the world behind a loading bar before you start, so it runs more smoothly. The distant scenery is lighter and moves less.',
+    'New: background walls (timber, stone, brick and windows), made at a crafting table. Place them behind rooms; dig them out with your pickaxe.',
+    'New: raids and special events on the surface: Brute Invasion, the Rootbound’s Revenge, Queen Bee Bonanza and Sasquatch Strike. They can arrive on their own, or be called with items from the 3D printer.'] },
   { n: 47, notes: ['New: a wiki. Open the menu and tap Wiki to look up items, recipes, creatures and places.', 'The character screen has a body choice, facial hair, more hair, outfits, extras and colors, and the default face no longer looks bearded.', 'Enemies in outer space are far fewer, weaker and slower to attack.', 'Fireflies and other drifting effects are much lighter.'] },
   { n: 46, notes: ['A new look for the world: the ground and rock have been repainted with far more depth and detail, with roots, stalactites and icicles under cave ceilings.', 'The land behind you and the caverns behind the caves now move in layers, and cave walls open onto them.', 'Fireflies at night, mist in the mornings, butterflies and falling leaves by day, and dripping water, drifting dust and embers underground.'] },
   { n: 45, notes: ['Fixed: meteor armor disappearing when the game reloaded. If you had built a 3D printer, the full set has been given back to you.', 'Fixed: things arranged on the later backpack pages moving after a reload.'] },
@@ -12041,13 +12652,10 @@ document.addEventListener('visibilitychange', checkUpdate);
 
 resize();
 const returning = (() => { try { return !!localStorage.getItem(SAVE_PLAYER) || [1, 2, 3].some(n => localStorage.getItem(worldKey(n))); } catch (e) { return false; } })();
-load();
-enterWorld();
-startIntro(() => showNews(returning)); // what changed is told once the opening is over
+boot();
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 sizeMinimap();
 mountButton();
-readyPaintings();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
