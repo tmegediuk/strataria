@@ -794,7 +794,7 @@ let chests = {}, shots = [], arcs = [], openedChest = '', inPocket = null;
 let mark = null, bombs = []; // your waypoint, and lit bombs
 let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bought = [], trader = null;
 // Story progress belongs to the world, not the character.
-let sky = null, growY = 0, tree = null, gloom = 0;
+let sky = null, growY = 0, tree = null, gloom = 0, skySeen = null, mapUp = 0;
 let lateHalls = [], lateFelled = [], felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, citadelKey = false, worldName = 'World 1', slot = 1, storyTimer = 1;
 function resetStory() { lateHalls = []; lateFelled = []; felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; told = freshTold(); beatSeen = null; wren = null; finale = null; bruna = freshBruna(); smith = null; cannon = null; aldous = freshAldous(); sir = null; watch = null; pies = []; }
 const QUESTS = [
@@ -1160,6 +1160,18 @@ function postNotices() {
     if ([AIR, TRUNK, LEAVES].includes(get(x, y)) && get(wall, y) === BRICK) world[idx(x, y)] = NOTICE; // never over anything you built
   }
 }
+// The gatehouse's brick piers stand right across the surface. A low doorway through each, and a board bridge over the shaft mouth (drop through it by holding down),
+// keep the ground road open from one end of the world to the other, so the way to the Heartwood is never walled off.
+function openGatehouse() {
+  const c = HUGE ? citadel() : null;
+  if (!c) return;
+  const low = Math.min(...Array.from({ length: 15 }, (_, i) => surface[c.gateX - 6 + i]));
+  for (const pier of [c.gateX - 5, c.gateX + 5]) for (let k = 0; k < 3; k++) {
+    const x = pier + k, top = surface[x];
+    for (let y = top - 4; y < top; y++) if (get(x, y) === BRICK) world[idx(x, y)] = AIR;
+  }
+  for (let x = c.gateX - 1; x <= c.gateX + 3; x++) { const y = surface[x]; if (get(x, y) === AIR && get(x, y - 1) === AIR) world[idx(x, y)] = PLATFORM; }
+}
 function readStone(y) { addNote(y < H / 2 ? 0 : 11); openLore(); }
 function gainSword(key) {
   if (!player.uniques.includes(key)) player.uniques.push(key);
@@ -1172,6 +1184,8 @@ const TREE_UP = 400;
 let SKY = 50;
 const inSky = (x, y) => y < 0 && y >= -SKY && x >= 0 && x < W;
 // The tree can be cut like any other block, so aiming and digging reach up into its rows too.
+const viewable = (x, y) => inside(x, y) || (y < 0 && !!tree?.grown && inSky(x, y) && y >= growY);
+const isSeen = (x, y) => y < 0 ? !!skySeen && skySeen[(y + TREE_UP) * W + x] === 1 : explored[idx(x, y)] === 1;
 const diggable = (x, y) => inside(x, y) || (y < 0 && !!tree?.grown && inSky(x, y) && y >= growY);
 function setCell(x, y, v) { if (y < 0) sky[(y + TREE_UP) * W + x] = v; else world[idx(x, y)] = v; }
 const get = (x, y) => inside(x, y) ? world[idx(x, y)] : inSky(x, y) ? (sky && y >= growY ? sky[(y + TREE_UP) * W + x] : AIR) : BEDROCK;
@@ -1265,14 +1279,14 @@ function generate(newSeed) {
     crownOf(shape, x, top, (cx, cy) => { if (get(cx, cy) === AIR) world[idx(cx, cy)] = LEAVES; });
   }
   bossDead = false;
-  chests = {}; sky = null; SKY = 50; growY = 0; tree = null;
+  chests = {}; sky = null; SKY = 50; growY = 0; tree = null; skySeen = null;
   resetTime();
   resetStory();
   buildArena();
   buildPockets();
   buildHollow();
   buildCitadel();
-  postNotices();
+  postNotices(); openGatehouse();
   vaultMemo = null;
   openCaveMouths();
   tidyTrees(trees);
@@ -2371,7 +2385,7 @@ function drawSpace() {
 // The seed: a level place at the edge, and a glowing seed on it.
 function plantSeed() {
   if (tree || !HUGE) return;
-  const side = Math.floor(Math.abs(seed)) % 2, X = u => side === 0 ? u : W - 1 - u;
+  const side = arena().side === 1 ? 0 : 1, X = u => side === 0 ? u : W - 1 - u; // away from the first lair, whose crater would cut the road, so the ground route to the tree stays open
   let sum = 0;
   for (let u = 20; u < 60; u++) sum += surface[X(u)];
   const y0 = Math.max(14, Math.min(40, Math.round(sum / 40)));
@@ -2639,6 +2653,15 @@ function buildTree() {
   root([[12, y0 + 6], [6, y0 + 2]], 2.4, 1.4);
   root([[20, y0 + 5], [26, y0 + 18], [20, y0 + 30]], 2.6, 1);
   root([[120, y0 + 8], [112, y0 + 18], [118, y0 + 30]], 2.4, 1);
+  // The way in: the door tunnel opens straight onto the level ground, so nothing the foot or the roots grew can seal it.
+  for (let u = 56; u <= 92; u++) {
+    const x = treeX(u); if (x < 0 || x >= W) continue;
+    for (let y = y0 - 5; y <= y0 - 1; y++) {
+      const t = world[idx(x, y)];
+      if (t === TBARK || t === TLEAF || t === TSEED || (t === TROOT && (y < y0 - 2 || u < 66))) world[idx(x, y)] = AIR;
+    }
+  }
+  for (const du of [-3, 3]) { const x = treeX(62 + du); if (world[idx(x, y0 - 5)] === TWALL) world[idx(x, y0 - 5)] = TLAMP; }
 }
 // A tree grown by an older version is taken down and grown again in its new shape.
 function rebuildTree() {
@@ -3156,7 +3179,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0 }, sky: sky ? rle(sky) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, mounts: player.mounts, mount: player.mount, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -3174,6 +3197,7 @@ function apply(w, p) {
   if (![w.x, w.y, w.seed].every(Number.isFinite) || w.x < 0 || w.x > ww - 1 || w.y < -(skyData ? TREE_UP : 50) || w.y > h - 2) throw new Error('bad save');
   H = h; W = ww; world = tiles; explored = seen; surface = surf; seed = w.seed;
   sky = skyData; SKY = sky ? TREE_UP : 50; growY = sky ? -TREE_UP : 0;
+  skySeen = skyData && typeof w.skySeen === 'string' && w.skySeen ? unrle(w.skySeen, ww * TREE_UP, 1) : null;
   tree = w.tree && Number.isInteger(w.tree.y0) && (w.tree.side === 0 || w.tree.side === 1) && w.tree.y0 > 8 && w.tree.y0 < 60 ? { side: w.tree.side, y0: w.tree.y0, grown: w.tree.grown === true && !!sky, growing: false, ver: w.tree.ver | 0 } : null;
   player.x = w.x; player.y = w.y; player.vx = player.vy = 0;
   player.inv = {};
@@ -3265,7 +3289,7 @@ function apply(w, p) {
   if (Array.isArray(w.bought)) bought = w.bought.filter(i => [0, 1, 2, 3].includes(i));
   setScale(w.v);
   citadelKey = w.citadelKey === true && HUGE;
-  postNotices();
+  postNotices(); openGatehouse();
   lockVaults();
   loadStory(w.story);
   if (tree?.grown && tree.ver !== TREE_VER) rebuildTree();
@@ -4041,21 +4065,23 @@ function reveal() {
   if (seenAt === px + ',' + py) return;
   seenAt = px + ',' + py;
   const keen = (has('sight') ? 3 : 0) + (wears('atlas') ? 5 : 0), sight = SIGHT + keen, far = AIR_SIGHT + keen * 2;
+  if (tree?.grown && !skySeen) skySeen = new Uint8Array(W * TREE_UP);
   const fresh = (x, y) => {
-    if (explored[idx(x, y)]) return;
-    explored[idx(x, y)] = 1; changed(); stirLiquid(x, y); plot(x, y);
+    if (isSeen(x, y)) return;
+    if (y < 0) skySeen[(y + TREE_UP) * W + x] = 1; else explored[idx(x, y)] = 1;
+    changed(); stirLiquid(x, y); plot(x, y);
     // the soft edge moves too, sometimes into the next chunk
     for (const dx of [-1, 1]) for (const dy of [-1, 1]) chunks.delete(Math.floor((x + dx) / CHUNK) + ',' + Math.floor((y + dy) / CHUNK));
   };
   for (let y = py - sight; y <= py + sight; y++) for (let x = px - sight; x <= px + sight; x++)
-    if (inside(x, y) && (x - px) ** 2 + (y - py) ** 2 <= sight * sight + 2) fresh(x, y);
+    if (viewable(x, y) && (x - px) ** 2 + (y - py) ** 2 <= sight * sight + 2) fresh(x, y);
   // follow the air outwards
-  const reached = new Set([idx(px, py)]), queue = [[px, py]];
+  const reached = new Set([py * W + px]), queue = [[px, py]];
   while (queue.length) {
     const [cx, cy] = queue.pop();
     for (const [x, y] of [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]]) {
-      if (!inside(x, y) || reached.has(idx(x, y)) || (x - px) ** 2 + (y - py) ** 2 > far * far || !seeThrough(world[idx(x, y)])) continue;
-      reached.add(idx(x, y)); queue.push([x, y]); fresh(x, y);
+      if (!viewable(x, y) || reached.has(y * W + x) || (x - px) ** 2 + (y - py) ** 2 > far * far || !seeThrough(get(x, y))) continue;
+      reached.add(y * W + x); queue.push([x, y]); fresh(x, y);
     }
   }
 }
@@ -7021,16 +7047,16 @@ function drawLight() {
   // Away from you the dark closes in, more the deeper you are.
   const inHollow = tree?.grown && TREE_HOLLOW.has(treeRaw(Math.floor(px), Math.floor(py)));
   gloom += ((inHollow ? 1 : 0) - gloom) * .05;
-  const dim = Math.max(deep * (.34 + .06 * layerAt(py)), darkness() * .25, gloom * .72);
+  const dim = Math.max(deep * (.34 + .06 * layerAt(py)), darkness() * .25, gloom * .44);
   if (dim > .01) {
-    const sx = px * TS - camX, sy = py * TS - camY, reach = TS * (has('sight') ? 12 : 9) * (1 - gloom * .28);
+    const sx = px * TS - camX, sy = py * TS - camY, reach = TS * (has('sight') ? 12 : 9) * (1 + gloom * .22);
     const shade = ctx.createRadialGradient(sx, sy, reach * .3, sx, sy, reach);
     shade.addColorStop(0, 'rgba(8,6,10,0)'); shade.addColorStop(1, gloom > .05 ? 'rgba(4,8,5,' + dim.toFixed(3) + ')' : 'rgba(8,6,10,' + dim.toFixed(3) + ')');
     ctx.fillStyle = shade; ctx.fillRect(0, 0, width, height);
   }
   ctx.globalCompositeOperation = 'lighter';
   const flicker = 1 + Math.sin(performance.now() / 110) * .07 + Math.sin(performance.now() / 47) * .04;
-  glow(px, py, 5.5, '#ffca80', .14 * Math.max(deep, darkness(), gloom * .8));
+  glow(px, py, 5.5 + gloom * 2, '#ffca80', .14 * Math.max(deep, darkness(), gloom * 1.3));
   for (let y = Math.floor(camY / TS) - 1; y * TS < camY + height + TS; y++)
     for (let x = Math.floor(camX / TS) - 1; x * TS < camX + width + TS; x++) {
       if (inside(x, y) ? !explored[idx(x, y)] && y >= surface[x] : !inSky(x, y)) continue;
@@ -10393,13 +10419,19 @@ function mapColor(x, y) {
   }
   return emptyColor(x, y);
 }
-const emptyColor = (x, y) => y <= surface[x] ? '#5d7690' : pocketAt(x, y) ? '#3a3a2c' : ['#40382e', '#33343a', '#2a3a38', '#352d45', '#412038'][layerAt(y)];
+const emptyColor = (x, y) => y < 0 ? (y < -TREE_UP * .62 ? '#171a38' : y < -TREE_UP * .3 ? '#34507a' : '#5d7690') : y <= surface[x] ? '#5d7690' : pocketAt(x, y) ? '#3a3a2c' : ['#40382e', '#33343a', '#2a3a38', '#352d45', '#412038'][layerAt(y)];
 function plot(x, y) {
-  if (!inside(x, y)) return;
-  mapPen.fillStyle = explored[idx(x, y)] ? mapColor(x, y) : '#0d0b09';
-  mapPen.fillRect(x, y, 1, 1);
+  if (!viewable(x, y)) return;
+  mapPen.fillStyle = isSeen(x, y) ? mapColor(x, y) : '#0d0b09';
+  mapPen.fillRect(x, y + mapUp, 1, 1);
 }
-function plotAll() { mapImage.width = W; mapImage.height = H; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) plot(x, y); }
+// Once the tree has grown the map reaches up into the sky as well.
+function plotAll() {
+  mapUp = tree?.grown ? TREE_UP : 0;
+  if (mapUp && !skySeen) skySeen = new Uint8Array(W * TREE_UP);
+  mapImage.width = W; mapImage.height = H + mapUp;
+  for (let y = -mapUp; y < H; y++) for (let x = 0; x < W; x++) plot(x, y);
+}
 
 const mini = $('minimap').getContext('2d');
 let miniAt = 0;
@@ -10407,8 +10439,8 @@ function drawMinimap() {
   if (performance.now() - miniAt < 150) return;
   miniAt = performance.now();
   const { width: wide, height: tall } = mini.canvas, px = player.x + PW / 2, py = player.y + PH / 2;
-  const left = Math.max(0, Math.min(W - wide, Math.round(px) - wide / 2)), top = Math.max(0, Math.min(H - tall, Math.round(py) - tall / 2));
-  mini.drawImage(mapImage, left, top, wide, tall, 0, 0, wide, tall);
+  const left = Math.max(0, Math.min(W - wide, Math.round(px) - wide / 2)), top = Math.max(-mapUp, Math.min(H - tall, Math.round(py) - tall / 2));
+  mini.drawImage(mapImage, left, top + mapUp, wide, tall, 0, 0, wide, tall);
   const dot = (x, y, color) => { mini.fillStyle = '#000'; mini.fillRect(x - left - 2, y - top - 2, 4, 4); mini.fillStyle = color; mini.fillRect(x - left - 1, y - top - 1, 2, 2); };
   if (homeStands()) dot(home.x, home.y, '#ff6a6a');
   if (mark) dot(Math.floor(mark.x), Math.floor(mark.y), '#7dffc8');
@@ -10422,7 +10454,7 @@ const view = $('mapView'), mapPaint = view.getContext('2d');
 let mapX = 0, mapY = 0, mapScale = 4;
 const mapFingers = new Map();
 function mapMarkers() {
-  const marks = [], seen = (x, y) => inside(x, y) && explored[idx(x, y)];
+  const marks = [], seen = (x, y) => viewable(x, y) && isSeen(x, y);
   for (const p of pockets()) if (seen(p.cx, p.cy)) marks.push([p.cx, p.cy - RY, p.name + (felled.includes(p.key) || (p === latePocket(p.key) && lateFelled.includes(p.key)) ? ' ✓' : ''), '#e8dfcc']);
   if (HUGE) { const c = citadel(); if (seen(c.gateX, c.y0)) marks.push([c.gateX, c.y0 - 6, 'Citadel gate', '#c8b8e8']); }
   const a = arena(), h = hollow();
@@ -10442,10 +10474,10 @@ function drawMap() {
   view.width = Math.round(w * ratio); view.height = Math.round(h * ratio);
   mapPaint.setTransform(ratio, 0, 0, ratio, 0, 0);
   mapPaint.imageSmoothingEnabled = false;
-  mapX = Math.max(0, Math.min(W, mapX)); mapY = Math.max(0, Math.min(H, mapY));
+  mapX = Math.max(0, Math.min(W, mapX)); mapY = Math.max(-mapUp, Math.min(H, mapY));
   const X = x => (x - mapX) * mapScale + w / 2, Y = y => (y - mapY) * mapScale + h / 2;
-  mapPaint.drawImage(mapImage, X(0), Y(0), W * mapScale, H * mapScale);
-  mapPaint.strokeStyle = '#6b5330'; mapPaint.strokeRect(X(0), Y(0), W * mapScale, H * mapScale);
+  mapPaint.drawImage(mapImage, X(0), Y(-mapUp), W * mapScale, (H + mapUp) * mapScale);
+  mapPaint.strokeStyle = '#6b5330'; mapPaint.strokeRect(X(0), Y(-mapUp), W * mapScale, (H + mapUp) * mapScale);
   mapPaint.font = '12px system-ui'; mapPaint.textAlign = 'center';
   mapPaint.lineWidth = 3; mapPaint.strokeStyle = '#000'; mapPaint.lineJoin = 'round';
   for (const [x, y, name, color, dot] of mapMarkers()) {
@@ -10455,7 +10487,7 @@ function drawMap() {
 }
 function centreMap() { mapX = player.x + PW / 2; mapY = player.y + PH / 2; drawMap(); }
 function zoomMap(factor, sx, sy) {
-  const next = Math.max(Math.min(innerWidth / W, innerHeight / H), Math.min(16, mapScale * factor));
+  const next = Math.max(Math.min(innerWidth / W, innerHeight / (H + mapUp)), Math.min(16, mapScale * factor));
   // keep the point under the fingers where it is
   mapX += (sx - innerWidth / 2) * (1 / mapScale - 1 / next); mapY += (sy - innerHeight / 2) * (1 / mapScale - 1 / next);
   mapScale = next; drawMap();
@@ -10780,6 +10812,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 41, notes: ['The map and the little preview now reach up into the sky, and fill in as you climb the Heartwood.', 'The Heartwood opens onto the ground, with its door cleared. It grows on the side of the world away from the first lair, and the old gatehouse now has low doorways through its piers, so the road to the tree is never walled off.', 'The inside of the Heartwood is easier to see.'] },
   { n: 40, notes: ['The Heartwood can now be cut and mined like any other block. Bark and roots give wood, and a cut through its middle leaves a dark hollow behind. The star gates and the hollow walls stay as they are.'] },
   { n: 39, notes: ['The Heartwood has been grown again with winding caves in its crown, a darker, older look, and things watching from the walls. Trees from before are regrown the next time you load them.'] },
   { n: 38, notes: ['The sky reaches higher now, for anyone who ends what sleeps below. Something grows at the edge of the world, with new creatures, new loot, and a long climb.'] },
