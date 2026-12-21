@@ -4935,24 +4935,61 @@ function drawHanging(g, x, y, px, py) {
   else if (over === SNOW && n < .4) for (let i = 0; i < 3; i++) { const at = 2 + r() * 12, long = 3 + r() * 7; b.poly([[px + at - 1.4, py], [px + at + 1.4, py], [px + at, py + long]], 'rgba(190,230,255,.85)'); b.poly([[px + at - 1.4, py], [px + at - .4, py], [px + at, py + long]], '#ffffff'); }
 }
 // The wall behind the caves: a dim, cool piece of the rock itself, so the blocks in front stand clear of it.
-const wallDot = document.createElement('canvas'); wallDot.width = wallDot.height = 32;
+// The rock behind the caves: one large painting for each layer, that joins onto itself. Dim and soft, so that
+// whatever stands in front of it is clear: set-back slabs, seams of strata, and what each depth has buried.
 const wallArt = new Map();
-function wallImage(layer, soil, x, y) {
-  const version = versionAt(x, y), key = (layer * 2 + soil) * VERSIONS + version;
+function wallSheetFor(layer, soil) {
+  const key = layer * 2 + soil;
   let c = wallArt.get(key);
   if (c) return c;
-  c = document.createElement('canvas'); c.width = c.height = 32;
+  const N = SPAN * 32;
+  c = document.createElement('canvas'); c.width = c.height = N;
   const g = c.getContext('2d'), r = rng(key * 131 + 7), b = brush(g);
-  b.rect(0, 0, 32, 32, soil ? '#432b1e' : ['#34291f', '#2a2628', '#1f2a26', '#261f33', '#2f1826'][layer]);
-  for (let i = 0; i < 4; i++) {
-    const at = 3 + r() * 26, up = 3 + r() * 26, rx = 7 + r() * 6;
-    for (const ox of [-32, 0, 32]) for (const oy of [-32, 0, 32]) {
-      b.oval(at + ox, up + oy + 1.6, rx, rx * .68, 'rgba(12,4,10,.08)');
-      b.oval(at + ox, up + oy, rx * .94, rx * .62, i % 2 ? 'rgba(255,214,160,.02)' : 'rgba(255,214,160,.01)');
-    }
+  const around = (x, y, reach, paint) => { for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) if (x + ox > -reach && x + ox < N + reach && y + oy > -reach && y + oy < N + reach) paint(x + ox, y + oy); };
+  const scatter = (n, reach, paint) => { for (let i = 0; i < n; i++) { const x = r() * N, y = r() * N, pick = [r(), r(), r(), r()]; around(x, y, reach, (px, py) => paint(px, py, pick, i)); } };
+  const base = soil ? '#3d281c' : ['#322820', '#292527', '#1f2925', '#261f32', '#2e1826'][layer];
+  b.rect(0, 0, N, N, base);
+  scatter(26, 90, (x, y, [s, t]) => b.oval(x, y, 34 + s * 56, 24 + s * 30, t < .5 ? 'rgba(0,0,0,.14)' : 'rgba(255,208,160,.028)'));
+  // slabs standing a little proud of one another
+  scatter(soil ? 34 : 78, 60, (x, y, [s, t, u, v]) => {
+    const rx = 12 + s * (soil ? 14 : 30), ry = rx * (.45 + t * .3), pts = [...Array(9)].map((_, k) => { const a = k / 9 * 6.283, q = .76 + lump(Math.floor(u * 997) + k * 13) * .42; return [x + Math.cos(a) * rx * q, y + Math.sin(a) * ry * q]; });
+    b.poly(pts.map(([px, py]) => [px + 1, py + 4]), 'rgba(6,2,8,.34)');
+    b.poly(pts.map(([px, py]) => [px - .6, py - 1.6]), 'rgba(255,214,168,.17)');
+    b.poly(pts, shade(base, soil ? .04 + v * .09 : v * .15 - .01));
+    if (v > .6) b.poly([[x - rx * .5, y - ry * .2], [x + rx * .1, y - ry * .55], [x + rx * .55, y - ry * .1], [x, y]], 'rgba(255,220,180,.045)');
+  });
+  // strata and cracks
+  scatter(30, 80, (x, y, [s, t]) => { const long = 20 + s * 60; b.curve(x, y, x + long * .5, y + (t - .5) * 14, x + long, y + (t - .5) * 6, 'rgba(6,2,10,.34)', 2); b.curve(x, y + 2, x + long * .5, y + (t - .5) * 14 + 2, x + long, y + (t - .5) * 6 + 2, 'rgba(255,214,170,.13)', 1); });
+  scatter(150, 8, (x, y, [s, t]) => { b.oval(x, y + 1, 1.4 + s * 3, 1 + s * 2, 'rgba(6,2,10,.34)'); b.oval(x, y, 1.2 + s * 2.6, .8 + s * 1.7, t < .5 ? 'rgba(255,214,170,.13)' : 'rgba(150,150,180,.12)'); });
+  if (soil || layer === 0) {
+    // roots reaching down, and the odd buried bone or shell
+    scatter(soil ? 16 : 7, 90, (x, y, [s, t, u]) => {
+      const long = 30 + s * 55, sway = (t - .5) * 34;
+      b.curve(x, y, x + sway, y + long * .5, x + sway * .4, y + long, 'rgba(10,4,4,.4)', 4.5);
+      b.curve(x - 1, y - 1, x + sway - 1, y + long * .5, x + sway * .4 - 1, y + long, '#6a4a30', 2.6);
+      for (let k = 1; k <= 3; k++) { const at = k / 4, px = x + sway * (at * (2 - at) * .75), py = y + long * at, way = (k + Math.floor(u * 4)) % 2 ? 1 : -1; b.curve(px, py, px + way * 9, py + 3, px + way * 15, py + 12, '#5a3c28', 1.3); }
+    });
+    scatter(3, 30, (x, y, [s]) => { const bone = 'rgba(214,198,166,.34)'; if (s < .5) { b.curve(x - 12, y + 3, x, y - 3, x + 12, y + 2, bone, 3.4); for (const k of [-12, 12]) { b.oval(x + k, y + 1, 3, 2.4, bone); b.oval(x + k, y + 5, 2.6, 2.2, bone); } } else { for (let k = 0; k < 5; k++) b.curve(x, y + 9, x - 12 + k * 6, y + 2, x - 10 + k * 5, y - 7 + Math.abs(k - 2) * 2, bone, 1.6); } });
   }
+  if (!soil && layer === 0) scatter(9, 30, (x, y, [s]) => { for (let k = 0; k < 9; k++) b.oval(x + (k % 3) * 6 - 6 + s * 4, y + Math.floor(k / 3) * 3.5 + (k % 2) * 2, 4, 2.4, k % 2 ? 'rgba(92,120,62,.3)' : 'rgba(120,146,72,.24)'); });
+  if (!soil && layer === 1) scatter(4, 40, (x, y, [s, t]) => { // coiled fossils
+    for (let k = 0; k < 34; k++) { const a = k * .4 + t * 6, rad = 2 + k * (.34 + s * .12); b.oval(x + Math.cos(a) * rad, y + Math.sin(a) * rad * .9, 1 + k * .055, 1 + k * .055, 'rgba(206,200,188,.26)'); }
+  });
+  if (!soil && layer > 0) {
+    const glint = ['', '214,226,234', '96,222,196', '176,140,255', '255,110,170'][layer];
+    scatter(layer === 1 ? 6 : 11, 30, (x, y, [s, t, u]) => {
+      const f = g.createRadialGradient(x, y, 0, x, y, 26); f.addColorStop(0, 'rgba(' + glint + ',.16)'); f.addColorStop(1, 'rgba(' + glint + ',0)'); g.fillStyle = f; g.fillRect(x - 26, y - 26, 52, 52);
+      for (const [dx, k, lean] of [[0, 1, (t - .5) * 6], [-6, .66, -5], [6, .56, 5]]) { const h = (8 + s * 12) * k; b.poly([[x + dx - 3 * k, y], [x + dx + lean, y - h], [x + dx + 3 * k, y]], 'rgba(' + glint + ',.5)'); b.poly([[x + dx - 3 * k, y], [x + dx + lean, y - h], [x + dx, y]], 'rgba(255,255,255,.2)'); }
+    });
+  }
+  if (!soil && layer === 4) scatter(7, 70, (x, y, [s, t, u]) => { b.curve(x, y, x + 20, y + (t - .5) * 40, x + 34 + s * 20, y + (u - .5) * 26, 'rgba(255,100,70,.3)', 2.4); b.curve(x, y, x + 20, y + (t - .5) * 40, x + 34 + s * 20, y + (u - .5) * 26, 'rgba(255,190,110,.3)', .8); });
   wallArt.set(key, c);
   return c;
+}
+const wallDot = document.createElement('canvas'); wallDot.width = wallDot.height = 32;
+function wallImage(layer, soil, x, y) {
+  wallDot.getContext('2d').drawImage(wallSheetFor(layer, soil), (x % SPAN) * 32, ((y % SPAN) + SPAN) % SPAN * 32, 32, 32, 0, 0, 32, 32);
+  return wallDot;
 }
 // Ragged gaps in that wall, looking through to the caverns beyond.
 
@@ -8174,67 +8211,236 @@ function drawDeep(layer) {
 }
 
 // The land beyond: five ranges, each sliding past more slowly and fading more into the sky than the one before it.
+// Each is painted once, in full daylight, as a long strip that joins onto itself. The hour of the day is then
+// washed over a copy, so that all the detail costs nothing while you walk.
+const LAND_SPAN = 72; // tiles before a range comes round again
+const LAND = [
+  { keep: .22, slow: .012, haze: .6, dot: 16, tall: 15, floor: 14, paint: paintPeaks },
+  { keep: .4, slow: .035, haze: .42, dot: 18, tall: 12, floor: 11, paint: paintCrags },
+  { keep: .6, slow: .08, haze: .27, dot: 20, tall: 9, floor: 8, paint: paintHills },
+  { keep: .78, slow: .16, haze: .12, dot: 22, tall: 8, floor: 6.5, paint: paintWood },
+  { keep: .92, slow: .28, haze: .03, dot: 24, tall: 10, floor: 8, paint: paintNear }
+];
+const landArt = [];
+// A line that rises and falls and meets itself at the ends of the strip.
+const roll = (u, waves) => waves.reduce((sum, [times, high, turn]) => sum + Math.sin(u / LAND_SPAN * 6.283 * times + turn) * high, 0);
+function landStrip(n) {
+  if (landArt[n]) return landArt[n];
+  const L = LAND[n], d = L.dot, c = document.createElement('canvas');
+  c.width = LAND_SPAN * d; c.height = L.tall * d;
+  const g = c.getContext('2d'), r = rng(900 + n * 17), W0 = c.width;
+  // things near an end are painted at both ends
+  const both = (x, reach, paint) => { paint(x); if (x < reach) paint(x + W0); if (x > W0 - reach) paint(x - W0); };
+  const poly = (color, pts) => { g.fillStyle = color; g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); g.fill(); };
+  const oval = (color, x, y, rx, ry) => { g.fillStyle = color; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
+  const box = (color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
+  const ground = y => (L.floor - y) * d; // tiles above the floor line to a place on the strip
+  const lights = [], mills = [];
+  L.paint({ g, r, d, W0, both, poly, oval, box, ground, lights, mills });
+  return landArt[n] = { art: c, lights, mills, tinted: document.createElement('canvas'), at: '' };
+}
+// the body of a range: a skyline given in tiles above the floor, filled down to the bottom of the strip
+function skyline(p, color, height, step = 3) {
+  const pts = [];
+  for (let x = 0; x <= p.W0; x += step) pts.push([x, p.ground(height(x / p.d))]);
+  p.poly(color, [[0, p.g.canvas.height], ...pts, [p.W0, p.g.canvas.height]]);
+}
+function paintPeaks(p) {
+  const { g, r, d, W0, both, poly } = p;
+  const base = u => 6.2 + roll(u, [[5, .7, 1], [11, .4, 3]]);
+  skyline(p, '#8092bc', u => base(u) + Math.abs(roll(u, [[17, .45, 0], [41, .2, 2]])));
+  // great peaks standing in front, each with a lit face, a shaded face, gullies and a cap of snow
+  for (let i = 0; i < 11; i++) {
+    const x = (i + r() * .6) / 11 * W0, high = 8.4 + r() * 4.6, half = (4 + r() * 3.4) * d;
+    const jag = [...Array(9)].map(() => r() - .5);
+    both(x, half + 20, cx => {
+      const top = p.ground(high), foot = p.ground(3);
+      const side = way => [1, 2, 3, 4].map(k => [cx + way * half * k / 4 + jag[k] * d, top + (foot - top) * (k / 4) ** 1.25 + jag[k + 4] * d * .7]);
+      const left = side(-1), right = side(1), spine = [1, 2, 3].map(k => [cx + jag[k + 2] * d * 2.2, top + (foot - top) * k / 4]);
+      poly('#6c7fac', [[cx, top], ...right, [cx, foot]]);
+      poly('#98aace', [[cx, top], ...left, [cx - half * .1, foot], ...spine.slice().reverse()]);
+      g.strokeStyle = 'rgba(50,62,102,.45)'; g.lineWidth = d * .09;
+      for (let k = 0; k < 4; k++) { const way = k % 2 ? 1 : -1, sx = cx + way * half * (.08 + k * .07), sy = top + d * (1.4 + k * .8); g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + way * d * .9, sy + d * 1.3); g.lineTo(sx + way * d * .7, sy + d * 2.6); g.stroke(); }
+      const snow = top + d * (2 + jag[0]);
+      const edge = [...Array(9)].map((_, k) => { const t = (k / 8 - .5) * 2, reach = (snow - top) / (foot - top); return [cx + t * half * reach * .95, snow + (k % 2 ? d * .9 : -d * .1) + jag[k] * d * .6]; });
+      poly('#eef4ff', [[cx, top], ...edge.slice(4), [cx, snow]]);
+      poly('#ffffff', [[cx, top], ...edge.slice(0, 5), [cx, snow]]);
+      poly('#c4d2ee', [[cx, top], [cx + half * .09, snow + d * .3], [cx + d * .2, snow - d * .5]]);
+    });
+  }
+}
+function paintCrags(p) {
+  const { g, r, d, W0, both, poly, box } = p;
+  const height = u => 6.3 + roll(u, [[4, 1.5, .5], [9, .7, 2], [23, .28, 4], [57, .1, 1]]);
+  skyline(p, '#5b7392', height);
+  // spurs running down from the crest, lit from the west
+  for (let i = 0; i < 46; i++) {
+    const u = (i + r()) / 46 * LAND_SPAN, x = u * d, top = p.ground(height(u)) + 2, long = (1.8 + r() * 2.6) * d, lean = (r() - .3) * 2 * d;
+    both(x, 4 * d, cx => { poly('rgba(150,172,200,.55)', [[cx, top], [cx + lean, top + long], [cx - d * 1.2, top + long]]); poly('rgba(40,54,84,.45)', [[cx, top], [cx + lean, top + long], [cx + lean + d * .9, top + long]]); });
+  }
+  // bands of rock and a wash of far pines
+  for (let i = 0; i < 90; i++) { const u = r() * LAND_SPAN, y = p.ground(height(u)) + d * (.8 + r() * 3), w = d * (.5 + r() * 1.6); both(u * d, w, x => { box('rgba(190,204,224,.28)', x, y, w, d * .09); box('rgba(36,48,76,.3)', x, y + d * .09, w, d * .12); }); }
+  for (let i = 0; i < 900; i++) {
+    const u = r() * LAND_SPAN, deep = r() ** 1.6, y = p.ground(height(u)) + d * (1.2 + deep * 4.5), s = d * (.09 + r() * .12);
+    if (roll(u, [[13, 1, 2]]) + r() < .3) continue;
+    both(u * d, s * 2, x => poly(r() < .5 ? '#3f5874' : '#4a6480', [[x - s, y], [x, y - s * 2.8], [x + s, y]]));
+  }
+  // old watchtowers, long since fallen in
+  for (const at of [.18, .71]) {
+    const u = at * LAND_SPAN, x = u * d, y = p.ground(height(u)) + d * .3;
+    box('#46587a', x - d * .55, y - d * 2.6, d * 1.1, d * 2.8); box('#6c82a4', x - d * .55, y - d * 2.6, d * .4, d * 2.8);
+    poly('#46587a', [[x - d * .7, y - d * 2.6], [x - d * .7, y - d * 3.2], [x - d * .3, y - d * 3.2], [x - d * .3, y - d * 2.85], [x + d * .1, y - d * 2.85], [x + d * .1, y - d * 3.5], [x + d * .7, y - d * 3.1], [x + d * .7, y - d * 2.6]]);
+    box('#26324e', x - d * .1, y - d * 1.9, d * .22, d * .45); box('#26324e', x - d * .1, y - d * .9, d * .22, d * .45);
+    box('#46587a', x + d * .55, y - d * .9, d * 1.3, d * 1.1);
+  }
+}
+// a fir in two tones, its branches in tiers
+function fir(p, x, y, s, dark, light) {
+  p.box('#3a2a24', x - s * .09, y - s * .5, s * .18, s * .7);
+  for (const [w, lo, hi] of [[1, .25, 1.75], [.82, 1, 2.55], [.62, 1.8, 3.3], [.4, 2.55, 3.9]]) {
+    p.poly(dark, [[x - s * w, y - s * lo], [x - s * w * .4, y - s * (lo + .12)], [x, y - s * hi], [x + s * w * .4, y - s * (lo + .12)], [x + s * w, y - s * lo], [x + s * w * .3, y - s * (lo + .25)], [x - s * w * .2, y - s * (lo + .2)]]);
+    p.poly(light, [[x - s * w * .9, y - s * (lo + .05)], [x, y - s * hi], [x - s * w * .12, y - s * (lo + .38)]]);
+  }
+}
+// a broad-leaved tree: clumps of leaves, each lit from above
+function oak(p, x, y, s, dark, mid, light) {
+  p.box('#4a3228', x - s * .11, y - s * 1.2, s * .22, s * 1.4);
+  p.g.strokeStyle = '#4a3228'; p.g.lineWidth = s * .08; p.g.beginPath(); p.g.moveTo(x, y - s * .7); p.g.lineTo(x - s * .5, y - s * 1.3); p.g.moveTo(x, y - s * .9); p.g.lineTo(x + s * .45, y - s * 1.45); p.g.stroke();
+  const clumps = [[0, -2.2, .72], [-.68, -1.62, .6], [.68, -1.66, .58], [-.3, -1.3, .52], [.34, -1.28, .5], [0, -1.7, .66]];
+  for (const [dx, dy, q] of clumps) p.oval(dark, x + dx * s, y + dy * s + s * .1, q * s, q * s * .9);
+  for (const [dx, dy, q] of clumps) p.oval(mid, x + dx * s - s * .05, y + dy * s - s * .03, q * s * .84, q * s * .72);
+  for (const [dx, dy, q] of clumps) for (let k = 0; k < 7; k++) { const a = -2.9 + k * .32, rad = q * (.3 + (k % 3) * .18); p.oval(light, x + dx * s + Math.cos(a) * rad * s, y + dy * s + Math.sin(a) * rad * s, s * .09, s * .065); }
+}
+function paintHills(p) {
+  const { g, r, d, W0, both, poly, box, oval, lights, mills } = p;
+  const height = u => 4.6 + roll(u, [[3, 1.1, 2], [8, .5, 0], [19, .15, 3]]);
+  skyline(p, '#557e66', height);
+  // meadows and ploughed strips on the slopes
+  for (let i = 0; i < 26; i++) {
+    const u = r() * LAND_SPAN, x = u * d, y = p.ground(height(u)) + d * (.8 + r() * 2), w = d * (2 + r() * 3), color = ['#739a5a', '#8ea55e', '#466e56', '#a29a62'][Math.floor(r() * 4)];
+    both(x, w, cx => { oval(color, cx, y, w / 2, d * (.35 + r() * .2)); g.strokeStyle = 'rgba(40,60,40,.35)'; g.lineWidth = d * .06; for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(cx - w * .36, y + k * d * .12); g.lineTo(cx + w * .36, y + k * d * .12 - d * .06); g.stroke(); } });
+  }
+  // a track winding down
+  g.strokeStyle = 'rgba(206,188,140,.75)'; g.lineWidth = d * .22;
+  g.beginPath(); for (let x = 0; x <= W0; x += 8) { const u = x / d; g[x ? 'lineTo' : 'moveTo'](x, p.ground(height(u)) + d * (2.1 + roll(u, [[7, .7, 1]]))); } g.stroke();
+  // copses, at the crest and lower down
+  for (const [count, drop, size] of [[120, 0, .3], [46, 1.4, .36], [40, 2.8, .42]]) {
+    for (let i = 0; i < count; i++) {
+      const u = (i + r()) / count * LAND_SPAN, y = p.ground(height(u)) + d * (drop + r() * .5) + 3, s = d * size * (.6 + r() * .7);
+      if (drop && roll(u, [[11, 1, drop]]) < .1) continue;
+      both(u * d, s * 3, x => r() < .7 ? fir(p, x, y, s, '#2f5446', '#4a7458') : oak(p, x, y, s, '#37603f', '#4d7c48', '#6f9a54'));
+    }
+  }
+  // cottages, and a windmill on the rise
+  for (const at of [.1, .14, .46, .8, .835]) {
+    const u = at * LAND_SPAN, x = u * d, y = p.ground(height(u)) + d * 1.25, w = d * 1.25, h = d * .8;
+    box('#d9c9a8', x, y - h, w, h); box('#b6a284', x + w * .62, y - h, w * .38, h);
+    poly('#9a4e44', [[x - d * .18, y - h], [x + w * .5, y - h - d * .75], [x + w + d * .18, y - h]]); poly('#7a3a38', [[x + w * .5, y - h - d * .75], [x + w + d * .18, y - h], [x + w * .62, y - h]]);
+    box('#7a5a46', x + w * .72, y - h - d * .72, d * .18, d * .4);
+    box('#5a3a2a', x + w * .42, y - d * .45, d * .24, d * .45);
+    for (const wx of [.13, .72]) { box('#46506a', x + w * wx, y - h * .68, d * .2, d * .2); lights.push([x + w * wx, y - h * .68, d * .2, d * .2]); }
+  }
+  {
+    const u = .62 * LAND_SPAN, x = u * d, y = p.ground(height(u)) + d * .5;
+    poly('#d9c9a8', [[x - d * .7, y], [x - d * .4, y - d * 2.3], [x + d * .4, y - d * 2.3], [x + d * .7, y]]); poly('#b6a284', [[x + d * .1, y], [x + d * .1, y - d * 2.3], [x + d * .4, y - d * 2.3], [x + d * .7, y]]);
+    poly('#9a4e44', [[x - d * .52, y - d * 2.3], [x, y - d * 3], [x + d * .52, y - d * 2.3]]);
+    box('#5a3a2a', x - d * .14, y - d * .55, d * .28, d * .55); box('#46506a', x - d * .1, y - d * 1.5, d * .2, d * .25); lights.push([x - d * .1, y - d * 1.5, d * .2, d * .25]);
+    mills.push([x, y - d * 2.35]);
+  }
+}
+function paintWood(p) {
+  const { r, d, both, oval, box } = p;
+  const height = u => 2.9 + roll(u, [[4, .8, 1], [10, .35, 0]]);
+  skyline(p, '#33563a', height);
+  // three ranks of trees, the hindmost palest
+  for (const [count, drop, size, dark, mid, light] of [[92, 0, .5, '#3c6248', '#4b7452', '#66905a'], [64, .8, .62, '#2f5238', '#427040', '#649a48'], [44, 1.9, .74, '#244230', '#35603a', '#55883e']]) {
+    for (let i = 0; i < count; i++) {
+      const u = (i + r()) / count * LAND_SPAN, y = p.ground(height(u)) + d * (drop + r() * .4) + 4, s = d * size * (.7 + r() * .65), kind = r() + roll(u, [[9, .35, drop * 2]]);
+      both(u * d, s * 2, x => {
+        if (kind < .45) fir(p, x, y, s, dark, mid);
+        else if (kind < .92) oak(p, x, y, s, dark, mid, light);
+        else { // a birch
+          box('#d8d4c4', x - s * .09, y - s * 2.1, s * .18, s * 2.2); for (let k = 0; k < 6; k++) box('#4a4640', x - s * .09 + (k % 2) * s * .08, y - s * (.3 + k * .3), s * .1, s * .05);
+          for (const [dx, dy, q] of [[0, -2.6, .5], [-.34, -2.15, .4], [.34, -2.1, .38]]) { oval(mid, x + dx * s, y + dy * s, q * s, q * s * 1.1); oval(light, x + dx * s - s * .08, y + dy * s - s * .12, q * s * .55, q * s * .5); }
+        }
+      });
+    }
+  }
+  for (let i = 0; i < 26; i++) { const u = r() * LAND_SPAN, y = p.ground(height(u)) + d * (2.3 + r()), s = d * (.2 + r() * .4); both(u * d, s * 2, x => { oval('#4a5660', x, y, s, s * .65); oval('#748088', x - s * .2, y - s * .2, s * .55, s * .3); }); }
+}
+function paintNear(p) {
+  const { g, r, d, both, oval, box, poly } = p;
+  const height = u => 1.5 + roll(u, [[5, .45, 2], [13, .2, 0]]);
+  skyline(p, '#24402a', height);
+  const floorAt = u => p.ground(height(u));
+  // tall trees standing apart, with bark and hanging boughs
+  for (let i = 0; i < 13; i++) {
+    const u = (i + .2 + r() * .6) / 13 * LAND_SPAN, y = floorAt(u) + d * .4, s = d * (1.2 + r() * .75);
+    both(u * d, s * 3, x => {
+      if (r() < .45) fir(p, x, y, s * 1.15, '#1f3a2a', '#35583a');
+      else {
+        oak(p, x, y, s, '#1f3a26', '#2f5630', '#4a7a36');
+        g.strokeStyle = 'rgba(20,10,8,.55)'; g.lineWidth = d * .06; for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(x + k * s * .05, y); g.lineTo(x + k * s * .06 - s * .02, y - s * 1.1); g.stroke(); }
+      }
+    });
+  }
+  // bushes, ferns, grass and flowers along the bank
+  for (let i = 0; i < 70; i++) { const u = r() * LAND_SPAN, y = floorAt(u) + d * (.15 + r() * .5), s = d * (.25 + r() * .5); both(u * d, s * 2, x => { for (const [dx, q] of [[-.6, .65], [.6, .6], [0, .85]]) { oval('#24462a', x + dx * s, y, q * s, q * s * .75); oval('#356334', x + dx * s - s * .12, y - s * .16, q * s * .6, q * s * .42); } }); }
+  for (let i = 0; i < 420; i++) { const u = r() * LAND_SPAN, x = u * d, y = floorAt(u) + d * (.1 + r() * .9), h = d * (.15 + r() * .35); g.strokeStyle = r() < .5 ? '#4f7e38' : '#3c6430'; g.lineWidth = d * .06; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x, y - h * .7, x + (r() - .5) * h, y - h); g.stroke(); }
+  for (let i = 0; i < 60; i++) { const u = r() * LAND_SPAN, y = floorAt(u) + d * (.1 + r() * .7); oval(['#d8b0c8', '#e8d488', '#c8d4f0'][i % 3], u * d, y, d * .07, d * .07); }
+  for (const at of [.27, .66]) { const x = at * LAND_SPAN * d, y = floorAt(at * LAND_SPAN) + d * .7; box('#4a3024', x, y - d * .5, d * 2.4, d * .55); box('#6a4a34', x, y - d * .5, d * 2.4, d * .16); oval('#8a6a48', x, y - d * .22, d * .2, d * .27); }
+  // a rail fence
+  for (let i = 0; i < 12; i++) { const u = LAND_SPAN * .42 + i * .9, x = u * d, y = floorAt(u) + d * .5; box('#5a4434', x, y - d * .8, d * .14, d * .85); if (i < 11) { const next = floorAt(u + .9) + d * .5; for (const up of [.62, .32]) poly('#6e5440', [[x, y - d * up], [x + d * .9, next - d * up], [x + d * .9, next - d * up + d * .09], [x, y - d * up + d * .09]]); } }
+}
 function drawScenery(horizon, night, tones) {
-  const mid = height * .52, morning = morningness(), now = performance.now();
+  const mid = height * .52, morning = morningness(), now = performance.now(), wrap = (v, m) => ((v % m) + m) % m;
   // rising and falling less than the ground does, the further off the less
   const base = keep => mid + (horizon - mid) * keep;
-  const paint = (color, haze, floor, rise) => {
-    const dim = blend(color, [13, 17, 34], night * .84), c = blend(dim, tones[2], haze);
-    const f = ctx.createLinearGradient(0, floor - rise * TS, 0, floor); f.addColorStop(0, mix(c, c, 0)); f.addColorStop(1, mix(c, tones[2], haze * .65)); return f;
-  };
-  const band = (ridge, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.moveTo(-20, height); for (let x = -20; x <= width + 26; x += 6) ctx.lineTo(x, ridge(x)); ctx.lineTo(width + 20, height); ctx.fill(); };
   const veil = (y, deep, strength) => { if (strength < .02) return; const f = ctx.createLinearGradient(0, y - deep, 0, y + deep * .4); f.addColorStop(0, 'rgba(232,236,240,0)'); f.addColorStop(.75, 'rgba(232,236,240,' + strength.toFixed(3) + ')'); f.addColorStop(1, 'rgba(232,236,240,0)'); ctx.fillStyle = f; ctx.fillRect(0, y - deep, width, deep * 1.4); };
-  const spread = (slow, step, draw) => { const shift = camX * slow; for (let k = Math.floor((shift - 90) / step); k * step - shift < width + 90; k++) { const h = lump(k * 1013 + Math.round(slow * 100)); draw(k * step - shift + (lump(k * 577 + 3) - .5) * step * .6, h, lump(k * 211 + 9)); } };
-
-  // 1: the farthest peaks, snow on their heads
-  let floor = base(.22), ridge = x => { const u = (x + camX * .012) / TS; return floor - (8.4 + Math.abs(Math.sin(u * .13 + 4)) * 3.4 + Math.abs(Math.sin(u * .41)) * 1.3) * TS; };
-  band(ridge, paint([92, 112, 160], .66, floor, 13));
-  ctx.fillStyle = 'rgba(240,246,255,' + (.55 * (1 - night * .7)).toFixed(3) + ')'; ctx.beginPath();
-  for (let x = -20; x <= width + 26; x += 6) { const y = ridge(x); if (y < floor - 10.6 * TS) { ctx.moveTo(x - 3, y); ctx.lineTo(x + 3, ridge(x + 6)); ctx.lineTo(x + 3, ridge(x + 6) + TS * .5); ctx.lineTo(x - 3, y + TS * (.45 + Math.abs(Math.sin(x * .7)) * .4)); } }
-  ctx.fill();
-  veil(floor - 5.5 * TS, TS * 3.5, .12 + morning * .4);
-
-  // 2: a nearer range, lit on its western faces
-  floor = base(.4); ridge = x => { const u = (x + camX * .035) / TS; return floor - (6.6 + Math.abs(Math.sin(u * .19)) * 2.6 + Math.abs(Math.sin(u * .47 + 2)) * 1.1 + Math.sin(u * 1.9) * .12) * TS; };
-  band(ridge, paint([76, 100, 134], .46, floor, 10));
-  ctx.strokeStyle = 'rgba(255,240,220,' + (.26 * (1 - night)).toFixed(3) + ')'; ctx.lineWidth = 2.5; ctx.beginPath();
-  for (let x = -20, was = false; x <= width + 26; x += 6) { const y = ridge(x), up = ridge(x + 6) < y; if (up) ctx[was ? 'lineTo' : 'moveTo'](x, y + 1); was = up; }
-  ctx.stroke();
-  veil(floor - 3.6 * TS, TS * 3, .1 + morning * .42);
-
-  // 3: hills with a fringe of far trees
-  floor = base(.6); ridge = x => { const u = (x + camX * .08) / TS; return floor - (5.2 + Math.sin(u * .23) * 1.4 + Math.sin(u * .61 + 3) * .7) * TS; };
-  let fill = paint([66, 102, 92], .3, floor, 7);
-  band(ridge, fill);
-  ctx.fillStyle = fill; ctx.beginPath();
-  spread(.08, TS * .34, (x, h) => { const y = ridge(x) + 3, s = TS * (.12 + h * .2); ctx.moveTo(x - s, y); ctx.lineTo(x, y - s * 3); ctx.lineTo(x + s, y); });
-  ctx.fill();
-  veil(floor - 2.4 * TS, TS * 2.4, .08 + morning * .45);
-
-  // 4: a wood, or whatever grows in this country
-  floor = base(.78); ridge = x => { const u = (x + camX * .16) / TS; return floor - (3.3 + Math.sin(u * .17 + 1) * 1.1 + Math.sin(u * .53) * .5) * TS; };
-  fill = paint([46, 76, 48], .14, floor, 6);
-  band(ridge, fill);
-  const fir = (x, y, s) => { for (const [w, lo, hi] of [[1, 0, 1.7], [.8, .9, 2.5], [.55, 1.8, 3.3]]) { ctx.moveTo(x - s * w, y - s * lo); ctx.lineTo(x, y - s * hi); ctx.lineTo(x + s * w, y - s * lo); ctx.closePath(); } };
-  const crown = (x, y, s) => {
-    for (const [dx, dy, q] of [[0, -1.7, .8], [-.6, -1.1, .62], [.62, -1.15, .58], [0, -.95, .65]]) {
-      const cx = x + dx * s, cy = y + dy * s;
-      ctx.moveTo(cx + q * s, cy);
-      for (let i = 1; i <= 11; i++) { const a = i / 11 * 6.283, m = (i - .5) / 11 * 6.283; ctx.quadraticCurveTo(cx + Math.cos(m) * q * s * 1.34, cy + Math.sin(m) * q * s * 1.34, cx + Math.cos(a) * q * s, cy + Math.sin(a) * q * s); }
+  // the colour of the light changes in small steps, and only then is a range washed afresh
+  const stamp = Math.round(night * 24) + ':' + tones[2].map(v => Math.round(v / 6)).join(',');
+  LAND.forEach((L, n) => {
+    const strip = landStrip(n), { art, tinted } = strip;
+    if (strip.at !== stamp) {
+      strip.at = stamp;
+      tinted.width = art.width; tinted.height = art.height;
+      const g = tinted.getContext('2d');
+      g.drawImage(art, 0, 0);
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = 'rgba(13,17,34,' + (night * .84).toFixed(3) + ')'; g.fillRect(0, 0, art.width, art.height);
+      const haze = g.createLinearGradient(0, 0, 0, L.floor * L.dot), c = tones[2].map(Math.round).join(',');
+      haze.addColorStop(0, 'rgba(' + c + ',' + L.haze + ')'); haze.addColorStop(1, 'rgba(' + c + ',' + Math.min(.85, L.haze * 1.45) + ')');
+      g.fillStyle = haze; g.fillRect(0, 0, art.width, art.height);
     }
-    ctx.rect(x - s * .12, y - s * .8, s * .24, s * 1.2);
-  };
-  const grow = (slow, step, size, lift) => {
-    ctx.beginPath(); spread(slow, step, (x, h, h2) => (h2 > .55 ? fir : crown)(x, lift(x) + 4, size * (.6 + h * .8))); ctx.fill();
-  };
-  ctx.fillStyle = fill; grow(.16, TS * .9, TS * .5, ridge);
-  veil(floor - 1.2 * TS, TS * 2, .06 + morning * .42);
-
-  // 5: trees close by, dark and tall
-  floor = base(.92); ridge = x => { const u = (x + camX * .28) / TS; return floor - (1.3 + Math.sin(u * .29) * .6 + Math.sin(u * .83 + 2) * .25) * TS; };
-  fill = paint([34, 58, 36], .05, floor, 5);
-  band(ridge, fill);
-  ctx.fillStyle = fill; grow(.28, TS * 3.1, TS * 1.05, ridge);
+    const unit = TS / L.dot, wide = art.width * unit, tall = art.height * unit, floor = base(L.keep), top = floor - L.floor * TS;
+    const from = -wrap(camX * L.slow, wide);
+    ctx.imageSmoothingEnabled = true;
+    for (let x = from; x < width; x += wide) ctx.drawImage(tinted, x, top, wide + 1, tall);
+    // below the strip the range carries on in the colour of its foot
+    if (top + tall < height) for (let x = from; x < width; x += wide) ctx.drawImage(tinted, 0, art.height - 2, art.width, 1, x, top + tall - 1, wide + 1, height - top - tall + 2);
+    for (let x = from; x < width; x += wide) {
+      if (night > .35) { ctx.fillStyle = 'rgba(255,208,122,' + Math.min(1, (night - .35) * 2.2).toFixed(3) + ')'; for (const [lx, ly, lw, lh] of strip.lights) ctx.fillRect(x + lx * unit, top + ly * unit, lw * unit, lh * unit); }
+      for (const [mx, my] of strip.mills) { // the sails turn
+        const cx = x + mx * unit, cy = top + my * unit;
+        if (cx < -TS * 3 || cx > width + TS * 3) continue;
+        ctx.strokeStyle = mix(blend(blend([222, 210, 182], [13, 17, 34], night * .84), tones[2], L.haze), [0, 0, 0], 0); ctx.lineWidth = TS * .13;
+        for (let k = 0; k < 4; k++) { const a = now / 2600 + k * 1.5708; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * TS * 1.5, cy + Math.sin(a) * TS * 1.5); ctx.stroke(); }
+      }
+    }
+    ctx.imageSmoothingEnabled = false;
+    if (n === 0) veil(floor - 5.5 * TS, TS * 3.5, .1 + morning * .4);
+    else if (n === 1) veil(floor - 3.6 * TS, TS * 3, .07 + morning * .42);
+    else if (n === 2) veil(floor - 2.2 * TS, TS * 2.2, .05 + morning * .45);
+    else if (n === 3) veil(floor - 1.2 * TS, TS * 2, .03 + morning * .42);
+  });
+  // a few birds, by day
+  if (night < .4) {
+    ctx.strokeStyle = 'rgba(40,48,72,.6)'; ctx.lineWidth = 1.4;
+    for (let i = 0; i < 6; i++) {
+      const x = wrap(now / 1000 * (14 + i % 3 * 3) + i * 23 + (i % 2) * 260 - camX * .03, width + 200) - 100, y = height * .17 + (i % 2) * height * .06 + (i % 3) * 14 + Math.sin(now / 900 + i) * 6, flap = Math.sin(now / 160 + i * 2) * 3;
+      ctx.beginPath(); ctx.moveTo(x - 5, y - flap); ctx.lineTo(x, y); ctx.lineTo(x + 5, y - flap); ctx.stroke();
+    }
+  }
 }
 const mix = (a, b, t) => 'rgb(' + a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',') + ')';
 const blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -12607,7 +12813,8 @@ async function runJobs(jobs, from, to, text) {
 function artJobs() {
   const jobs = [[DIRT], [DIRT, 1], [DIRT, 2], [DIRT, 3], [DIRT, 4], [STONE, 0], [SAND], [MOSS], [SNOW], [MUD], [STONE, 1], [STONE, 2], [BEDROCK], [OBSIDIAN], [STONE, 3], [STONE, 4]].map(job => () => sheetImage(...job));
   for (const id of TERRAIN) if (!SOFT.has(id)) for (let v = 0; v < VERSIONS; v++) jobs.push(() => tileImage(id, 0, v));
-  jobs.push(clouds);
+  jobs.push(clouds, ...LAND.map((L, n) => () => landStrip(n)));
+  for (let layer = 0; layer < LAYERS.length; layer++) jobs.push(() => wallSheetFor(layer, layer ? 0 : 1), () => wallSheetFor(layer, 0));
   if (tree?.grown) jobs.push(nebulaImage, giantImage, moonImage);
   for (let layer = 0; layer < LAYERS.length; layer++) for (let n = 0; n < DEEP_PLANES; n++) jobs.push(() => deepPlane(layer, n));
   return jobs;
@@ -12748,6 +12955,8 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 52, notes: ['The backgrounds have far more to see: shaded mountains with snow, crags with old towers, hills with cottages and a turning windmill, layered forests and birds.',
+    'Cave walls now show set-back rock, seams, roots, bones, fossils and glowing crystals, different at each depth.'] },
   { n: 51, notes: ['Beds and pockets of earth now run through the underground, so it is not all stone on the way down. In worlds you already have, they appear where you have not explored yet.'] },
   { n: 50, notes: ['Fixed: the mount button had gone missing when the game was opened. Your mounts were still saved.'] },
   { n: 49, notes: ['The ground and rock are calmer and warmer, with one soft shadow along their edges again, and quieter cave walls and mist.',
