@@ -1384,6 +1384,7 @@ function generate(newSeed) {
   };
   for (let i = 0; i < Math.round(H * .08 * W / 400); i++) hall(8 + Math.floor(hr() * (W - 16)), 30 + Math.floor(hr() * (H - 44)), 8 + hr() * 14, 5 + hr() * 6.5, 8);
   for (let i = 0; i < Math.round(H / 100 * W / 400); i++) hall(20 + Math.floor(hr() * (W - 40)), 50 + Math.floor(hr() * (H - 80)), 24 + hr() * 16, 10 + hr() * 6, 12);
+  addSoil();
   // Ore veins, all in the top layer for now. Deeper ores arrive with pickaxe tiers.
   for (const [ore, veins] of [[COPPER, 150], [TIN, 110], [IRON, 80]]) {
     for (let i = 0; i < veins * H * W / 80000; i++) {
@@ -1500,13 +1501,25 @@ function fillPools() {
 }
 
 // Two ores for each of layers 2 to 4. Only replaces stone, so it can also upgrade an older world.
+// Beds and pockets of earth run through the rock, so that the way down is not all stone. A world from before
+// them only changes where you have never looked, so nothing you have seen or built is touched.
+function addSoil(unseenOnly) {
+  const beds = noise2(seed + 31), lumps = noise2(seed + 32), warp = noise2(seed + 33);
+  for (let x = 0; x < W; x++) for (let y = surface[x] + 4; y < H - 2; y++) {
+    const i = idx(x, y);
+    if (world[i] !== STONE || (unseenOnly && (explored[i] || pocketAt(x, y)))) continue;
+    const bend = (warp(x / 17, y / 17) - .5) * 9;
+    if (beds(x / 34, (y + bend) / 8) > .66 || lumps((x + bend) / 9, y / 7) > .74) world[i] = DIRT;
+  }
+}
+
 function addDeepOres() {
   const rand = rng(seed + 99);
   [[SILVER, GOLD], [COBALT, JADE], [EMBER, VOID]].forEach((pair, i) => {
     for (const ore of pair) for (let v = 0; v < 110 * H * W / 80000; v++) {
       let x = Math.floor(rand() * W), y = Math.floor((i + 1 + rand()) * H / 5);
       for (let n = 0; n < 7; n++) {
-        if (get(x, y) === STONE) world[idx(x, y)] = ore;
+        if (get(x, y) === STONE || get(x, y) === DIRT) world[idx(x, y)] = ore;
         x += Math.floor(rand() * 3) - 1; y += Math.floor(rand() * 3) - 1;
       }
     }
@@ -1524,7 +1537,7 @@ function releaseOre(tier) {
   const vein = (ore, top, deep) => {
     let x = Math.floor(rand() * W), y = Math.floor(top + rand() * deep);
     for (let n = 0; n < 7; n++) {
-      if (get(x, y) === STONE) world[idx(x, y)] = ore;
+      if (get(x, y) === STONE || get(x, y) === DIRT) world[idx(x, y)] = ore;
       x += Math.floor(rand() * 3) - 1; y += Math.floor(rand() * 3) - 1;
     }
   };
@@ -4214,7 +4227,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ backs: rle(backs), siegeDay, pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ soil: 1, backs: rle(backs), siegeDay, pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, gearFix: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, mounts: player.mounts, mount: player.mount, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -4343,6 +4356,7 @@ function apply(w, p) {
   if (w.v < 4) buildPockets();
   if (w.v < 6) buildHollow();
   if (w.v >= 4 && w.v < 7) pockets().forEach(carveHall); // older pockets get a hall for their keeper
+  if (w.soil !== 1) addSoil(true);
   if (w.v < 7 && hits(player.x, player.y)) spawn();
 }
 
@@ -4406,7 +4420,7 @@ const SPAN = 16, SHEET = SPAN * 32;
 const SOFT = new Set([DIRT, STONE, MOSS, SAND, SNOW, MUD, OBSIDIAN, BEDROCK]);
 const paintings = new Map();
 function sheetImage(id, layer = 0) {
-  if (id !== STONE) layer = 0;
+  if (id !== STONE && id !== DIRT) layer = 0;
   const key = id * 8 + layer;
   let c = paintings.get(key);
   if (c) return c;
@@ -4446,7 +4460,7 @@ function paintSheet(g, r, id, layer) {
   const broad = wrapNoise(r, 7), mid = wrapNoise(r, 19), fine = wrapNoise(r, 96), bend = wrapNoise(r, 14), bend2 = wrapNoise(r, 14), hue = wrapNoise(r, 5);
   const cells = { [STONE]: 9, [MOSS]: 16, [OBSIDIAN]: 8, [BEDROCK]: 11 }[id], cell = cells && wrapCells(r, cells);
   const warmStone = ['#83705f', '#706a66', '#5d6a61', '#625675', '#72465c'][layer];
-  const base = rgbOf({ [DIRT]: '#80502f', [STONE]: warmStone, [MOSS]: '#4f7a32', [SAND]: '#d6ab63', [SNOW]: '#d6e4ee', [MUD]: '#57432d', [OBSIDIAN]: '#2a1c40', [BEDROCK]: '#2e282c' }[id]);
+  const base = rgbOf({ [DIRT]: ['#80502f', '#76472f', '#685034', '#5f3f4e', '#6e3636'][layer], [STONE]: warmStone, [MOSS]: '#4f7a32', [SAND]: '#d6ab63', [SNOW]: '#d6e4ee', [MUD]: '#57432d', [OBSIDIAN]: '#2a1c40', [BEDROCK]: '#2e282c' }[id]);
   // light leans toward honey and shade toward plum, so that nothing goes grey
   const lit = rgbOf(id === SNOW ? '#ffffff' : '#ffdca6'), dim = rgbOf(id === SNOW ? '#6b83b8' : id === SAND ? '#7c4030' : '#2a1226');
   for (let y = 0; y < SHEET; y++) for (let x = 0; x < SHEET; x++) {
@@ -12591,7 +12605,7 @@ async function runJobs(jobs, from, to, text) {
   showLoading(to, text); await nextPaint();
 }
 function artJobs() {
-  const jobs = [[DIRT], [STONE, 0], [SAND], [MOSS], [SNOW], [MUD], [STONE, 1], [STONE, 2], [BEDROCK], [OBSIDIAN], [STONE, 3], [STONE, 4]].map(job => () => sheetImage(...job));
+  const jobs = [[DIRT], [DIRT, 1], [DIRT, 2], [DIRT, 3], [DIRT, 4], [STONE, 0], [SAND], [MOSS], [SNOW], [MUD], [STONE, 1], [STONE, 2], [BEDROCK], [OBSIDIAN], [STONE, 3], [STONE, 4]].map(job => () => sheetImage(...job));
   for (const id of TERRAIN) if (!SOFT.has(id)) for (let v = 0; v < VERSIONS; v++) jobs.push(() => tileImage(id, 0, v));
   jobs.push(clouds);
   if (tree?.grown) jobs.push(nebulaImage, giantImage, moonImage);
@@ -12734,6 +12748,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 51, notes: ['Beds and pockets of earth now run through the underground, so it is not all stone on the way down. In worlds you already have, they appear where you have not explored yet.'] },
   { n: 50, notes: ['Fixed: the mount button had gone missing when the game was opened. Your mounts were still saved.'] },
   { n: 49, notes: ['The ground and rock are calmer and warmer, with one soft shadow along their edges again, and quieter cave walls and mist.',
     'Ores have a new look: rich clusters of cut nuggets that join into veins, and new lumps for your bags.',
