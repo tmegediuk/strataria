@@ -3039,7 +3039,7 @@ function drawScout(m, x, y, w, h) {
 }
 function spawnSpace(px, py) {
   const inside_ = inStation(Math.floor(px), Math.floor(py));
-  if (mobs.length >= (inside_ ? 5 : 4)) return;
+  if (mobs.length >= (inside_ ? 4 : 3)) return;
   const pool = inside_ ? ['drone', 'drone', 'saucer'] : ['saucer', 'dart', 'dart', 'saucer'];
   const kind = pool[Math.floor(Math.random() * pool.length)], k = KINDS[kind];
   for (let attempt = 0; attempt < 70; attempt++) {
@@ -5711,12 +5711,13 @@ function makeMob(kind, x, y, surfaceMob) {
   const k = KINDS[kind], layer = k.tree || k.space ? 3 : layerAt(y);
   const topside = (kind === 'raider' ? 1 + Math.min(1, day * .08) : isNight() ? 1.6 : 1), rare = k.tint ? 1.1 : 1;
   const grown = by => (surfaceMob ? topside : by[layer] * rare) * toughness();
-  const hp = Math.round(k.hp * grown(VIGOR));
+  const soft = k.space ? .65 : 1; // the things in space were hitting far too hard
+  const hp = Math.round(k.hp * grown(VIGOR) * soft);
   // the Citadel's guard are never of the lowest rank
   const rank = k.ai === 'still' ? 0 : surfaceMob ? 0 : k.tree || k.space ? 2 : Math.max(RANK[layer], ['sentinel', 'crossbow', 'mage'].includes(kind) ? 1 : 0);
   const tint = k.tint || TINTS[surfaceMob ? 0 : layer];
   return { rank, quick: FIERCE[rank].speed, alert: 0, leap: 0, leapRest: 2 + Math.random() * 3, kind, x, y, w: k.w, h: k.h, vx: 0, vy: 0, kx: 0, hp, maxHp: hp,
-    damage: Math.round(k.damage * grown(BITE)), gold: Math.round(k.gold * grown(PURSE)), tint: rank === 2 ? darker(tint, .18) : tint, poison: 0, tick: 0, slow: 0,
+    damage: Math.round(k.damage * grown(BITE) * (k.space ? .65 : 1)), gold: Math.round(k.gold * grown(PURSE)), tint: rank === 2 ? darker(tint, .18) : tint, poison: 0, tick: 0, slow: 0,
     grounded: false, wait: Math.random(), flash: 0 };
 }
 
@@ -5916,8 +5917,10 @@ function attack() {
     loose(15, { damage: wand.damage, life: SHOT_LIFE, style: ['', 'spark', 'frost', 'void', 'frost'][player.wand], homing: true, color: wand.color, slow: wand.slow, pierce: wand.pierce });
     return;
   }
-  player.cooldown = .38; player.swing = .18; sfx.swing();
-  const blade = activeSword(), reach = SWORD_RANGE * (blade.reach || 1), target = pointed() ? aim(reach, aimed.angle) : aim(reach);
+  player.swing = .18; sfx.swing();
+  const blade = activeSword(), might = Math.max(0, Math.min(1, (blade.damage - 20) / 66)); // 0 for the humblest relic, 1 for the finest
+  player.cooldown = blade.bolt ? .38 - .1 * might : .38;
+  const reach = SWORD_RANGE * (blade.reach || 1), target = pointed() ? aim(reach, aimed.angle) : aim(reach);
   if (target) {
     const px = player.x + PW / 2, py = player.y + PH / 2;
     sfx.hit();
@@ -5927,7 +5930,11 @@ function attack() {
     if (blade.heals) player.hp = Math.min(maxHp(), player.hp + blade.heals);
   }
   if (blade.bolt && !target) takeAim(); // with nothing in reach, the thrown blade looks further
-  if (blade.bolt) loose(14, { damage: Math.ceil(blade.damage * .5), life: SHOT_LIFE, pierce: blade.pierce, style: 'crescent', blade: blade.relic || 'void', color: blade.relic ? (blade.relic === 'sun' ? '#ffc830' : '#f0c850') : '#b46cff' });
+  if (blade.bolt) {
+    const art = bladeArt(blade), tall = art.len / 16 * (1.05 + .5 * might); // in blocks, from one tip of the crescent to the other
+    loose(15 + 11 * might, { damage: Math.ceil(blade.damage * .5), life: SHOT_LIFE, pierce: blade.pierce, style: 'crescent', blade: blade.relic || 'void', might, size: tall / 1.95,
+      color: blade.relic === 'sun' ? '#ffc830' : blade.relic ? art.glow || blade.color : '#b46cff' });
+  }
 }
 
 // fx are the weapon's own effects; enchantments apply to every weapon. A repeat adds no further repeats.
@@ -7320,7 +7327,7 @@ function updateCombat(dt) {
   for (const b of shots) {
     if (b.homing) curve(b, dt);
     b.life -= dt; b.x += b.vx * dt; b.y += b.vy * dt;
-    if (b.x < 0 || b.x > W || b.y < -20 || b.y > H) b.life = 0;
+    if (b.x < 0 || b.x > W || b.y < -TREE_UP - 4 || b.y > H) b.life = 0;
     if (hits(b.x - .05, b.y - .05, .1, .1, undefined, true)) {
       if (b.bounces > 0) { // glance off: back out of the wall and turn whichever way hit it
         const wasX = b.x - b.vx * dt, wasY = b.y - b.vy * dt;
@@ -7331,7 +7338,8 @@ function updateCombat(dt) {
       } else { b.life = 0; if (b.style) impact(b, b.x - b.vx * dt, b.y - b.vy * dt); }
     }
     if (b.style && b.life > 0) shed(b, dt);
-    const hit = b.life > 0 && foes().find(m => !b.struck.includes(m) && b.x > m.x && b.x < m.x + m.w && b.y > m.y && b.y < m.y + m.h);
+    const wide = b.size ? b.size * .6 : 0;
+    const hit = b.life > 0 && foes().find(m => !b.struck.includes(m) && b.x > m.x - wide && b.x < m.x + m.w + wide && b.y > m.y - wide && b.y < m.y + m.h + wide);
     if (hit) {
       b.struck.push(hit);
       if (b.pet) { petHit(hit, b.damage, b.pet); b.life = 0; continue; }
@@ -7586,7 +7594,7 @@ function drawLight() {
   const seen = shown;
   for (const d of drops) if (seen(d.x, d.y)) glow(d.x, d.y, .8, d.heart ? '#ff5a70' : d.ench ? '#c07aff' : d.gear ? '#ffe08a' : '#ffd050', d.gear ? .5 : .35);
   for (const m of mobs) if (m.kind === 'pylon') glow(m.x + m.w / 2, m.y + m.h / 2, 3, '#7ad0ff', .45);
-  for (const b of shots) if (!b.arrow) glow(b.x, b.y, { spark: 2.4, frost: 3, void: 3.8, crescent: 3 }[b.style] || 2, { spark: '#ffb040', frost: '#9adfff', void: '#b060ff', crescent: b.color }[b.style] || '#ffe08a', b.style ? .22 : .5);
+  for (const b of shots) if (!b.arrow) glow(b.x, b.y, { spark: 2.4, frost: 3, void: 3.8, crescent: 2.4 + (b.size || 0) * 1.6 }[b.style] || 2, { spark: '#ffb040', frost: '#9adfff', void: '#b060ff', crescent: b.color }[b.style] || '#ffe08a', b.style ? .22 : .5);
   for (const p of spellBits) if (p.kind === 'ring' && p.t >= 0) glow(p.x, p.y, 2.2, p.color, .25 * (1 - p.t / p.life));
   for (const h of hazards) if (h.t >= 0 && (h.type === 'orb' || h.type === 'seed' || h.type === 'shard')) glow(h.x, h.y, 1.4, h.type === 'orb' ? (boss && boss.kind === 'keeper' ? hazardTheme(boss.key).main : '#c07aff') : h.type === 'shard' ? '#9ae0ff' : '#c8e050', .5);
   if (boss) {
@@ -8967,7 +8975,11 @@ function shed(b, dt) {
     b.next = .03; bit({ x: b.x + jit(.2), y: b.y + jit(.2), kind: 'mist', life: .55, size: .2, color: '#bfe8ff' });
     if (Math.random() < .45) bit({ x: b.x + jit(.5), y: b.y + jit(.5), vx: jit(.8), vy: .6, g: 1.5, kind: 'flake', life: .5, size: .12, color: '#ffffff' });
   } else if (b.style === 'void') { b.next = .03; bit({ x: b.x + jit(.6), y: b.y + jit(.6), vx: jit(2), vy: jit(2), life: .3, size: .1, color: Math.random() < .5 ? '#d08cff' : '#5a2a90' }); }
-  else { b.next = .035; bit({ x: b.x + jit(.4), y: b.y + jit(.4), vx: jit(1.5), vy: jit(1.5), life: .28, size: .09, color: Math.random() < .5 ? b.color : '#ffffff' }); }
+  else { // sparks torn off all along the edge
+    b.next = .018;
+    const way = Math.atan2(b.vy, b.vx), off = jit(2) * (b.size || .5);
+    bit({ x: b.x - Math.sin(way) * off, y: b.y + Math.cos(way) * off, vx: jit(1.5) - b.vx * .06, vy: jit(1.5) - b.vy * .06, life: .24 + Math.random() * .18, size: .09 + .06 * (b.might || 0), color: Math.random() < .6 ? b.color : '#ffffff' });
+  }
 }
 function impact(b, x = b.x, y = b.y) {
   if (b.style === 'spark') { spray(x, y, 16, 7, ['#ffd45a', '#ff9a30', '#fff6c0'], { g: 12 }); ring(x, y, .1, .7, .16, '#ffd45a', .1); }
@@ -8978,7 +8990,7 @@ function impact(b, x = b.x, y = b.y) {
     ring(x, y, 2, .1, .16, '#c890ff', .16); ring(x, y, .2, 2.2, .34, '#d08cff', .2, .14); ring(x, y, .1, 1.5, .3, '#f4e0ff', .08, .18);
     bit({ x, y, kind: 'hole', life: .3, size: .75, color: '#12061f' });
     spray(x, y, 28, 10, ['#d08cff', '#f4e0ff', '#7a3ac0'], { t: -.14 });
-  } else { spray(x, y, 12, 6, [b.color, '#ffffff'], {}); ring(x, y, .15, 1, .2, b.color, .12); }
+  } else { const k = 1 + (b.size || 0); spray(x, y, Math.round(10 * k), 5 + 2 * k, [b.color, '#ffffff'], {}); ring(x, y, .15, k, .22, b.color, .12); }
 }
 function updateSpells(dt) {
   for (const p of spellBits) { p.t += dt; if (p.t < 0) continue; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; }
@@ -9039,15 +9051,17 @@ function drawSpell(b) {
     for (let i = 0; i < 3; i++) { let a = Math.random() * 7; ctx.beginPath(); ctx.moveTo(x, y); for (const r of [.4, .62, .82]) { a += (Math.random() - .5) * 1.1; ctx.lineTo(x + Math.cos(a) * r * TS, y + Math.sin(a) * r * TS); } ctx.stroke(); }
     dotAt(x, y, TS * .36, '#c070ff'); dotAt(x, y, TS * .28, '#12061f'); dotAt(x - TS * .09, y - TS * .09, TS * .05, '#f4e0ff');
     for (let i = 0; i < 3; i++) { const a = age * 13 + i * 2.094; dotAt(x + Math.cos(a) * TS * .52, y + Math.sin(a) * TS * .52 * .6, TS * .09, '#f4e0ff'); }
-  } else { // a thrown blade: a crescent, with echoes behind it
+  } else { // a thrown blade: a great crescent that swells as it flies, with echoes behind it
     const arc = (px, py, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(px, py, r, way - 1.35, way + 1.35); ctx.arc(px - Math.cos(way) * r * .5, py - Math.sin(way) * r * .5, r * .96, way + 1.02, way - 1.02, true); ctx.fill(); };
-    const big = TS * (b.blade === 'ccrown' || b.blade === 'fused' ? .72 : b.blade === 'void' ? .64 : .54);
-    (b.trail || []).forEach(([tx, ty], i, all) => { ctx.globalAlpha = .12 + .25 * i / all.length; arc(tx * TS - camX, ty * TS - camY, big * (.55 + .45 * i / all.length), b.color); });
-    ctx.globalAlpha = 1;
-    if (b.blade === 'sun') for (let i = -2; i <= 2; i++) { const a = way + i * .45; ctx.strokeStyle = '#ffe890'; ctx.lineWidth = TS * .08; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * big, y + Math.sin(a) * big); ctx.lineTo(x + Math.cos(a) * big * (1.45 + .15 * Math.sin(now / 60 + i)), y + Math.sin(a) * big * (1.45 + .15 * Math.sin(now / 60 + i))); ctx.stroke(); }
-    arc(x, y, big * 1.14, b.blade === 'void' ? '#1c0a30' : '#3a2408'); arc(x, y, big, b.color); arc(x + Math.cos(way) * big * .08, y + Math.sin(way) * big * .08, big * .82, '#fffdf0');
-    if (b.blade === 'ccrown' || b.blade === 'fused') { arc(x - Math.cos(way) * big * .7, y - Math.sin(way) * big * .7, big * .72, b.blade === 'fused' ? '#8ab8ff' : '#e0404a'); starAt(x - Math.cos(way) * big * .15, y - Math.sin(way) * big * .15, big * .34, age * 14, 4, '#ffffff'); }
-    if (b.blade === 'void') { arc(x + Math.cos(way) * big * .02, y + Math.sin(way) * big * .02, big * .5, '#7a2ac8'); }
+    const might = b.might || 0, big = TS * (b.size || .6) * (1 + .25 * Math.min(1, age / .3)), ahead = k => [x + Math.cos(way) * big * k, y + Math.sin(way) * big * k];
+    (b.trail || []).forEach(([tx, ty], i, all) => { ctx.globalAlpha = .1 + .3 * i / all.length; arc(tx * TS - camX, ty * TS - camY, big * (.6 + .4 * i / all.length), b.color); });
+    ctx.globalAlpha = .22 + .06 * Math.sin(now / 45); arc(...ahead(.1), big * 1.34, b.color); ctx.globalAlpha = 1; // the light round it
+    if (b.blade === 'sun') for (let i = -2; i <= 2; i++) { const a = way + i * .45, far = 1.45 + .15 * Math.sin(now / 60 + i); ctx.strokeStyle = '#ffe890'; ctx.lineWidth = big * .1; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * big, y + Math.sin(a) * big); ctx.lineTo(x + Math.cos(a) * big * far, y + Math.sin(a) * big * far); ctx.stroke(); }
+    arc(...ahead(.04), big * 1.1, b.blade === 'void' ? '#1c0a30' : '#14101c'); arc(x, y, big, b.color); arc(...ahead(.05), big * .74, '#fffdf0'); arc(...ahead(-.05), big * .62, b.color);
+    if (might > .45) { ctx.globalAlpha = .75; arc(...ahead(-.5), big * .68, b.blade === 'fused' ? '#8ab8ff' : b.blade === 'ccrown' ? '#e0404a' : b.color); arc(...ahead(-.46), big * .52, '#fffdf0'); ctx.globalAlpha = 1; }
+    if (might > .75) { ctx.globalAlpha = .45; arc(...ahead(-.95), big * .46, b.color); ctx.globalAlpha = 1; }
+    for (let i = -1; i <= 1; i++) if (i || might > .3) { const a = way + i * 1.15; starAt(x + Math.cos(a) * big * .95, y + Math.sin(a) * big * .95, big * (.14 + .08 * might), age * 11 + i, 4, '#ffffff', .22); }
+    if (b.blade === 'void') arc(...ahead(.02), big * .4, '#7a2ac8');
   }
   ctx.restore();
 }
@@ -11481,6 +11495,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 44, notes: ['Enemies in outer space hit less hard and fall sooner.', 'Thrown blades from swords are far bigger, in the sword’s own colour, and stronger swords throw them faster and more often.', 'Fixed: shots and thrown blades vanishing high in the Heartwood and in space.'] },
   { n: 43, notes: ['Waking the space station now earns a blueprint for a 3D printer, which makes a new tier of gear from meteor iron.', 'Swords are now fused at a fusion forge, crafted at an anvil. Drag swords in to fuse them, or take a fused blade apart again.', 'Crafting has category buttons, and searching “armor” or “weapons” brings up the whole group.', 'The mounts have new artwork, and the mount button sits above the left joystick.', 'Fixed: the mount button doing nothing once you owned two mounts, and the update message appearing when there was no update.'] },
   { n: 42, notes: ['Outer space lies above the Heartwood: a still field of asteroids under a weak pull, with a silent station at its heart. The star gates now lead there and back.', 'A new line of quests waits in the station, and something answers at the end of it.', 'Every boss you have beaten can now be summoned again with an item from your crafting list.'] },
   { n: 41, notes: ['The map and the little preview now reach up into the sky, and fill in as you climb the Heartwood.', 'The Heartwood opens onto the ground, with its door cleared. It grows on the side of the world away from the first lair, and the old gatehouse now has low doorways through its piers, so the road to the tree is never walled off.', 'The inside of the Heartwood is easier to see.'] },
