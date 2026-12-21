@@ -3522,6 +3522,15 @@ function dropGear(key) {
   else player[kind] = 0;
   updateWeapon();
 }
+// Meteor armor was once thrown away on loading. A character saved back then who had a 3D printer gets the set again, once.
+function returnMeteorArmor(p) {
+  if (!p || p.gearFix) return;
+  const printed = player.sword === 10 || player.pick === 10 || player.bow === 5 || player.wand === 4 || player.charms.includes('plating') || story.space.printed
+    || [1, 2, 3].some(n => readJson(worldKey(n))?.story?.space?.printed);
+  if (!printed) return;
+  for (const part of PART_KEYS) givePiece(part + ':10');
+  changed(); setTimeout(() => toast('Your meteor armor has been returned'), 1500);
+}
 // Buying back never replaces something better you have made since.
 function giveGear(key, n, extra) {
   const [kind, id] = key.split(':');
@@ -3623,7 +3632,7 @@ function unrle(text, length, max) {
   return a;
 }
 const worldData = () => ({ pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
-const playerData = () => ({ v: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
+const playerData = () => ({ v: 1, gearFix: 1, inv: player.inv, selected: player.selected, pick: player.pick, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, mounts: player.mounts, mount: player.mount, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
 function questsIn(w) {
@@ -3684,7 +3693,7 @@ function apply(w, p) {
   player.fused = Array.isArray(p?.fused) && p.fused.length === 3 && p.fused.every(k => UNIQUES.hasOwnProperty(k)) ? p.fused : [];
   player.equip = player.uniques.includes(p?.equip) || (p?.equip === 'fused' && player.fused.length) ? p.equip : '';
   // Armor pieces and what is worn. Older saves had one whole set, which becomes its three pieces.
-  const goodPiece = k => typeof k === 'string' && /^(head|body|feet):[1-9]$/.test(k) && !!ARMOR[Number(k.slice(-1))];
+  const goodPiece = k => typeof k === 'string' && /^(head|body|feet):[1-9]\d*$/.test(k) && !!ARMOR[Number(k.split(':')[1])];
   player.pieces = Array.isArray(p?.pieces) ? [...new Set(p.pieces.filter(goodPiece))] : [];
   player.dressed = { head: 0, body: 0, feet: 0 };
   if (p?.dressed && typeof p.dressed === 'object') {
@@ -3694,8 +3703,8 @@ function apply(w, p) {
   }
   player.look = cleanLook(p?.look);
   // Older saves had a fixed hotbar of dirt, stone and wood; start from that.
-  const saved = Array.isArray(p?.slots) ? p.slots.slice(0, 80) : ['s:', DIRT, STONE, PLANK];
-  player.slots = saved.map((key, i) => (ITEMS.includes(key) || (typeof key === 'string' && /^(s:[a-z]*|bow|wand|pick|star|[fcp]:[a-z]+|a:(head|body|feet):[1-9])$/.test(key))) && saved.indexOf(key) === i && key !== 'f:boots' ? key : null);
+  const saved = Array.isArray(p?.slots) ? p.slots.slice(0, BAR + PACK_PAGE * PACK_PAGES) : ['s:', DIRT, STONE, PLANK];
+  player.slots = saved.map((key, i) => (ITEMS.includes(key) || (typeof key === 'string' && /^(s:[a-z]*|bow|wand|pick|star|[fcp]:[a-z]+|a:(head|body|feet):[1-9]\d*)$/.test(key))) && saved.indexOf(key) === i && key !== 'f:boots' ? key : null);
   // Saves from before the pickaxe was an item get it in the second place on the hotbar.
   if (!player.slots.includes('pick')) {
     while (player.slots.length < 2) player.slots.push(null);
@@ -3740,6 +3749,7 @@ function apply(w, p) {
   if (tree?.grown && tree.ver !== TREE_VER) rebuildTree();
   if (tree?.grown && tree.space !== SPACE_VER) tree.space === 1 ? addVeins() : buildSpace(); // an older sky keeps what you have done there
   syncLate(); if (finalDead && !tree) plantSeed(); loadPip(w.pip); loadBruna(w.bruna); loadAldous(w.aldous); loadTold(w.told); updateQuestBadge();
+  returnMeteorArmor(p);
   for (let i = idx(0, H >> 1) - 1; i >= 0; i--) if (world[i] === RUNE) world[i] = AIR; // older worlds lose the stone that stood at the first lair
   if (w.v === 1) addDeepOres(); // worlds from before the deeper ores existed
   if (w.v < 3) buildArena();
@@ -11495,6 +11505,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 45, notes: ['Fixed: meteor armor disappearing when the game reloaded. If you had built a 3D printer, the full set has been given back to you.', 'Fixed: things arranged on the later backpack pages moving after a reload.'] },
   { n: 44, notes: ['Enemies in outer space hit less hard and fall sooner.', 'Thrown blades from swords are far bigger, in the sword’s own colour, and stronger swords throw them faster and more often.', 'Fixed: shots and thrown blades vanishing high in the Heartwood and in space.'] },
   { n: 43, notes: ['Waking the space station now earns a blueprint for a 3D printer, which makes a new tier of gear from meteor iron.', 'Swords are now fused at a fusion forge, crafted at an anvil. Drag swords in to fuse them, or take a fused blade apart again.', 'Crafting has category buttons, and searching “armor” or “weapons” brings up the whole group.', 'The mounts have new artwork, and the mount button sits above the left joystick.', 'Fixed: the mount button doing nothing once you owned two mounts, and the update message appearing when there was no update.'] },
   { n: 42, notes: ['Outer space lies above the Heartwood: a still field of asteroids under a weak pull, with a silent station at its heart. The star gates now lead there and back.', 'A new line of quests waits in the station, and something answers at the end of it.', 'Every boss you have beaten can now be summoned again with an item from your crafting list.'] },
