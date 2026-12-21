@@ -2903,7 +2903,7 @@ function rebuildTree() {
 
 // ---------- Outer space ----------
 // Above the Heartwood lies a still field of asteroids, and in the middle of it a station of four decks. The star gates lead up and back.
-const SPACE_VER = 3;
+const SPACE_VER = 4;
 const stationPlan = () => { const cx = Math.floor(W / 2); return { cx, L: cx - 76, R: cx + 76, F: [-530, -510, -492, -474], top: -557, bottom: -471 }; };
 const inStation = (x, y) => { const s = stationPlan(); return x >= s.L && x <= s.R && y >= s.top && y <= s.bottom; };
 const SPACE_POCKET = { key: 'space', name: 'The Still Field', ground: ROCK, wall: '#12162a', chest: TCHEST, mobs: ['saucer', 'dart'] };
@@ -3004,16 +3004,19 @@ function asteroidField(stocked) {
   }
 }
 // A sky from before the great rocks: the old ones drift off and new ones take their place. The station, every
-// chest and anything built out there stay where they are.
+// chest and anything built out there of other than rock stay where they are.
 function renewField() {
-  const s = stationPlan(), kept = [];
+  const s = stationPlan(), kept = [], near = (x, y) => x > s.L - 30 && x < s.R + 30 && y > s.top - 18 && y < s.bottom + 10;
+  // a sky of version 3 already has the great rocks, and only the old ones once left around the station need clearing
+  const leftovers = tree.space === 3;
   for (let y = -TREE_UP; y < SPACE_Y; y++) for (let x = 0; x < W; x++) {
-    if (x > s.L - 30 && x < s.R + 30 && y > s.top - 18 && y < s.bottom + 10) continue;
+    if (inStation(x, y) || (leftovers && !near(x, y))) continue;
     if (rockAt(x, y)) spaceSet(x, y, AIR); else if (treeRaw(x, y) === TCHEST) kept.push([x, y]);
   }
-  asteroidField(!kept.length);
+  if (!leftovers) asteroidField(!kept.some(([x, y]) => !near(x, y))); // chests by the station do not count
   for (const [x, y] of kept) for (let dx = -2; dx <= 2; dx++) if (treeRaw(x + dx, y + 1) === AIR) spaceSet(x + dx, y + 1, ROCK);
-  tree.space = SPACE_VER; chunks.clear(); skySeen?.fill(0, 0, (SPACE_Y + TREE_UP) * W);
+  tree.space = SPACE_VER; chunks.clear();
+  if (!leftovers) skySeen?.fill(0, 0, (SPACE_Y + TREE_UP) * W);
 }
 
 // Veins that break the surface, so the meteor iron can be seen and dug at once.
@@ -4338,7 +4341,7 @@ function apply(w, p) {
   if (Number.isSafeInteger(w.raidDay) && w.raidDay >= 0) raidDay = w.raidDay;
   if (Number.isSafeInteger(w.siegeDay) && w.siegeDay >= 0) siegeDay = w.siegeDay;
   if (Number.isInteger(w.home?.x) && Number.isInteger(w.home?.y) && inside(w.home.x, w.home.y)) home = { x: w.home.x, y: w.home.y };
-  if (Number.isFinite(w.mark?.x) && Number.isFinite(w.mark?.y) && inside(Math.floor(w.mark.x), Math.floor(w.mark.y))) mark = { x: w.mark.x, y: w.mark.y };
+  if (Number.isFinite(w.mark?.x) && Number.isFinite(w.mark?.y) && (inside(Math.floor(w.mark.x), Math.floor(w.mark.y)) || inSky(Math.floor(w.mark.x), Math.floor(w.mark.y)))) mark = { x: w.mark.x, y: w.mark.y };
   if (Array.isArray(w.sold)) sold = w.sold.filter(validSale).slice(0, 6);
   if (Array.isArray(w.bought)) bought = w.bought.filter(i => [0, 1, 2, 3].includes(i));
   setScale(w.v);
@@ -4347,7 +4350,7 @@ function apply(w, p) {
   lockVaults();
   loadStory(w.story);
   if (tree?.grown && tree.ver !== TREE_VER) rebuildTree();
-  if (tree?.grown && tree.space !== SPACE_VER) tree.space === 1 ? (addVeins(), renewField()) : tree.space === 2 ? renewField() : buildSpace(); // an older sky keeps what you have done there
+  if (tree?.grown && tree.space !== SPACE_VER) tree.space === 1 ? (addVeins(), renewField()) : tree.space === 2 || tree.space === 3 ? renewField() : buildSpace(); // an older sky keeps what you have done there
   syncLate(); if (finalDead && !tree) plantSeed(); loadPip(w.pip); loadBruna(w.bruna); loadAldous(w.aldous); loadTold(w.told); updateQuestBadge();
   returnMeteorArmor(p);
   for (let i = idx(0, H >> 1) - 1; i >= 0; i--) if (world[i] === RUNE) world[i] = AIR; // older worlds lose the stone that stood at the first lair
@@ -5699,7 +5702,6 @@ function tickRecall(dt) {
 function waypoint() {
   if (player.recall) return;
   if (boss || raid || siege) { toast('Not now. Something is after you'); return; }
-  if (player.y < 0) { toast('Too high to mark. Come down first'); return; }
   const near = (x, y) => Math.hypot(player.x - x, player.y - y) < 8;
   if (mark && (homeStands() ? near(home.x, home.y) : near(W / 2, surface[W / 2]))) {
     player.recall = { t: 0, x: player.x, y: player.y, key: WAYSTONE, to: mark };
@@ -10960,7 +10962,7 @@ function draw() {
     ctx.stroke();
   }
 
-  if (mark && explored[idx(Math.floor(mark.x), Math.floor(mark.y))]) { // the waypoint: a small glowing flag
+  if (mark && viewable(Math.floor(mark.x), Math.floor(mark.y)) && isSeen(Math.floor(mark.x), Math.floor(mark.y))) { // the waypoint: a small glowing flag
     const x = (mark.x + PW / 2) * TS - camX, y = (mark.y + PH) * TS - camY;
     ctx.globalAlpha = .3 + .15 * Math.sin(performance.now() / 300); ctx.fillStyle = '#7dffc8'; ctx.beginPath(); ctx.arc(x, y - TS * .9, TS * .55, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     ctx.fillStyle = '#d8d0c0'; ctx.fillRect(x - 1, y - TS * 1.3, 2, TS * 1.3);
@@ -12987,6 +12989,8 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 54, notes: ['The waypoint stone now works anywhere, including high up and out in space.',
+    'In worlds you already have, the old rocks left around the space station have drifted off, so the sky matches the newest layout.'] },
   { n: 53, notes: ['Exploring new ground is much smoother: the choppiness as you walked into unseen places is fixed.'] },
   { n: 52, notes: ['The backgrounds have far more to see: shaded mountains with snow, crags with old towers, hills with cottages and a turning windmill, layered forests and birds.',
     'Cave walls now show set-back rock, seams, roots, bones, fossils and glowing crystals, different at each depth.'] },
