@@ -478,13 +478,13 @@ const TILES = [
   { name: 'Sand horn', solid: false, time: Infinity, gives: 0 },
   { name: 'Mire lantern', solid: false, time: Infinity, gives: 0 },
   { name: 'Rime bell', solid: false, time: Infinity, gives: 0 },
-  { name: 'Heartbark', solid: true, time: Infinity, gives: 0 },
-  { name: 'Canopy', solid: true, time: Infinity, gives: 0 },
+  { name: 'Heartbark', solid: true, time: 1.5, gives: PLANK },
+  { name: 'Canopy', solid: true, time: .4, gives: 0 },
   { name: 'Hollow wall', solid: false, time: Infinity, gives: 0 },
-  { name: 'Heartwood chest', solid: false, time: Infinity, gives: 0, chest: true },
-  { name: 'Glow lamp', solid: false, time: Infinity, gives: 0 },
-  { name: 'Root', solid: true, time: Infinity, gives: 0 },
-  { name: 'Starstone', solid: true, time: Infinity, gives: 0 },
+  { name: 'Heartwood chest', solid: false, time: .8, gives: 0, chest: true },
+  { name: 'Glow lamp', solid: false, time: .2, gives: 0 },
+  { name: 'Root', solid: true, time: 1.3, gives: PLANK },
+  { name: 'Starstone', solid: true, time: 2.2, tier: 1, gives: STONE },
   { name: 'Star gate', solid: false, time: Infinity, gives: 0 },
   { name: 'Sky seed', solid: false, time: Infinity, gives: 0 },
   { name: 'Hanging vines', solid: false, time: Infinity, gives: 0 },
@@ -1171,6 +1171,9 @@ const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
 const TREE_UP = 400;
 let SKY = 50;
 const inSky = (x, y) => y < 0 && y >= -SKY && x >= 0 && x < W;
+// The tree can be cut like any other block, so aiming and digging reach up into its rows too.
+const diggable = (x, y) => inside(x, y) || (y < 0 && !!tree?.grown && inSky(x, y) && y >= growY);
+function setCell(x, y, v) { if (y < 0) sky[(y + TREE_UP) * W + x] = v; else world[idx(x, y)] = v; }
 const get = (x, y) => inside(x, y) ? world[idx(x, y)] : inSky(x, y) ? (sky && y >= growY ? sky[(y + TREE_UP) * W + x] : AIR) : BEDROCK;
 // whether something at this spot can be seen
 const shown = (x, y) => { x = Math.floor(x); y = Math.floor(y); return inside(x, y) ? !!explored[idx(x, y)] : inSky(x, y); };
@@ -4635,6 +4638,8 @@ function shedLeaves(skip) {
   for (let i = 0; i < world.length; i++) if (world[i] === LEAVES && !held.has(i)) { world[i] = AIR; gone.push([i % W, Math.floor(i / W)]); }
   return gone;
 }
+// A block cut out of the middle of the tree leaves the dark hollow wall behind it, as stone leaves its back wall; at the surface it leaves open air.
+const treeEnclosed = (x, y) => { let n = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const t = treeRaw(x + i, y + j); if (TREE_MASS.has(t) || t === TWALL) n++; } return n >= 14; };
 function breakTile(x, y, quiet) {
   seenAt = ''; // a new way through may open up more to see
   const t = get(x, y), color = mapColor(x, y);
@@ -4647,7 +4652,7 @@ function breakTile(x, y, quiet) {
   // A bed comes up whole.
   if (t === BED && get(x + 1, y) === BED_END) { world[idx(x + 1, y)] = AIR; invalidate(x + 1, y); }
   if (t === BED_END && get(x - 1, y) === BED) { world[idx(x - 1, y)] = AIR; invalidate(x - 1, y); if (home?.x === x - 1 && home?.y === y) home = null; }
-  for (const [cx, cy] of cells) { world[idx(cx, cy)] = AIR; invalidate(cx, cy); burst(cx + .5, cy + .5, color, 9); }
+  for (const [cx, cy] of cells) { setCell(cx, cy, y < 0 && TREE_MASS.has(t) && treeEnclosed(cx, cy) ? TWALL : AIR); invalidate(cx, cy); burst(cx + .5, cy + .5, color, 9); }
   if (t === TRUNK) for (const [lx, ly] of shedLeaves(x)) { invalidate(lx, ly); burst(lx + .5, ly + .5, '#56753a', 3, 2); }
   const item = TILES[t].gives;
   if (item) {
@@ -4701,7 +4706,7 @@ function castAim(range) {
     const x = Math.floor(cx + dx * d), y = Math.floor(cy + dy * d), key = x + ',' + y;
     if (key === last || inBody(x, y)) continue;
     last = key;
-    if (!inside(x, y)) return { open, hit: null };
+    if (!diggable(x, y)) return { open, hit: null };
     const t = get(x, y);
     if (t === AIR || isLiquid(t) || t === ROPE) open.push([x, y]); else return { open, hit: [x, y] };
   }
@@ -4718,9 +4723,9 @@ function jammed(x, y) {
 function digTarget(reach) {
   const cx = player.x + PW / 2, cy = player.y + PH / 2, dx = Math.cos(aimed.angle), dy = Math.sin(aimed.angle);
   const can = (x, y) => {
-    if (!inside(x, y)) return false;
+    if (!diggable(x, y)) return false;
     const stuck = inBody(x, y) && jammed(x, y);
-    if (!stuck && ((inBody(x, y) && get(x, y) !== ROPE) || !explored[idx(x, y)])) return false;
+    if (!stuck && ((inBody(x, y) && get(x, y) !== ROPE) || (y >= 0 && !explored[idx(x, y)]))) return false;
     const t = get(x, y);
     if (t === ROPE && !(x === Math.floor(cx + cursor.ox) && y === Math.floor(cy + cursor.oy))) return false; // rope is only cut on purpose
     return t !== AIR && !isLiquid(t) && TILES[t].time !== Infinity && Math.hypot(x + .5 - cx, y + .5 - cy) <= reach;
@@ -10379,7 +10384,7 @@ const mapPen = mapImage.getContext('2d');
 const MAP_TILES = { [GRASS]: '#6f9440', [DIRT]: '#7d5a3a', [TRUNK]: '#6e5033', [LEAVES]: '#456332', [PLANK]: '#b0814c', [BEDROCK]: '#2a272c',
   [TABLE]: '#ffd27a', [ROPE]: '#b8955c', [ANVIL]: '#d0d4da', [RUNE]: '#d6f25a', [NOTICE]: '#eadcb4', [VAULT]: '#c8a0ff', [TBARK]: '#6b4a2b', [TLEAF]: '#2f7a3a', [TROOT]: '#5a3a24', [TWALL]: '#2a1a0e', [TLAMP]: '#ffd070', [TSTAR]: '#6a74c8', [TSEED]: '#d6f25a', [MOSS]: '#4f8a36', [SAND]: '#c9a65c', [SNOW]: '#d8e8f0', [MUD]: '#5a4a32', [BRICK]: '#7a628c', [CBRICK]: '#4a5274', [CGATE]: '#e8c860', [SPIKES]: '#b8c0d0', [DARTER]: '#a04030', [VENT]: '#d06a2a', [BED]: '#d05050', [BED_END]: '#d05050', [ENCHANTER]: '#b48cff', [WATER]: '#3a78c8', [LAVA]: '#ff6a1a', [OBSIDIAN]: '#4a3a78' };
 function mapColor(x, y) {
-  const t = world[idx(x, y)];
+  const t = y < 0 ? treeRaw(x, y) : world[idx(x, y)];
   if (t) {
     if (TILES[t].chest) return '#ffe14a';
     if (ORE_COLORS[t]) return ORE_COLORS[t];
@@ -10775,6 +10780,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 40, notes: ['The Heartwood can now be cut and mined like any other block. Bark and roots give wood, and a cut through its middle leaves a dark hollow behind. The star gates and the hollow walls stay as they are.'] },
   { n: 39, notes: ['The Heartwood has been grown again with winding caves in its crown, a darker, older look, and things watching from the walls. Trees from before are regrown the next time you load them.'] },
   { n: 38, notes: ['The sky reaches higher now, for anyone who ends what sleeps below. Something grows at the edge of the world, with new creatures, new loot, and a long climb.'] },
   { n: 37, notes: ['Defeat the keeper of a layer and the other biomes of that layer can be fought too. Their summoning items appear in your crafting list, marked with a red dot.'] },
