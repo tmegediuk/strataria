@@ -293,6 +293,8 @@
   #update button { touch-action: manipulation; background: rgba(200,160,90,.92); color: #1a1408; font-weight: 700; padding: 9px 12px; }
   #update #updateLater { background: rgba(62,64,70,.85); color: #fff; }
   @media (max-height: 500px) { #update { bottom: calc(env(safe-area-inset-bottom) + 10px); } }
+  #loading.tap .bar { visibility: hidden; }
+  #loading.tap small { font-size: 19px; font-weight: 700; letter-spacing: .06em; }
   #intro { position: fixed; inset: 0; z-index: 5; overflow: hidden; touch-action: none; transition: opacity .6s; }
   #intro canvas { position: absolute; }
   #introShot { inset: 0; width: 100%; height: 100%; display: none; }
@@ -12942,9 +12944,49 @@ function playBeat(m, at) {
   if (Math.random() < m.bell) note(degree(Math.floor(Math.random() * m.scale.length * 2), 1), at, 1.8, .035, 'sine', .015);
   beats++;
 }
+// ---------- Recorded music ----------
+// The title screen has a song of its own. It is unpacked before the first tap, so it starts the moment you touch.
+const TITLE_SONG = 'music/title-screen-1.m4a', TITLE_LEVEL = .45, TITLE_FADE = 4;
+let titleTune = null, titlePlaying = null, titleGone = 0; // titleGone: when the fade out is over
+async function loadTitleSong() {
+  const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!AC || !volume.music || !volume.master) return;
+  try {
+    const res = await fetch(TITLE_SONG);
+    if (!res.ok) return;
+    const data = await res.arrayBuffer(), maker = new AC(2, 1, 44100);
+    titleTune = await new Promise((done, fail) => maker.decodeAudioData(data, done, fail));
+  } catch (e) {} // offline before it was ever fetched: the title is simply quiet
+}
+function playTitleSong() {
+  unlockAudio();
+  if (!audio || !titleTune || titlePlaying) return;
+  const source = audio.createBufferSource(), gain = audio.createGain();
+  source.buffer = titleTune; source.loop = true; source.loopEnd = titleTune.duration - 1.8; // the recording ends in silence
+  gain.gain.value = TITLE_LEVEL;
+  source.connect(gain).connect(buses.music); source.start();
+  titlePlaying = { source, gain };
+  titleTune = null;
+}
+function stopTitleSong() {
+  if (!titlePlaying) return;
+  const { source, gain } = titlePlaying, t = audio.currentTime;
+  gain.gain.setValueAtTime(TITLE_LEVEL, t); gain.gain.linearRampToValueAtTime(0, t + TITLE_FADE); source.stop(t + TITLE_FADE);
+  titlePlaying = null; titleGone = t + TITLE_FADE;
+}
+// Phones only make sound after a touch, so the opening waits for one while there is a song to play.
+function tapToBegin() {
+  if (!titleTune) return Promise.resolve();
+  return new Promise(done => {
+    const box = $('loading'), go = () => { box.removeEventListener('pointerup', go); removeEventListener('keydown', go); playTitleSong(); done(); };
+    showLoading(1, 'Tap to begin'); box.classList.add('tap');
+    box.addEventListener('pointerup', go); addEventListener('keydown', go);
+  });
+}
 // Notes are queued a little ahead so that a busy frame never makes them stumble.
 function musicStep() {
   if (!volume.music || !volume.master || !audio || audio.state !== 'running' || document.hidden || !world) return;
+  if (titlePlaying || audio.currentTime < titleGone - 1) return; // the title song is still sounding
   musicBus ||= makeBus();
   const now = audio.currentTime, m = currentMood();
   if (nextBeat < now) nextBeat = now + .1;
@@ -13076,6 +13118,7 @@ function endIntro(skipped) {
     shot.style.display = 'block'; box.style.opacity = 0; box.style.pointerEvents = 'none';
   }
   intro = null;
+  stopTitleSong();
   chunks.clear(); // paint the fog back
   for (const [key, art] of introReady || []) chunks.set(key, art);
   introReady = null;
@@ -13083,7 +13126,7 @@ function endIntro(skipped) {
   setTimeout(() => { box.hidden = true; done(); }, skipped ? 0 : 600);
 }
 $('intro').addEventListener('touchstart', e => e.preventDefault(), { passive: false });
-const tapIntro = () => endIntro(!$('intro').classList.contains('ready'));
+const tapIntro = () => { if (!busy) endIntro(!$('intro').classList.contains('ready')); };
 $('intro').addEventListener('pointerup', tapIntro);
 addEventListener('keydown', tapIntro);
 
@@ -13154,6 +13197,7 @@ function paintAhead() {
 async function boot() {
   busy = true; showLoading(.02, 'Waking the world');
   await nextPaint(); await nextPaint();
+  const song = loadTitleSong();
   load(); loaded = true; enterWorld();
   await runJobs(artJobs(), .15, .65, 'Painting the rocks');
   await runJobs(groundJobs(), .65, .85, 'Painting the land');
@@ -13161,6 +13205,8 @@ async function boot() {
   startIntro(() => showNews(returning)); // what changed is told once the opening is over
   introReady = ready;
   await runJobs(introJobs(), .85, 1, 'Opening the sky');
+  await Promise.race([song, new Promise(done => setTimeout(done, 6000))]); // a slow connection does not hold up the game
+  await tapToBegin();
   $('loading').hidden = true; busy = false;
 }
 
@@ -13253,6 +13299,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 57, notes: ['The title screen has its own music now. Tap once when loading is done to begin.'] },
   { n: 56, notes: ['Axes! Every pickaxe now has an axe to match. Axes fell trees and pick berry bushes, and pickaxes no longer can.',
     'You start with a wooden axe, and better ones are forged at an anvil from the same ores.',
     'Berry bushes are bigger, so they are easier to spot.'] },

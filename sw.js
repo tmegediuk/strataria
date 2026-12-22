@@ -17,6 +17,8 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(req, { ignoreSearch: true });
+    // Songs are large and never change under the same name, so the kept copy is used as it is.
+    if (cached && req.url.includes('/music/')) return cached;
     const fresh = fetch(req.url, { cache: 'no-cache' }).then(async res => {
       if (res.ok) await cache.put(req, res.clone());
       return res;
