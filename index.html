@@ -12985,7 +12985,7 @@ function askForSong() {
 // you left it. Only the song in turn is kept unpacked.
 const SONG_LEVEL = .35, SONG_REST = 6, SONG_FADE = 3;
 const songSet = (songs, level = 1) => ({ songs, level, turn: 0, at: 0, retry: 0 });
-const SONG_SETS = { day: songSet(['music/surface-day-1.m4a', TITLE_SONG]), night: songSet(['music/surface-night-1.m4a']), upper: songSet(['music/underground-upper-1.m4a']), deep: songSet(['music/underground-deep-1.m4a'], .75) }; // recorded louder than the others
+const SONG_SETS = { day: songSet(['music/surface-day-1.m4a', TITLE_SONG]), night: songSet(['music/surface-night-1.m4a']), upper: songSet(['music/underground-upper-1.m4a']), deep: songSet(['music/underground-deep-2.m4a'], .7) }; // recorded louder than the others
 SONG_SETS.boss = songSet(['music/boss-battle-1.m4a'], .8);
 const UPPER_LAYERS = 3; // the two deepest layers have the deep song
 const tune = { set: null, buffer: null, playing: null, loading: false, rest: 0, away: 0 };
@@ -13366,6 +13366,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 63, notes: ['The deepest layers underground have a new song.'] },
   { n: 62, notes: ['Boss fights have their own music.', 'The extra opening screen is gone. Touch the title once for its music, and again to start.'] },
   { n: 61, notes: ['The deepest layers underground have a song of their own now.'] },
   { n: 60, notes: ['The upper layers underground have a song of their own now.'] },
