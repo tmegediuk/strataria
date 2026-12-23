@@ -12987,56 +12987,65 @@ function tapToBegin() {
     box.addEventListener('pointerup', go); addEventListener('keydown', go);
   });
 }
-// Days above ground take turns between these, resting a moment after each. Only the one in turn is kept unpacked.
-const DAY_SONGS = ['music/surface-day-1.m4a', TITLE_SONG], DAY_LEVEL = .35, DAY_REST = 6, DAY_FADE = 3;
-const dayTune = { turn: 0, at: 0, buffer: null, playing: null, loading: false, rest: 0, retry: 0, away: 0 };
-const nextDaySong = () => { dayTune.turn = (dayTune.turn + 1) % DAY_SONGS.length; dayTune.at = 0; dayTune.buffer = null; };
-function stopDaySong() {
-  if (!dayTune.playing) return;
-  const { source, gain, from } = dayTune.playing, t = audio.currentTime;
+// Above ground, days and nights have songs of their own. A set takes turns, resting a moment after each, and picks up where
+// you left it. Only the song in turn is kept unpacked.
+const SONG_LEVEL = .35, SONG_REST = 6, SONG_FADE = 3;
+const songSet = songs => ({ songs, turn: 0, at: 0, retry: 0 });
+const SONG_SETS = { day: songSet(['music/surface-day-1.m4a', TITLE_SONG]), night: songSet(['music/surface-night-1.m4a']) };
+const tune = { set: null, buffer: null, playing: null, loading: false, rest: 0, away: 0 };
+const nextSong = set => { set.turn = (set.turn + 1) % set.songs.length; set.at = 0; if (tune.set === set) tune.buffer = null; };
+function stopSong() {
+  if (!tune.playing) return;
+  const { source, gain, from, set } = tune.playing, t = audio.currentTime;
   source.onended = null;
-  gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(gain.gain.value, t); gain.gain.linearRampToValueAtTime(0, t + DAY_FADE); source.stop(t + DAY_FADE);
-  dayTune.at = t - from; dayTune.playing = null; // it picks up from here when you are back
-  if (dayTune.at > dayTune.buffer.duration - 10) nextDaySong();
+  gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(gain.gain.value, t); gain.gain.linearRampToValueAtTime(0, t + SONG_FADE); source.stop(t + SONG_FADE);
+  set.at = t - from; tune.playing = null;
+  if (set.at > source.buffer.duration - 10) nextSong(set);
+}
+// The set that belongs to where you are, if any. The tree and space have none yet.
+function songWanted() {
+  if (intro || document.hidden || !volume.music || !volume.master || Math.floor(player.y + PH / 2) < 0) return null;
+  const mood = currentMood();
+  return mood === MOODS.day ? SONG_SETS.day : mood === MOODS.night ? SONG_SETS.night : null;
 }
 // Returns true while the recorded songs have the floor, so the made-up music stays out of their way.
-function dayStep() {
+function songStep() {
   if (!audio || audio.state !== 'running' || !world) return false;
-  const now = audio.currentTime, y = Math.floor(player.y + PH / 2);
-  const wanted = !intro && !document.hidden && y >= 0 && currentMood() === MOODS.day && volume.music && volume.master; // not in the tree or space
-  if (!wanted) {
-    // a short dip underground does not interrupt the song; a boss does at once
-    dayTune.away ||= now;
-    if (dayTune.playing && (boss || intro || document.hidden || now - dayTune.away > 3)) stopDaySong();
-    return !!dayTune.playing;
+  const now = audio.currentTime, set = songWanted();
+  if (!set) {
+    // a short dip underground does not interrupt a song; a boss does at once
+    tune.away ||= now;
+    if (tune.playing && (boss || intro || document.hidden || now - tune.away > 3)) stopSong();
+    return !!tune.playing;
   }
-  dayTune.away = 0;
-  if (dayTune.playing || now < dayTune.rest) return true;
-  if (now < dayTune.retry) return false;
-  if (!dayTune.buffer) {
-    if (!dayTune.loading) {
-      dayTune.loading = true;
-      const turn = dayTune.turn;
-      loadSong(DAY_SONGS[turn]).then(buffer => {
-        dayTune.loading = false;
-        if (turn !== dayTune.turn) return;
-        dayTune.buffer = buffer;
-        if (!buffer) { nextDaySong(); dayTune.retry = audio.currentTime + 60; }
+  tune.away = 0;
+  if (set !== tune.set) { stopSong(); tune.set = set; tune.buffer = null; tune.rest = 0; } // nightfall or daybreak
+  if (tune.playing || now < tune.rest) return true;
+  if (now < set.retry) return false;
+  if (!tune.buffer) {
+    if (!tune.loading) {
+      tune.loading = true;
+      const turn = set.turn;
+      loadSong(set.songs[turn]).then(buffer => {
+        tune.loading = false;
+        if (tune.set !== set || set.turn !== turn) return;
+        tune.buffer = buffer;
+        if (!buffer) { nextSong(set); set.retry = audio.currentTime + 60; }
       });
     }
     return true;
   }
   const source = audio.createBufferSource(), gain = audio.createGain();
-  source.buffer = dayTune.buffer;
-  gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(DAY_LEVEL, now + 1.5);
-  source.connect(gain).connect(buses.music); source.start(now, dayTune.at);
-  source.onended = () => { dayTune.playing = null; nextDaySong(); dayTune.rest = audio.currentTime + DAY_REST; };
-  dayTune.playing = { source, gain, from: now - dayTune.at };
+  source.buffer = tune.buffer;
+  gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(SONG_LEVEL, now + 1.5);
+  source.connect(gain).connect(buses.music); source.start(now, set.at);
+  source.onended = () => { tune.playing = null; nextSong(set); tune.rest = audio.currentTime + SONG_REST; };
+  tune.playing = { source, gain, set, from: now - set.at };
   return true;
 }
 // Notes are queued a little ahead so that a busy frame never makes them stumble.
 function musicStep() {
-  if (!titlePlaying && !(audio?.currentTime < titleGone - 1) && dayStep()) return;
+  if (!titlePlaying && !(audio?.currentTime < titleGone - 1) && songStep()) return;
   if (!volume.music || !volume.master || !audio || audio.state !== 'running' || document.hidden || !world) return;
   if (titlePlaying || audio.currentTime < titleGone - 1) return; // the title song is still sounding
   musicBus ||= makeBus();
@@ -13351,6 +13360,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 59, notes: ['Nights on the surface have a song of their own now.'] },
   { n: 58, notes: ['Sunny days on the surface have recorded music now: a new daytime song, taking turns with the title song.'] },
   { n: 57, notes: ['The title screen has its own music now. Tap once when loading is done to begin.'] },
   { n: 56, notes: ['Axes! Every pickaxe now has an axe to match. Axes fell trees and pick berry bushes, and pickaxes no longer can.',
