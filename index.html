@@ -166,6 +166,10 @@
   #inv .headRow h4 { margin: 0; }
   .headRow button { padding: 6px 14px; font-size: 13px; }
   #toast { z-index: 4; }
+  #wave { left: 0; right: 0; top: 34%; text-align: center; pointer-events: none; opacity: 0; transition: opacity .35s; z-index: 1;
+    color: #ffe2a0; text-shadow: 0 2px 0 #4a1408, 0 0 8px rgba(0,0,0,.85); }
+  #wave b { display: block; font: 700 32px/1.1 Georgia, serif; }
+  #wave span { display: block; margin-top: 2px; font-weight: 600; color: #fff; }
   @media (min-width: 600px) { #invBar { grid-template-columns: repeat(10, 42px); } }
   .pages { display: flex; justify-content: center; gap: 6px; margin-top: 6px; }
   #inv .pages button { width: 46px; padding: 5px 0; font-size: 12px; opacity: .45; }
@@ -343,6 +347,7 @@
   <div class="row" id="mapBar"><strong>Map · paused</strong><span><button id="mapCentre">Find me</button> <button id="mapSize" hidden></button> <button id="closeMap">Close</button></span></div>
 </div>
 <div class="hud" id="toast"></div>
+<div class="hud" id="wave" role="status"><b></b><span></span></div>
 <div id="intro" hidden><canvas id="introShot"></canvas><canvas id="introTitle" role="img" aria-label="Strataria"></canvas><p>Tap to start</p></div>
 <div class="hud" id="update" role="status"><button id="updateNow">Update ready · Tap to refresh</button><button id="updateLater" aria-label="Not now">✕</button></div>
 <div class="hud" id="boss"><span id="bossName"></span><div id="bossTrack"><div id="bossHp"></div></div></div>
@@ -3607,7 +3612,7 @@ const SIEGES = {
   bees: { name: 'Queen Bee Bonanza', warn: 'A humming fills the air. The hive is coming!', open: () => bossDead },
   sasquatch: { name: 'Sasquatch Strike', warn: 'The air turns bitter cold. A blizzard is rolling in!', open: () => bossDead && felled.length > 0 }
 };
-const SIEGE_CHANCE = .3, BRUTE_WAVES = 5, BEE_WAVES = 3;
+const SIEGE_CHANCE = .3;
 let siege = null, siegeDay = 0, honey = [];
 const openSky = () => player.y > 0 && player.y + PH < surface[Math.floor(player.x + PW / 2)] + 5;
 const threat = () => 1 + .18 * bossesDown();
@@ -3620,14 +3625,14 @@ function floorAt(x) {
   return y;
 }
 function startSiege(kind, summoned) {
-  siege = { kind, summoned: !!summoned, wave: 0, timer: summoned ? 2.5 : 8, queue: [], spawnWait: 0, x0: player.x, age: 0, boss: false };
+  siege = { kind, summoned: !!summoned, wave: 0, waves: waveCount(), timer: summoned ? 2.5 : 8, queue: [], spawnWait: 0, breather: 0, x0: player.x, age: 0, boss: false, leader: false };
   siegeDay = day; mining = null; player.recall = null;
   toast(SIEGES[kind].warn); sfx.roar(); changed();
 }
 function endSiege(text) {
   if (!siege) return;
   const bossHere = boss?.siege;
-  siege = null; mobs = mobs.filter(m => !m.siege);
+  siege = null; mobs = mobs.filter(m => !m.siege); $('wave').style.opacity = 0;
   if (bossHere) { boss = null; hazards = []; }
   if (text) toast(text);
   changed();
@@ -3639,39 +3644,83 @@ function useHorn(id) {
   if (!openSky()) { toast('Take it up to the surface'); return; }
   startSiege(kind, true);
 }
+// ---------- Waves ----------
+// Every raid and special event comes in waves: one for each layer down to the deepest boss you have felled.
+const waveCount = () => wardenDead || finalDead ? 5 : keeperFelled(3) ? 4 : keeperFelled(2) ? 3 : keeperFelled(1) ? 2 : 1;
+const waveStrength = w => ({ hp: 1 + .24 * (w - 1), hit: 1 + .1 * (w - 1), gold: 1 + .2 * (w - 1), quick: 1 + .03 * (w - 1) });
+// Who comes in wave w. Later waves are bigger and bring new kinds with them.
+function waveRoster(event, w, last) {
+  const table = {
+    raid: [['raider', 3 + w], ['shade', Math.min(2, w - 1)], ['brute', Math.min(3, w - 2)], ['crossbow', Math.min(2, w - 3)], ['knight', w - 4]],
+    brutes: [['brute', 2 + w], ['hound', Math.min(3, w - 1)], ['shade', Math.min(2, w - 2)], ['knight', Math.min(2, w - 3)]],
+    bees: [['bee', 3 + w * 2], ['stinger', Math.min(3, w - 1)], ['bat', Math.min(3, w - 2)]],
+    sasquatch: [['frostling', 2 + w], ['snowman', Math.min(4, w - 1)], ['yeti', Math.min(3, w - 2)]],
+    revenge: [['slime', 2 + w], ['brute', w], ['shade', w - 1]]
+  }[event];
+  const led = last && (event === 'bees' || event === 'sasquatch' || event === 'revenge'); // a leader comes with fewer followers
+  const list = [];
+  for (const [kind, n] of table) for (let i = 0; i < (led ? Math.ceil(n / 2) : n); i++) list.push(kind);
+  list.sort(() => Math.random() - .5);
+  if (last && event === 'brutes') list.push('chief');
+  return list;
+}
+const halfView = () => Math.ceil(width / TS / 2);
+const onView = m => (m.x + m.w) * TS > camX && m.x * TS < camX + width && (m.y + m.h) * TS > camY && m.y * TS < camY + height;
+// A column just beyond one side of the screen, for something w wide.
+const offscreenX = (side, w, more) => Math.floor((camX + width / 2) / TS + side * (halfView() + 2 + Math.random() * (4 + more))) - (side < 0 ? Math.ceil(w) : 0);
 function siegeMob(kind, side, strong, big) {
-  const k = KINDS[kind];
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const way = attempt % 2 ? -side : side, x = Math.floor(player.x) + way * (10 + Math.floor(Math.random() * 7));
+  const k = KINDS[kind], size = big ? 1.5 : 1, w = k.w * size, h = k.h * size;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const x = offscreenX(attempt % 2 ? -side : side, w, attempt / 5);
     if (x < 2 || x >= W - 3) continue;
-    const size = big ? 1.5 : 1, w = k.w * size, h = k.h * size;
-    const top = (k.flies ? Math.max(1, floorAt(x) - 6 - Math.random() * 3) : floorAt(x) - h) - .01;
+    const top = (k.flies ? Math.max(1, floorAt(x) - 4 - Math.random() * 3) : floorAt(x) - h) - .01;
     if (hits(x + .05, top, w, h, undefined, true) || sheltered(x, Math.floor(top))) continue;
     const m = makeMob(kind, x + .05, top, true);
-    m.siege = true; m.w = w; m.h = h;
-    m.hp = m.maxHp = Math.round(k.hp * toughness() * threat() * strong.hp * (big ? 4 : 1));
-    m.damage = Math.round(bite(k.damage) * strong.hit * (big ? 1.3 : 1));
+    m.siege = true; m.big = !!big; m.w = w; m.h = h;
+    // a home raid starts gentler than the called events, and hardens as the days pass
+    const hard = raid ? 1 + Math.min(1, day * .08) : threat(), hit = raid ? k.damage * toughness() * hard : bite(k.damage);
+    m.hp = m.maxHp = Math.round(k.hp * toughness() * hard * strong.hp * (big ? 4 : 1));
+    m.damage = Math.round(hit * strong.hit * (big ? 1.3 : 1));
     m.gold = Math.round(k.gold * strong.gold * (big ? 8 : 1));
     m.quick = strong.quick || 1;
-    mobs.push(m); burst(x + .5, top + h / 2, m.tint, 10, 4);
+    mobs.push(m);
     return true;
   }
   return false;
 }
-const waveStrength = w => ({ hp: 1 + .32 * (w - 1), hit: 1 + .12 * (w - 1), gold: 1 + .3 * (w - 1), quick: 1 + .04 * (w - 1) });
-function nextWave() {
-  const s = siege;
-  s.wave++; s.spawnWait = 0;
-  if (s.kind === 'brutes') {
-    s.queue = Array(2 + s.wave).fill('brute');
-    if (s.wave === BRUTE_WAVES) s.queue.push('chief');
-    toast('Wave ' + s.wave + ' of ' + BRUTE_WAVES);
-  } else {
-    s.queue = Array([0, 4, 6, 3][s.wave]).fill('bee');
-    toast(s.wave === BEE_WAVES ? 'Wave 3 of 3. The queen is coming!' : 'Wave ' + s.wave + ' of ' + BEE_WAVES);
-    if (s.wave === BEE_WAVES) { wakeSiegeBoss('queen'); s.boss = true; }
+function waveBanner(title, sub) {
+  const el = $('wave');
+  el.firstChild.textContent = title; el.lastChild.textContent = sub; el.style.opacity = 1;
+  clearTimeout(el.timer); el.timer = setTimeout(() => { el.style.opacity = 0; }, 3200);
+}
+// An attacker that has fallen far behind, or is stuck out of sight, comes round again from the edge of the screen.
+function regroup(s, alive, dt) {
+  for (const m of [...alive]) {
+    const d = Math.abs(m.x - player.x);
+    if (m.best === undefined || d < m.best - 1 || onView(m)) { m.best = d; m.stall = 0; } else m.stall += dt;
+    if (d > halfView() + 30 || m.stall > 9) { mobs.splice(mobs.indexOf(m), 1); alive.splice(alive.indexOf(m), 1); s.queue.push(m.big ? 'chief' : m.kind); }
   }
-  sfx.roar();
+}
+// Runs the waves of a raid or event. True once the last one has been beaten.
+function stepWaves(s, event, name, dt) {
+  const alive = mobs.filter(m => m.siege);
+  regroup(s, alive, dt);
+  if (!s.wave || (!s.queue.length && !alive.length && !s.leader)) {
+    if (s.wave >= s.waves) return true;
+    if (s.wave && (s.breather -= dt) > 0) return false;
+    s.wave++; s.breather = 4; s.spawnWait = .6;
+    const last = s.wave === s.waves;
+    s.queue = waveRoster(event, s.wave, last);
+    if (last && (event === 'bees' || event === 'sasquatch' || event === 'revenge')) { wakeSiegeBoss(event === 'bees' ? 'queen' : event); s.leader = s.boss = true; }
+    waveBanner('Wave ' + s.wave + ' of ' + s.waves, name); sfx.roar();
+    return false;
+  }
+  if (s.queue.length && alive.length < Math.min(7, 4 + Math.floor(s.wave / 2)) && (s.spawnWait -= dt) <= 0) {
+    const next = s.queue[0];
+    if (siegeMob(next === 'chief' ? 'brute' : next, Math.random() < .5 ? -1 : 1, waveStrength(s.wave), next === 'chief')) s.queue.shift();
+    s.spawnWait = 1.1;
+  }
+  return false;
 }
 function updateSiege(dt) {
   updateHoney(dt);
@@ -3680,28 +3729,7 @@ function updateSiege(dt) {
   if (player.y > floorAt(px) + 16 || player.y < -1 || Math.abs(player.x - s.x0) > 80) { endSiege('The attack loses track of you' + (s.summoned ? '. Your item is kept' : '')); return; }
   if (s.timer > 0) { s.timer -= dt; return; }
   s.age += dt;
-  const alive = mobs.filter(m => m.siege);
-  for (const m of alive) if (Math.abs(m.x - player.x) > 34) mobs.splice(mobs.indexOf(m), 1), s.queue.push(m.w > KINDS[m.kind].w ? 'chief' : m.kind); // fallen too far behind: comes round again
-  if (s.kind === 'revenge') { if (!s.boss) { wakeSiegeBoss('revenge'); s.boss = true; } return; }
-  if (s.kind === 'sasquatch') {
-    if (!s.boss && s.age > 9) { wakeSiegeBoss('sasquatch'); s.boss = true; }
-    if ((s.spawnWait -= dt) <= 0) {
-      s.spawnWait = 4.5;
-      if (alive.length < (s.boss ? 3 : 4)) siegeMob(['yeti', 'snowman', 'frostling'][Math.floor(Math.random() * 3)], Math.random() < .5 ? -1 : 1, { hp: 1, hit: 1, gold: 1 });
-    }
-    return;
-  }
-  if (!s.wave) { nextWave(); return; }
-  if (s.queue.length) {
-    if (alive.length < 5 && (s.spawnWait -= dt) <= 0) {
-      const next = s.queue[0], kind = next === 'chief' ? 'brute' : next;
-      if (siegeMob(kind, Math.random() < .5 ? -1 : 1, waveStrength(s.wave), next === 'chief')) s.queue.shift();
-      s.spawnWait = 1.1;
-    }
-  } else if (!alive.length && !s.boss) {
-    if (s.wave >= BRUTE_WAVES && s.kind === 'brutes') { winSiege(player.x + PW / 2, player.y); return; }
-    s.timer = 4; nextWave();
-  }
+  if (stepWaves(s, s.kind, SIEGES[s.kind].name, dt)) winSiege(player.x + PW / 2, player.y);
 }
 // One may arrive on any day from the third, at a time set by the world and the day, if you are out in the open.
 function maybeSiege() {
@@ -3733,8 +3761,10 @@ function winSiege(x, y) {
 
 // The three leaders.
 function wakeSiegeBoss(kind) {
-  const side = Math.random() < .5 ? -1 : 1, x = Math.max(4, Math.min(W - 8, player.x + side * 9));
   const spec = { revenge: ['The Rootbound, Avenger', 850, 3, 3.6], sasquatch: ['The Supreme Sasquatch', 1100, 3.2, 4.4], queen: ['The Queen Bee', 850, 3.4, 2.6] }[kind];
+  let side = Math.random() < .5 ? -1 : 1, x = offscreenX(side, spec[2], 0);
+  if (x < 4 || x > W - 8) { side = -side; x = offscreenX(side, spec[2], 0); }
+  x = Math.max(4, Math.min(W - 8, x));
   const [name, base, w, h] = spec, hp = Math.round(base * threat()), flies = kind === 'queen';
   boss = { kind, key: kind === 'sasquatch' ? 'tundra' : kind === 'queen' ? 'honey' : 'root', siege: true, name, max: hp, hp, w, h,
     x, y: flies ? Math.max(1, floorAt(x) - 12) : floorAt(x + w / 2) - h, vx: 0, vy: 0, state: 'wake', time: 1.8, step: 0, flash: 0, left: side > 0 };
@@ -3753,7 +3783,7 @@ function siegeMove() {
     for (let i = 0; i < (rage ? 5 : 3); i++) lob('honey', cx, b.y + b.h * .8, px + (i - (rage ? 2 : 1)) * 2.6, floorAt(px), .9, .45 + i * .18);
     sfx.spit(); b.time = 2;
   } else if (move === 'swarm') {
-    for (let i = 0; i < 2; i++) if (mobs.filter(m => m.siege).length < 4) siegeMob('bee', i ? 1 : -1, waveStrength(2));
+    for (let i = 0; i < 2; i++) if (mobs.filter(m => m.siege).length < 7) siegeMob('bee', i ? 1 : -1, waveStrength(siege.wave));
     b.time = 1.4;
   } else if (move === 'dive') {
     b.state = 'aim'; b.time = rage ? .55 : .8; b.tx = px; b.ty = py;
@@ -3792,7 +3822,7 @@ function updateSiegeBoss(dt) {
     else {
       if (b.state !== 'aim') glide(px + Math.sin(performance.now() / 700) * 6, Math.min(py - 4.5, floorAt(px) - 6) + Math.sin(performance.now() / 260), 1.5);
       if (b.time <= 0) {
-        if (b.state === 'rest') siegeMove();
+        if (b.state === 'rest') { if (onView(b)) siegeMove(); }
         else if (b.state === 'aim') { const dx = b.tx - cx, dy = b.ty - b.y - b.h / 2, d = Math.hypot(dx, dy) || 1; b.vx = dx / d * 14; b.vy = dy / d * 14; b.state = 'dash'; b.time = Math.min(1.1, d / 14 + .2); b.mark = null; }
         else rest();
       }
@@ -3816,10 +3846,10 @@ function updateSiegeBoss(dt) {
       if (Math.random() < dt * 30) burst(cx, b.y + b.h, b.kind === 'sasquatch' ? '#eef6ff' : '#8a6a40', 2, 3);
       if (b.time <= 0) { b.state = 'exposed'; b.time = 1.7; }
     } else if (b.state === 'rest') {
-      const way = Math.sign(px - cx);
-      if (Math.abs(px - cx) > 2.5) { b.x += way * (rage ? 3.6 : 2.4) * dt; clampX(); }
+      const way = Math.sign(px - cx), far = !onView(b); // it closes in before it starts attacking
+      if (Math.abs(px - cx) > 2.5) { b.x += way * (far ? 7 : rage ? 3.6 : 2.4) * dt; clampX(); }
       b.left = way < 0;
-      if (b.time <= 0) siegeMove();
+      if (far) b.time = Math.max(b.time, .4); else if (b.time <= 0) siegeMove();
     } else if (b.time <= 0) {
       if (b.state === 'crouch') { b.state = 'leap'; b.vy = -15; b.vx = Math.max(-13, Math.min(13, (b.tx - cx) / .94)); b.time = 9; sfx.jump(); }
       else if (b.state === 'aim') { b.state = 'dash'; b.time = 1; b.mark = null; sfx.roar(); }
@@ -3941,7 +3971,7 @@ function drawSiegeBoss(X, Y) {
 
 // ---------- Days, home, raids and the trader ----------
 const DAY = 360, NIGHT = 240, CYCLE = DAY + NIGHT;
-const RAID_CHANCE = .3, BATTER = { [STONE_WALL]: 16 };
+const RAID_CHANCE = .3;
 const isNight = () => clock >= DAY;
 // 0 in daylight, 1 deep in the night, easing over a minute at either end of the day.
 const darkness = () => clock >= CYCLE - 60 ? 1 - smooth((clock - CYCLE + 60) / 60) : smooth((clock - DAY + 40) / 60);
@@ -3950,7 +3980,7 @@ function resetTime() { clock = 30; day = 1; home = null; mark = null; bombs = []
 function tickTime(dt) {
   const was = isNight();
   clock += dt;
-  if (clock >= CYCLE) { clock -= CYCLE; day++; bought = []; sproutBushes(3); if (raid) endRaid('Dawn breaks and the raiders flee'); else toast('Day ' + day); }
+  if (clock >= CYCLE) { clock -= CYCLE; day++; bought = []; sproutBushes(3); toast('Day ' + day); }
   if (!was && isNight()) { trader = null; toast('Night falls'); maybeRaid(); }
   updateRaid(dt);
   updateFarm(dt);
@@ -3973,43 +4003,18 @@ function maybeRaid() {
 }
 function startRaid() {
   raidDay = day;
-  raid = { left: Math.min(10, 4 + Math.floor(day / 2)), timer: 2, side: Math.random() < .5 ? -1 : 1 };
+  raid = { wave: 0, waves: waveCount(), timer: 4, queue: [], spawnWait: 0, breather: 0 };
   toast('Raiders are coming for your home!'); sfx.roar();
 }
-function endRaid(text) { raid = null; mobs = mobs.filter(m => m.kind !== 'raider'); toast(text); changed(); }
+function endRaid(text) { raid = null; mobs = mobs.filter(m => !m.siege); $('wave').style.opacity = 0; toast(text); changed(); }
 function updateRaid(dt) {
   if (!raid) return;
   if (!nearHome(55)) { endRaid('The raiders lose interest'); return; }
-  if (raid.left > 0 && (raid.timer -= dt) <= 0) {
-    raid.timer = 4;
-    for (let attempt = 0; attempt < 20; attempt++) {
-      raid.side = -raid.side;
-      const x = home.x + raid.side * (13 + Math.floor(Math.random() * 6));
-      if (x < 1 || x >= W - 1) continue;
-      const y = surface[x] - 2;
-      if (hits(x + .05, y, KINDS.raider.w, KINDS.raider.h, undefined, true) || sheltered(x, y)) continue;
-      mobs.push(makeMob('raider', x + .05, y, true));
-      raid.left--;
-      break;
-    }
-  }
-  if (raid.left <= 0 && !mobs.some(m => m.kind === 'raider')) {
-    const reward = 20 + day * 5;
+  if (raid.timer > 0) { raid.timer -= dt; return; }
+  if (stepWaves(raid, 'raid', 'Raid on your home', dt)) {
+    const reward = Math.round((20 + day * 5) * (1 + .5 * (raid.waves - 1)));
     player.gold += reward; sfx.coin(); endRaid('Raid beaten off. You earn ' + reward + ' gold');
   }
-}
-// A raider held up by a building piece beats on it until it gives way. The piece comes back to you.
-function batter(m, dir, dt) {
-  const x = Math.floor(dir > 0 ? m.x + m.w + .4 : m.x - .4);
-  for (let y = Math.floor(m.y + m.h - .1); y >= Math.floor(m.y); y--) {
-    const t = get(x, y);
-    if (t < WOOD_WALL || t > ROOF_L || t === PLATFORM) continue;
-    if (m.target !== x + ',' + y) { m.target = x + ',' + y; m.work = 0; }
-    if ((m.work += dt) % 1 < dt) sfx.tick();
-    if (m.work >= (BATTER[t] || 8)) { breakTile(x, y); m.work = 0; toast('Raiders broke through! The piece returns to your pack'); }
-    return true;
-  }
-  return false;
 }
 
 // The trader walks the surface by day, around your home or the start.
@@ -6773,7 +6778,7 @@ function spawnInTree(px, py) {
   }
 }
 function trySpawn() {
-  if (siege) return;
+  if (siege || raid) return;
   const px = player.x + PW / 2, py = player.y + PH / 2;
   if (tree?.grown && py < SPACE_Y) { if (!boss) spawnSpace(px, py); return; }
   if (tree?.grown && !boss && inTree(Math.floor(px), Math.floor(py)) && py < tree.y0 && nearHollow(Math.floor(px), Math.floor(py))) { spawnInTree(px, py); return; }
@@ -6805,13 +6810,11 @@ function moveMob(m, dt) {
   if (k.ai === 'still') { m.flash = Math.max(0, m.flash - dt); m.kx = m.vy = m.slow = 0; return; }
   if (k.ai === 'strafe' || k.ai === 'dive') { moveScout(m, k, dt); return; }
   const dx = player.x + PW / 2 - (m.x + m.w / 2), dy = player.y + PH / 2 - (m.y + m.h / 2);
-  // Raiders head for your home unless you are close by.
-  const raiding = m.kind === 'raider' && home && Math.hypot(dx, dy) > 6;
-  const goal = raiding ? home.x + .5 - (m.x + m.w / 2) : dx;
+  const goal = dx;
   const dist = Math.hypot(dx, dy), fierce = FIERCE[m.rank || 0], reach = (k.shoot ? 16 : 11) + fierce.reach;
   // once it has seen you, a fiercer creature keeps after you for a while even when you pull away
   m.alert = dist < reach ? fierce.memory : Math.max(0, m.alert - dt);
-  const near = raiding || m.siege || m.kind === 'raider' || dist < reach || m.alert > 0, speed = k.speed * (m.quick || 1) * (m.slow > 0 ? .4 : 1);
+  const near = m.siege || dist < reach || m.alert > 0, speed = k.speed * (m.quick || 1) * (m.slow > 0 ? .4 : 1);
   m.slow = Math.max(0, m.slow - dt);
   if (k.ghost) { // drifts through the walls toward you
     const d = dist || 1;
@@ -6821,7 +6824,7 @@ function moveMob(m, dt) {
   }
   // Archers and mages keep their distance and loose bolts.
   let toward = 1, want = goal;
-  if (k.shoot) {
+  if (k.shoot && !(m.siege && !onView(m))) { // attackers in a raid come into view before they shoot
     const mx = m.x + m.w / 2, my = m.y + m.h * .4, px = player.x + PW / 2, py = player.y + PH / 2;
     m.shotWait = (m.shotWait ?? 1 + Math.random()) - dt;
     if (near && dist < k.shoot.range && m.shotWait <= 0 && clearLine(mx, my, px, py)) {
@@ -6858,11 +6861,7 @@ function moveMob(m, dt) {
   const nx = m.x + (m.vx + m.kx) * dt;
   m.kx *= Math.max(0, 1 - 7 * dt);
   if (!hits(nx, m.y, m.w, m.h, undefined, true)) m.x = nx;
-  else {
-    // A raider stands and batters a building piece; anything else in the way gets hopped.
-    const battering = m.kind === 'raider' && batter(m, Math.sign(m.vx), dt);
-    if (!battering && k.ai === 'walk' && m.grounded) m.vy = -10; // hop up ledges
-  }
+  else if (k.ai === 'walk' && m.grounded) m.vy = -10; // hop up ledges
   const ny = m.y + m.vy * dt, feet = !k.flies && m.vy > 0 ? m.y + m.h : undefined;
   const blocked = v => hits(m.x, v, m.w, m.h, feet, true);
   m.grounded = false;
@@ -7043,7 +7042,7 @@ function hurt(amount, push, ignoreCooldown) {
   pause(.07);
   if (push) { player.kx = push; player.vy = Math.min(player.vy, -5); }
   if (player.hp > 0) return;
-  const lost = Math.ceil(player.gold * .25);
+  const lost = raid || siege ? 0 : Math.ceil(player.gold * .25); // raiders never take anything from you
   player.gold -= lost; player.hp = maxHp(); player.riding = false; mountButton();
   raid = null; endSiege(siege?.summoned ? 'The attack is over. Your item is kept' : ''); stopInput(); respawn(); player.oreSight = player.ward = player.gills = player.under = 0; seenAt = ''; saveNow(); // dying ends a raid with no reward
   toast(lost ? 'You died and lost ' + lost + ' gold' : 'You died');
@@ -8351,7 +8350,7 @@ function updateCombat(dt) {
   updateBoss(dt); updateTraps(dt);
   if ((spawnTimer -= dt) <= 0) { spawnTimer = 2.5; if (!boss && !player.asleep) trySpawn(); }
   const px = player.x + PW / 2, py = player.y + PH / 2;
-  mobs = mobs.filter(m => m.siege || m.kind === 'raider' || m.kind === 'pylon' || Math.hypot(m.x - px, m.y - py) < 30);
+  mobs = mobs.filter(m => m.siege || m.kind === 'pylon' || Math.hypot(m.x - px, m.y - py) < 30);
   for (const m of mobs) {
     moveMob(m, dt);
     if (m.damage && m.x < player.x + PW && m.x + m.w > player.x && m.y < player.y + PH && m.y + m.h > player.y)
@@ -9177,13 +9176,13 @@ function buildWiki() {
   for (const [id] of GOODS) pages.get('i:' + id)?.sources.push('Sold by the trader, on some days.');
   // raids and events
   const HOW = {
-    brutes: ['Five waves of brutes on the surface, each tougher and hitting harder than the last. A great chieftain leads the fifth.', 'May arrive from the third day.'],
-    revenge: ['The Rootbound climbs out of the earth again, clad in iron. Its plates turn most blows aside until it is half beaten.', 'May arrive once the Rootbound has fallen.'],
-    bees: ['Three waves of bee warriors. The queen joins the third. Her honey lies where it lands for 15 seconds and slows anyone wading through it.', 'May arrive once the Rootbound has fallen.'],
-    sasquatch: ['A blizzard slows you while yetis, snowmen and frostlings close in, followed by the Supreme Sasquatch.', 'May arrive once the Rootbound and the keeper of a pocket have fallen.']
+    brutes: ['Brutes and their warhounds on the surface. A great chieftain leads the last wave.', 'May arrive from the third day.'],
+    revenge: ['In the last wave the Rootbound climbs out of the earth again, clad in iron. Its plates turn most blows aside until it is half beaten.', 'May arrive once the Rootbound has fallen.'],
+    bees: ['Waves of bee warriors. The queen joins the last. Her honey lies where it lands for 15 seconds and slows anyone wading through it.', 'May arrive once the Rootbound has fallen.'],
+    sasquatch: ['A blizzard slows you while yetis, snowmen and frostlings close in, with the Supreme Sasquatch in the last wave.', 'May arrive once the Rootbound and the keeper of a pocket have fallen.']
   };
   for (const [key, e] of Object.entries(SIEGES)) {
-    const page = add('ev:' + key, 'events', e.name, { icon: () => icon(HORNS[key]), text: [...HOW[key], 'One may come on any day while you are on the surface. Leaving for the depths calls it off.'] });
+    const page = add('ev:' + key, 'events', e.name, { icon: () => icon(HORNS[key]), text: [...HOW[key], 'Comes in waves: one for each layer down to the deepest boss you have felled. Each is bigger and tougher than the last.', 'One may come on any day while you are on the surface. Leaving for the depths calls it off.'] });
     page.stats.push(['Call it with', { to: 'i:' + HORNS[key] }]);
     pages.get('i:' + HORNS[key]).stats.push(['Calls', { to: page.id }]);
   }
@@ -9207,7 +9206,7 @@ function buildWiki() {
   tip('start', 'controls', 'Controls', ROPE, ['The left stick walks. Push up to climb a rope, down to drop through a platform.', 'The right stick aims the cursor; the action buttons dig, strike, shoot or place with whatever is held.', 'Tap a slot on the hotbar to hold it. The hammer button opens crafting and the pack button your items.']);
   tip('start', 'survive', 'Staying alive', POTION, ['Fruit, potions and hearts restore health. Healing items share a short cooldown.', 'Wear armor, and watch your breath under water.', 'If you fall in battle you lose a quarter of the gold you carry.']);
   tip('mech', 'craft', 'Crafting', TABLE, ['Open the hammer button. Recipes can be searched by name, group or material, and filtered to what you can make now.', { row: ['Stations', 'i:' + TABLE] }, { row: ['Metal gear', 'i:' + ANVIL] }]);
-  tip('mech', 'time', 'Day and night', BED, ['A day lasts ' + Math.round(DAY / 60) + ' minutes and a night ' + Math.round(NIGHT / 60) + '. More creatures roam after dark, and some homes get raided.', 'Sleeping in a bed skips to morning.']);
+  tip('mech', 'time', 'Day and night', BED, ['A day lasts ' + Math.round(DAY / 60) + ' minutes and a night ' + Math.round(NIGHT / 60) + '. More creatures roam after dark, and some homes get raided. Raids come in waves, one for each layer down to the deepest boss you have felled.', 'Sleeping in a bed skips to morning.']);
   tip('mech', 'ench', 'Enchanting', ENCHANTER, ['At an enchanting table you can put a random power on your weapon, pickaxe or yourself. Gear found in the world may already carry one.',
     ...Object.values(ENCHANTS).flatMap(e => [e.label + ': ' + Object.values(e.list).map(v => v[0] + ' (' + v[2] + ')').join(', ') + '.'])]);
   tip('mech', 'ore', 'Ore and progress', IRON, ['Copper, tin and iron can be found from the start. Each great foe you beat wakes richer ore in the rock, and also makes the creatures of the world a little tougher.']);
@@ -13410,6 +13409,7 @@ const NEWS = [
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
   { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
+  { n: 66, notes: ['Raids and special events now come in waves. The deeper the bosses you have beaten, the more waves come.', 'Attackers arrive from off screen, never break your building, and falling to them costs no gold.'] },
   { n: 65, notes: ['iPhone: the game now reaches the very bottom of the screen.'] },
   { n: 63, notes: ['The deepest layers underground have a new song.'] },
   { n: 62, notes: ['Boss fights have their own music.', 'The extra opening screen is gone. Touch the title once for its music, and again to start.'] },
