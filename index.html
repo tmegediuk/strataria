@@ -666,14 +666,14 @@ const SWORDS = [
 ];
 // From silver up, each forged blade has a power of its own.
 for (const [ore, power] of [
-  [SILVER, { cleave: true, note: 'sweeps everything in reach' }],
+  [SILVER, { reach: 1.25, note: 'strikes from a little further away' }],
   [GOLD, { gild: true, note: 'foes drop half as much gold again' }],
   [COBALT, { knock: 2.2, note: 'hurls foes back' }],
   [JADE, { heals: 3, note: 'heals on every hit' }],
   [EMBER, { burn: true, note: 'sets foes alight' }],
   [VOID, { bolt: true, pierce: true, note: 'throws a void blade through foes' }]
 ]) Object.assign(SWORDS.find(s => s.ore === ore), power);
-Object.assign(SWORDS.find(s => s.ore === METEOR), { color: '#6ad8ff', cleave: true, slow: true, note: 'sweeps foes and chills them with starfrost' });
+Object.assign(SWORDS.find(s => s.ore === METEOR), { color: '#6ad8ff', slow: true, note: 'chills foes with starfrost' });
 const NEEDS = [, 'a copper, tin or iron pickaxe', 'a silver or gold pickaxe', 'a cobalt or jade pickaxe', 'an ember or void pickaxe'];
 // Armor is one set at a time; the best forged is worn. Falls ignore it.
 const ARMOR = [null,
@@ -907,27 +907,27 @@ const UNIQUES = {
   thorn: { name: 'Thornheart', damage: 22, color: '#b8d04a', heals: 2, note: 'heals on every hit' },
   venom: { name: 'Venomtongue', damage: 20, color: '#6fe05a', poison: true, note: 'poisons' },
   sun: { name: 'Sunfang', damage: 21, color: '#ffd45a', bolt: true, note: 'throws a bolt of light' },
-  mire: { name: 'Mirecleaver', damage: 24, color: '#9a8a4a', cleave: true, note: 'strikes everything in reach' },
+  mire: { name: 'Mirecleaver', damage: 24, color: '#9a8a4a', reach: 1.25, note: 'strikes from a little further away' },
   frost: { name: 'Rimebrand', damage: 28, color: '#9adfff', slow: true, note: 'slows what it cuts' },
-  oath: { name: 'Oathkeeper', damage: 36, color: '#d8d0ff', cleave: true, knock: 2, note: 'sweeps foes far back' },
+  oath: { name: 'Oathkeeper', damage: 36, color: '#d8d0ff', knock: 2, note: 'hurls foes far back' },
   // Found only in the Citadel.
   cspear: { name: 'Sentinel pike', damage: 26, color: '#d0d8e8', reach: 1.5, note: 'strikes from further away' },
   cmace: { name: 'Ironwill mace', damage: 31, color: '#9aa0b0', knock: 2.6, note: 'hurls foes back' },
-  cblade: { name: 'Gatewarden blade', damage: 35, color: '#c8e0ff', cleave: true, heals: 2, note: 'sweeps foes and heals you' },
+  cblade: { name: 'Gatewarden blade', damage: 35, color: '#c8e0ff', heals: 2, note: 'heals on every hit' },
   cpyre: { name: 'Pyre saber', damage: 39, color: '#ff8a3a', burn: true, note: 'sets foes alight' },
-  ccrown: { name: 'Regent\'s edge', damage: 45, color: '#f0d070', cleave: true, bolt: true, note: 'sweeps foes and throws a bolt' },
+  ccrown: { name: 'Regent\'s edge', damage: 45, color: '#f0d070', bolt: true, note: 'throws a bolt' },
   // Found only in the Heartwood.
-  leaf: { name: 'Sunleaf blade', damage: 52, color: '#9be86a', cleave: true, heals: 3, note: 'sweeps foes and heals you' },
-  maul: { name: 'Heartwood maul', damage: 60, color: '#c8a060', cleave: true, knock: 3.2, note: 'hurls foes far back' },
-  star: { name: 'Starseed edge', damage: 68, color: '#9fe8ff', cleave: true, bolt: true, note: 'throws a bolt of starlight' },
+  leaf: { name: 'Sunleaf blade', damage: 52, color: '#9be86a', heals: 3, note: 'heals on every hit' },
+  maul: { name: 'Heartwood maul', damage: 60, color: '#c8a060', knock: 3.2, note: 'hurls foes far back' },
+  star: { name: 'Starseed edge', damage: 68, color: '#9fe8ff', bolt: true, note: 'throws a bolt of starlight' },
   // Only the Visitor carries these.
-  nova: { name: 'Nova cutter', damage: 86, color: '#7affd0', cleave: true, bolt: true, knock: 2, note: 'sweeps foes and throws a bolt of plasma' },
+  nova: { name: 'Nova cutter', damage: 86, color: '#7affd0', bolt: true, knock: 2, note: 'throws a bolt of plasma' },
   ray: { name: 'Ray lance', damage: 78, color: '#d08cff', reach: 2, bolt: true, slow: true, note: 'strikes from far off and slows' }
 };
 SWORDS.forEach((w, i) => w.tier = i);
 for (const [key, w] of Object.entries(UNIQUES)) w.relic = key;
 // A fused blade hits harder than anything forged and keeps every trait of the three it was made from.
-const TRAITS = ['heals', 'poison', 'bolt', 'cleave', 'slow', 'knock', 'burn', 'reach'];
+const TRAITS = ['heals', 'poison', 'bolt', 'slow', 'knock', 'burn', 'reach'];
 function fusedSword(keys = player.fused) {
   const parts = keys.map(key => UNIQUES[key]);
   const blade = { name: 'Starfused blade', relic: 'fused', color: '#fff6c8', damage: 40 + Math.round(parts.reduce((sum, p) => sum + p.damage, 0) / 4), note: parts.map(p => p.note).join(', ') };
@@ -6892,8 +6892,8 @@ function aim(range, angle) {
   for (const list of [foes(), animals]) if (!target) for (const m of list) {
     // distance to the closest edge of the mob
     const d = Math.hypot(Math.max(m.x - px, 0, px - m.x - m.w), Math.max(m.y - py, 0, py - m.y - m.h));
-    if (angle !== undefined && Math.abs(Math.atan2(Math.sin(Math.atan2(m.y + m.h / 2 - py, m.x + m.w / 2 - px) - angle), Math.cos(Math.atan2(m.y + m.h / 2 - py, m.x + m.w / 2 - px) - angle))) > 1.2) continue;
-    if (d < best && clearLine(px, py, m.x + m.w / 2, m.y + m.h / 2)) { target = m; best = d; }
+    if (angle !== undefined && d > .6 && Math.abs(Math.atan2(Math.sin(Math.atan2(m.y + m.h / 2 - py, m.x + m.w / 2 - px) - angle), Math.cos(Math.atan2(m.y + m.h / 2 - py, m.x + m.w / 2 - px) - angle))) > 1.2) continue;
+    if (d < best && (d <= .6 || clearLine(px, py, m.x + m.w / 2, m.y + m.h / 2))) { target = m; best = d; }
   }
   if (target) {
     const dx = target.x + target.w / 2 - px;
@@ -6956,11 +6956,16 @@ function attack() {
   const blade = activeSword(), might = Math.max(0, Math.min(1, (blade.damage - 20) / 66)); // 0 for the humblest relic, 1 for the finest
   player.cooldown = blade.bolt ? .38 - .1 * might : .38;
   const reach = SWORD_RANGE * (blade.reach || 1), target = pointed() ? aim(reach, aimed.angle) : aim(reach);
-  if (target) {
-    const px = player.x + PW / 2, py = player.y + PH / 2;
+  // Every swing sweeps: all foes with any part in reach are hit, whichever side of you they are on.
+  const px = player.x + PW / 2, py = player.y + PH / 2;
+  const reachable = m => {
+    const x = Math.max(m.x, Math.min(px, m.x + m.w)), y = Math.max(m.y, Math.min(py, m.y + m.h)), d = Math.hypot(x - px, y - py);
+    return d < reach && (d <= .6 || clearLine(px, py, x, y));
+  };
+  let struck = foes().filter(reachable);
+  if (!struck.length && target?.animal) struck = [target]; // farm animals are only hit one at a time, when you aim at one
+  if (struck.length) {
     sfx.hit();
-    const reachable = m => Math.hypot(m.x + m.w / 2 - px, m.y + m.h / 2 - py) < reach + .5 && clearLine(px, py, m.x + m.w / 2, m.y + m.h / 2);
-    const struck = blade.cleave ? [...new Set([target, ...(target.animal ? animals : foes()).filter(reachable)])] : [target];
     for (const m of struck) strike(m, blade.damage, blade);
     if (blade.heals) player.hp = Math.min(maxHp(), player.hp + blade.heals);
   }
@@ -13409,6 +13414,7 @@ const NEWS = [
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
   { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
+  { n: 67, notes: ['Every sword now hits all enemies in reach, and can hit ones standing right on you.', 'The silver sword and Mirecleaver now reach a little further.'] },
   { n: 66, notes: ['Raids and special events now come in waves. The deeper the bosses you have beaten, the more waves come.', 'Attackers arrive from off screen, never break your building, and falling to them costs no gold.'] },
   { n: 65, notes: ['iPhone: the game now reaches the very bottom of the screen.'] },
   { n: 63, notes: ['The deepest layers underground have a new song.'] },
