@@ -12987,11 +12987,12 @@ function tapToBegin() {
     box.addEventListener('pointerup', go); addEventListener('keydown', go);
   });
 }
-// Above ground, days and nights have songs of their own. A set takes turns, resting a moment after each, and picks up where
+// Days and nights above ground, and the upper layers below, have songs of their own. A set takes turns, resting a moment after each, and picks up where
 // you left it. Only the song in turn is kept unpacked.
 const SONG_LEVEL = .35, SONG_REST = 6, SONG_FADE = 3;
 const songSet = songs => ({ songs, turn: 0, at: 0, retry: 0 });
-const SONG_SETS = { day: songSet(['music/surface-day-1.m4a', TITLE_SONG]), night: songSet(['music/surface-night-1.m4a']) };
+const SONG_SETS = { day: songSet(['music/surface-day-1.m4a', TITLE_SONG]), night: songSet(['music/surface-night-1.m4a']), upper: songSet(['music/underground-upper-1.m4a']) };
+const UPPER_LAYERS = 3; // the two deepest layers wait for a song of their own
 const tune = { set: null, buffer: null, playing: null, loading: false, rest: 0, away: 0 };
 const nextSong = set => { set.turn = (set.turn + 1) % set.songs.length; set.at = 0; if (tune.set === set) tune.buffer = null; };
 function stopSong() {
@@ -13005,21 +13006,22 @@ function stopSong() {
 // The set that belongs to where you are, if any. The tree and space have none yet.
 function songWanted() {
   if (intro || document.hidden || !volume.music || !volume.master || Math.floor(player.y + PH / 2) < 0) return null;
-  const mood = currentMood();
-  return mood === MOODS.day ? SONG_SETS.day : mood === MOODS.night ? SONG_SETS.night : null;
+  const mood = currentMood(), layer = MOODS.layers.indexOf(mood); // pockets and bosses have moods of their own
+  return mood === MOODS.day ? SONG_SETS.day : mood === MOODS.night ? SONG_SETS.night : layer >= 0 && layer < UPPER_LAYERS ? SONG_SETS.upper : null;
 }
 // Returns true while the recorded songs have the floor, so the made-up music stays out of their way.
 function songStep() {
   if (!audio || audio.state !== 'running' || !world) return false;
   const now = audio.currentTime, set = songWanted();
-  if (!set) {
-    // a short dip underground does not interrupt a song; a boss does at once
+  if (tune.playing && set !== tune.playing.set) {
+    // a short dip underground or back up does not interrupt a song; a boss does at once
     tune.away ||= now;
-    if (tune.playing && (boss || intro || document.hidden || now - tune.away > 3)) stopSong();
-    return !!tune.playing;
+    if (!(boss || intro || document.hidden) && now - tune.away <= 3) return true;
+    stopSong();
   }
   tune.away = 0;
-  if (set !== tune.set) { stopSong(); tune.set = set; tune.buffer = null; tune.rest = 0; } // nightfall or daybreak
+  if (!set) return false;
+  if (set !== tune.set) { tune.set = set; tune.buffer = null; tune.rest = 0; } // somewhere new, or nightfall
   if (tune.playing || now < tune.rest) return true;
   if (now < set.retry) return false;
   if (!tune.buffer) {
@@ -13360,6 +13362,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 60, notes: ['The upper layers underground have a song of their own now.'] },
   { n: 59, notes: ['Nights on the surface have a song of their own now.'] },
   { n: 58, notes: ['Sunny days on the surface have recorded music now: a new daytime song, taking turns with the title song.'] },
   { n: 57, notes: ['The title screen has its own music now. Tap once when loading is done to begin.'] },
