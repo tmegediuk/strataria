@@ -296,7 +296,23 @@
   #intro { position: fixed; inset: 0; z-index: 5; overflow: hidden; touch-action: none; transition: opacity .6s; }
   #intro canvas { position: absolute; }
   #introShot { inset: 0; width: 100%; height: 100%; display: none; }
-  #introTitle { left: 50%; top: 0; width: min(90vw, 420px, 70vh); height: auto; transform: translate(-50%, -100%); filter: drop-shadow(0 4px 12px rgba(0,0,0,.55)); }
+  #introTitle { left: 50%; top: 40%; width: min(90vw, 420px, 70vh); height: auto; transform: translate(-50%, -50%); filter: drop-shadow(0 4px 12px rgba(0,0,0,.55)); animation: titleDrop 2.4s .3s both; }
+  @keyframes titleDrop {
+    0% { transform: translate(-50%, calc(-50% - 60vh)); animation-timing-function: ease-in; }
+    36% { transform: translate(-50%, -50%); animation-timing-function: ease-out; }
+    54% { transform: translate(-50%, calc(-50% - 9vh)); animation-timing-function: ease-in; }
+    72% { transform: translate(-50%, -50%); animation-timing-function: ease-out; }
+    82% { transform: translate(-50%, calc(-50% - 3vh)); animation-timing-function: ease-in; }
+    91% { transform: translate(-50%, -50%); animation-timing-function: ease-out; }
+    96% { transform: translate(-50%, calc(-50% - 1vh)); animation-timing-function: ease-in; }
+    100% { transform: translate(-50%, -50%); }
+  }
+  /* at start up the loading bar sits on the title screen, where the tap message comes next */
+  #loading.title { background: transparent; align-items: flex-end; transition: background .5s; }
+  #loading.title.early { background: #15110c; }
+  #loading.title > div { margin-bottom: 24vh; }
+  #loading.title strong { display: none; }
+  #loading.title small { color: #fff; font-weight: 700; text-shadow: 0 1px 3px #000, 0 0 12px rgba(0,0,0,.8); }
   #intro p { position: absolute; left: 0; right: 0; bottom: 24%; margin: 0; text-align: center; color: #fff; font-size: 19px; font-weight: 700; letter-spacing: .06em; opacity: 0; transition: opacity 1.2s; text-shadow: 0 1px 3px #000, 0 0 12px rgba(0,0,0,.8); }
   #intro.ready p, #intro.song p { opacity: 1; }
   body.intro .hud { visibility: hidden; }
@@ -417,7 +433,7 @@
   <input id="wikiSearch" type="search" placeholder="Search the wiki" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Search the wiki">
   <div id="wikiBody"></div>
 </div>
-<div id="loading"><div><strong>Strataria</strong><div class="bar"><i id="loadFill"></i></div><small id="loadText">Loading</small></div></div>
+<div id="loading" class="title early"><div><strong>Strataria</strong><div class="bar"><i id="loadFill"></i></div><small id="loadText">Loading</small></div></div>
 <div class="hud" id="looks">
   <div class="row"><strong>Your character</strong><button id="closeLooks">Done</button></div>
   <canvas id="preview" width="160" height="170"></canvas>
@@ -13144,15 +13160,14 @@ drawLogo();
 const INTRO_TIME = 5;
 let introReady = null; // the fogged ground around you, painted before the opening so that handing over is smooth
 function startIntro(done) {
-  const title = $('introTitle'), logo = $('logo');
-  title.width = logo.width; title.height = logo.height; title.getContext('2d').drawImage(logo, 0, 0);
   intro = { start: null, done };
   $('intro').classList.remove('ready'); $('intro').style.opacity = ''; $('intro').style.pointerEvents = ''; $('introShot').style.display = 'none';
   forgetArt(); stopInput();
   document.body.classList.add('intro');
   $('intro').hidden = false;
 }
-function drawIntro(t) {
+// Where the opening looks: it starts up in the sky and comes down to the land.
+function aimIntro(t) {
   followCamera(0);
   const col = Math.max(0, Math.min(W - 1, Math.floor(player.x + PW / 2))), ground = surface[col];
   const near = Math.abs(player.y + PH - ground) < 4; // on the surface it can end exactly where the game begins
@@ -13162,14 +13177,21 @@ function drawIntro(t) {
   camY = Math.round((from + (to - from) * smooth((t - .4) / 3.9)) * scale) / scale;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.imageSmoothingEnabled = false;
+}
+function drawIntro(t) {
+  aimIntro(t);
   drawBackdrop();
   if (darkness() > 0) drawNightGround(); else drawGround(ctx);
   drawPools();
-  // the title falls, bounces once and settles a little above the middle
-  const title = $('introTitle'), tall = title.offsetHeight, rest = height * .4 - tall / 2;
-  const k = Math.max(0, Math.min(1, (t - .9) / 2.6)), c = 2.75;
-  const fall = k < 1 / c ? 7.5625 * k * k : k < 2 / c ? 7.5625 * (k - 1.5 / c) ** 2 + .75 : k < 2.5 / c ? 7.5625 * (k - 2.25 / c) ** 2 + .9375 : 7.5625 * (k - 2.625 / c) ** 2 + .984375;
-  title.style.transform = 'translate(-50%, ' + Math.round(-tall - 20 + (rest + tall + 20) * fall) + 'px)';
+}
+// While the rest is still being painted the title screen shows the sky alone, which is where the opening begins.
+let titleSky = false;
+function showTitle() {
+  const title = $('introTitle'), logo = $('logo');
+  title.width = logo.width; title.height = logo.height; title.getContext('2d').drawImage(logo, 0, 0);
+  document.body.classList.add('intro');
+  $('intro').hidden = false; $('loading').classList.remove('early');
+  titleSky = true;
 }
 // The last picture waits for a tap and then fades into the game. A tap before that skips straight in.
 function endIntro(skipped) {
@@ -13266,6 +13288,8 @@ async function boot() {
   await nextPaint(); await nextPaint();
   const song = loadTitleSong();
   load(); loaded = true; enterWorld();
+  await runJobs([clouds, ...LAND.map((L, n) => () => landStrip(n))], .05, .15, 'Painting the sky');
+  showTitle();
   await runJobs(artJobs(), .15, .65, 'Painting the rocks');
   await runJobs(groundJobs(), .65, .85, 'Painting the land');
   const ready = new Map(chunks);
@@ -13274,7 +13298,7 @@ async function boot() {
   await runJobs(introJobs(), .85, 1, 'Opening the sky');
   await Promise.race([song, new Promise(done => setTimeout(done, 6000))]); // a slow connection does not hold up the game
   askForSong();
-  $('loading').hidden = true; busy = false;
+  $('loading').hidden = true; $('loading').classList.remove('title', 'early'); titleSky = false; busy = false;
 }
 
 // ---------- Main loop ----------
@@ -13282,7 +13306,10 @@ let last = 0;
 function frame(now) {
   const dt = Math.min((now - last) / 1000, .05);
   last = now;
-  if (busy) { requestAnimationFrame(frame); return; }
+  if (busy) {
+    if (titleSky) { aimIntro(0); drawBackdrop(); }
+    requestAnimationFrame(frame); return;
+  }
   if (intro) {
     intro.start ??= now;
     const t = (now - intro.start) / 1000;
@@ -13366,6 +13393,7 @@ const NEWS = [
   { n: 35, notes: ['The screen edge pulses red when your health runs low.', 'Wear a full set of armor for a bonus that belongs to that set.', 'Gold is now an item in your backpack.',
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
+  { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
   { n: 63, notes: ['The deepest layers underground have a new song.'] },
   { n: 62, notes: ['Boss fights have their own music.', 'The extra opening screen is gone. Touch the title once for its music, and again to start.'] },
   { n: 61, notes: ['The deepest layers underground have a song of their own now.'] },
