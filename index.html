@@ -846,7 +846,8 @@ const PETS = {
 const petIs = key => player.pet === key;
 // No pets until this many quests are done, main and side together.
 const PET_QUESTS = 10;
-const petsOpen = () => player.questsDone >= PET_QUESTS;
+let questsDone = 0; // in this world
+const petsOpen = () => questsDone >= PET_QUESTS;
 const PET_KEYS = Object.keys(PETS), PET_PRICE = 300;
 const WORN = 3;
 const wears = key => player.worn.includes(key);
@@ -963,7 +964,7 @@ const layerAt = y => Math.max(0, Math.min(4, Math.floor(y / H * 5)));
 // ---------- State ----------
 let world, explored, surface, seed, backs;
 const player = { temper: { weapon: 0, armor: 0 }, x: 0, y: 0, vx: 0, vy: 0, grounded: false, jumps: 0, face: 1, inv: {}, selected: DIRT, pick: 0, axe: 0, sword: 0, hp: MAX_HP, vigor: 0,
-  uniques: [], equip: '', slots: ['s:', 'pick', 'axe', DIRT, STONE, PLANK], hand: 0, pieces: [], dressed: { head: 0, body: 0, feet: 0 }, fused: [], look: {}, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', mounts: [], mount: '', riding: false, hovering: false, charms: [], worn: [], pets: [], pet: '', questsDone: 0, gearEnch: {}, ench: { weapon: '', tool: '', body: '' },
+  uniques: [], equip: '', slots: ['s:', 'pick', 'axe', DIRT, STONE, PLANK], hand: 0, pieces: [], dressed: { head: 0, body: 0, feet: 0 }, fused: [], look: {}, weapon: 'sword', bow: 0, wand: 0, flights: [], flight: '', mounts: [], mount: '', riding: false, hovering: false, charms: [], worn: [], pets: [], pet: '', gearEnch: {}, ench: { weapon: '', tool: '', body: '' },
   mana: MAX_MANA, waits: {}, walked: 0, squash: 0, run: 0, early: 0, jumping: false, jumpTime: 0, dash: 0, dashWay: 0, dashRest: 0, airDash: true, castWait: 0, fuel: 0, flying: false, slow: 0, kx: 0, hurtFor: 0, swing: 0, cooldown: 0, aim: 0, fallTop: 0 };
 // Gold is an item: coins in your pack, which you can carry, put in a chest or drop into the hotbar like anything else.
 Object.defineProperty(player, 'gold', { enumerable: true,
@@ -978,7 +979,7 @@ let clock = 30, day = 1, home = null, raid = null, raidDay = 0, sold = [], bough
 // Story progress belongs to the world, not the character.
 let sky = null, growY = 0, tree = null, gloom = 0, skySeen = null, mapUp = 0;
 let lateHalls = [], lateFelled = [], felled = [], notes = [], quest = 0, wardenDead = false, finalDead = false, citadelKey = false, worldName = 'World 1', slot = 1, storyTimer = 1;
-function resetStory() { bushed = false; lateHalls = []; lateFelled = []; felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; told = freshTold(); beatSeen = null; wren = null; finale = null; bruna = freshBruna(); smith = null; cannon = null; aldous = freshAldous(); sir = null; watch = null; pies = []; }
+function resetStory() { questsDone = 0; bushed = false; lateHalls = []; lateFelled = []; felled = []; notes = []; quest = 0; wardenDead = false; finalDead = false; citadelKey = false; story = freshStory(); pip = freshPip(); guide = null; ambush = null; told = freshTold(); beatSeen = null; wren = null; finale = null; bruna = freshBruna(); smith = null; cannon = null; aldous = freshAldous(); sir = null; watch = null; pies = []; }
 const QUESTS = [
   ['Forge a metal pickaxe at an anvil', () => player.pick >= 1],
   ['Silence what stirs beneath the surface', () => bossDead],
@@ -1151,7 +1152,7 @@ function finishMain() {
     'Quest done: ' + objective(q) + '. You got ' + gold + ' gold and a potion' + (q.key ? ', and the Citadel key' : '') + (done ? '. You can now wake ' + bossName(q.act + 1) : ''));
 }
 function countQuest() {
-  if (++player.questsDone === PET_QUESTS) setTimeout(() => toast('Pets can now be found'), 4000);
+  if (++questsDone === PET_QUESTS) setTimeout(() => toast('Pets can now be found'), 4000);
 }
 // A boss that falls leaves a note behind; picking it up opens the quests.
 function leaveNote(x, y) { if (!GATED) return; alertQuests('A note was left where the boss fell'); updateQuestBadge(); drops.push({ x, y, vy: -10, scroll: true, age: 0 }); }
@@ -1310,7 +1311,7 @@ function openQuests() {
   const alerts = (story.alerts || []).map(text => el('div', { className: 'quest fresh' }, el('span', { className: 'tag', textContent: /done|delivered|returned|earned/i.test(text) ? 'Done' : 'New' }), el('div', { textContent: text })));
   story.alerts = [];
   if (alerts.length) list.unshift(el('h4', { textContent: 'Since you last looked' }), ...alerts);
-  $('questCount').textContent = 'Completed: ' + player.questsDone;
+  $('questCount').textContent = 'Completed: ' + questsDone;
   $('questList').replaceChildren(...list);
   $('quests').style.display = 'flex';
   const first = alerts.length ? null : fresh[0] || newly[0];
@@ -4356,14 +4357,15 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ deep: 1, thin: 1, saplings, bushes: bushed ? 1 : 0, soil: 1, backs: rle(backs), siegeDay, pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ questsDone, deep: 1, thin: 1, saplings, bushes: bushed ? 1 : 0, soil: 1, backs: rle(backs), siegeDay, pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, gearFix: 1, inv: player.inv, selected: player.selected, pick: player.pick, axe: player.axe, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
-  meal: player.meal, pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, mounts: player.mounts, mount: player.mount, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
+  meal: player.meal, pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, mounts: player.mounts, mount: player.mount, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
 function questsIn(w) {
-  if (!w) return 0;
-  const main = w.v >= 12 ? w.story?.step : w.quest, sides = w.story?.sides;
-  return (Number.isSafeInteger(main) && main > 0 ? main : 0) + (Array.isArray(sides) ? sides.filter(s => s?.done).length : 0);
+  const done = list => Array.isArray(list) ? list.filter(q => q?.done).length : 0, count = n => Number.isSafeInteger(n) && n > 0 ? n : 0;
+  // a traveller's count: each thing brought back to them, and one more for seeing their story through
+  const helped = t => { const step = Math.min(count(t?.step), 6); return step ? Math.min(step, 4) - 1 + (step === 6 ? 1 : 0) : 0; };
+  return count(w.v >= 12 ? w.story?.step : w.quest) + done(w.story?.sides) + done(w.story?.vaults) + helped(w.pip) + helped(w.bruna) + helped(w.aldous);
 }
 // Decodes everything before changing anything, so a damaged save leaves the game as it was.
 function apply(w, p) {
@@ -4410,9 +4412,6 @@ function apply(w, p) {
   player.worn = Array.isArray(p?.worn) ? [...new Set(p.worn.filter(k => player.charms.includes(k)))].slice(0, WORN) : [];
   player.pets = Array.isArray(p?.pets) ? [...new Set(p.pets.filter(k => Object.hasOwn(PETS, k)))] : [];
   player.pet = player.pets.includes(p?.pet) ? p.pet : ''; petBody = null;
-  // Characters from before quests were counted get credit for what their saved worlds show.
-  player.questsDone = Number.isSafeInteger(p?.questsDone) && p.questsDone >= 0 ? p.questsDone
-    : p ? [w, ...[1, 2, 3].filter(n => n !== slot).map(n => readJson(worldKey(n)))].reduce((sum, saved) => sum + questsIn(saved), 0) : 0;
   for (const slot of Object.keys(ENCHANTS)) {
     const key = p?.ench?.[slot];
     player.ench[slot] = typeof key === 'string' && (ENCHANTS[slot].list.hasOwnProperty(key) || CURSES[key]?.[0] === slot) ? key : '';
@@ -4465,6 +4464,7 @@ function apply(w, p) {
   if (Number.isInteger(w.quest) && w.quest >= 0 && w.quest <= QUESTS.length) quest = w.quest;
   if (w.v < 9 && quest >= KEY_QUEST && quest < QUESTS.length) quest++;
   wardenDead = w.wardenDead === true; finalDead = w.finalDead === true;
+  questsDone = Number.isSafeInteger(w.questsDone) && w.questsDone >= 0 ? w.questsDone : questsIn(w);
   if (Array.isArray(w.felled)) felled = POCKETS.map(p => p.key).filter(k => w.felled.includes(k));
   lateHalls = Object.keys(LURE).filter(k => w.late?.halls?.includes(k)); lateFelled = Object.keys(LURE).filter(k => w.late?.felled?.includes(k));
   resetTime();
@@ -13595,6 +13595,7 @@ const NEWS = [
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
   { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
+  { n: 75, notes: ['Completed quests are now counted separately for each world, and pets start turning up after ten in that world. Pets you already have stay with you.'] },
   { n: 74, notes: ['A red dot now always shows you why: the Quests page lists and highlights what was finished or added since you last looked.'] },
   { n: 73, notes: ['Silver, gold and the deeper ores no longer sit above their own layer in worlds you already have.'] },
   { n: 72, notes: ['Ore is scarcer. About a third of the veins still in the rock are gone; what you already carry is untouched.', 'Ores unlocked from now on only form in their own layer and below.'] },
