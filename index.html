@@ -621,6 +621,8 @@ TILES.push(...['Pear', 'Peach', 'Cherries', 'Berries'].map(name => ({ name, soli
   ...['Berry compote', 'Orchard salad', 'Apple roast chicken', 'Berry rabbit stew', 'Pork and apples', 'Cherry glazed pork', 'Shepherd’s pot', 'Farmhouse feast'].map(name => ({ name, solid: false, time: 0, gives: 0 })));
 const SAPLING = TILES.length;
 TILES.push({ name: 'Sapling', solid: false, time: .2, gives: SAPLING });
+const HEALPAD = TILES.length; // set down like a block, but it lives in `pads`, not in the rock
+TILES.push({ name: 'Healing pad', solid: false, time: 0, gives: 0 });
 // What can be eaten as it is, and what has been cooked: health at once, then health a second for a while.
 const RAW_HEAL = { [FRUIT]: 25, [PEAR]: 20, [PEACH]: 22, [CHERRY]: 16, [BERRIES]: 10 };
 const meal = (heal, regen, minutes) => ({ heal, regen, time: minutes * 60 });
@@ -647,8 +649,8 @@ function cooling(key) {
 }
 const ORE_COLORS = { [COPPER]: '#d4804a', [TIN]: '#cfd8d6', [IRON]: '#c9a58c' };
 for (let id = SILVER; id <= VOID; id++) ORE_COLORS[id] = TILES[id].color;
-const ITEMS = [SAPLING, ...EATABLE, ...INGREDIENTS, COOKPOT, CAMPFIRE, POTION, RECALL, WAYSTONE, COMPASS, ROPE, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET, ORE_POTION, WARD_POTION, BREATH_POTION, ARROW, DIRT, STONE, PLANK, ...BACKS, ...HORN_IDS, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS, COIN, ...LURE_IDS, METEOR, ALLOY, CORE, PRINTER, FUSER];
-const PLACEABLE = [SAPLING, COOKPOT, CAMPFIRE, ROPE, DIRT, STONE, PLANK, ...BACKS, ...PIECES, TABLE, ANVIL, ENCHANTER, PRINTER, FUSER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN];
+const ITEMS = [HEALPAD, SAPLING, ...EATABLE, ...INGREDIENTS, COOKPOT, CAMPFIRE, POTION, RECALL, WAYSTONE, COMPASS, ROPE, BOMB, BUCKET, WATER_BUCKET, LAVA_BUCKET, ORE_POTION, WARD_POTION, BREATH_POTION, ARROW, DIRT, STONE, PLANK, ...BACKS, ...HORN_IDS, ...PIECES, TABLE, ANVIL, ENCHANTER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN, COPPER, TIN, IRON, SILVER, GOLD, COBALT, JADE, EMBER, VOID, ...MATS, COIN, ...LURE_IDS, METEOR, ALLOY, CORE, PRINTER, FUSER];
+const PLACEABLE = [HEALPAD, SAPLING, COOKPOT, CAMPFIRE, ROPE, DIRT, STONE, PLANK, ...BACKS, ...PIECES, TABLE, ANVIL, ENCHANTER, PRINTER, FUSER, ...CHESTS, MOSS, SAND, SNOW, MUD, BRICK, OBSIDIAN];
 // Best pickaxe is used automatically. Order matters: saves store the position in this list.
 const PICKS = [
   { name: 'Wooden pickaxe', tier: 0, speed: 1, reach: 4.5, color: '#8a6439' },
@@ -706,6 +708,7 @@ const RECIPES = [
   { gives: ROOF_R, count: 4, at: TABLE, grid: put([PLANK, 3]) },
   { gives: BED, at: TABLE, grid: put([PLANK, 8], [WOOL, 3]) },
   { gives: CAMPFIRE, at: 0, grid: put([PLANK, 6], [STONE, 6]) },
+  { gives: HEALPAD, at: TABLE, grid: put([GEL, 6], [FRUIT, 4], [STONE, 6]) },
   { gives: COOKPOT, at: TABLE, grid: put([IRON, 6], [STONE, 4]) },
   { gives: COMPOTE, at: COOKPOT, grid: put([BERRIES, 4], [FRUIT, 1]) },
   { gives: SALAD, at: COOKPOT, grid: put([FRUIT, 1], [PEAR, 1], [PEACH, 1]) },
@@ -4047,7 +4050,7 @@ const RAID_CHANCE = .3;
 const isNight = () => clock >= DAY;
 // 0 in daylight, 1 deep in the night, easing over a minute at either end of the day.
 const darkness = () => clock >= CYCLE - 60 ? 1 - smooth((clock - CYCLE + 60) / 60) : smooth((clock - DAY + 40) / 60);
-function resetTime() { clock = 30; day = 1; home = null; mark = null; bombs = []; raid = null; raidDay = 0; sold = []; bought = []; trader = null; siege = null; siegeDay = 0; honey = []; saplings = {}; }
+function resetTime() { clock = 30; day = 1; home = null; mark = null; bombs = []; raid = null; raidDay = 0; sold = []; bought = []; trader = null; siege = null; siegeDay = 0; honey = []; saplings = {}; pads = []; }
 
 function tickTime(dt) {
   const was = isNight();
@@ -4357,7 +4360,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ questsDone, deep: 1, thin: 1, saplings, bushes: bushed ? 1 : 0, soil: 1, backs: rle(backs), siegeDay, pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ pads, questsDone, deep: 1, thin: 1, saplings, bushes: bushed ? 1 : 0, soil: 1, backs: rle(backs), siegeDay, pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, gearFix: 1, inv: player.inv, selected: player.selected, pick: player.pick, axe: player.axe, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   meal: player.meal, pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, mounts: player.mounts, mount: player.mount, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -4495,6 +4498,7 @@ function apply(w, p) {
   if (w.thin !== 1) thinOre();
   if (w.deep !== 1) sinkOre();
   bushed = w.bushes === 1;
+  pads = (Array.isArray(w.pads) ? w.pads : []).filter(q => Number.isInteger(q?.x) && Number.isInteger(q.y) && inside(q.x, q.y) && q.left > 0).map(q => ({ x: q.x, y: q.y, left: Math.min(PAD_TIME, q.left) })).slice(0, 100);
   saplings = Object.fromEntries(Object.entries(w.saplings || {}).filter(([k, v]) => /^\d+,\d+$/.test(k) && Number.isInteger(v) && v > 0).slice(0, 500));
   if (w.v < 7 && hits(player.x, player.y)) spawn();
 }
@@ -4892,6 +4896,9 @@ function paintThing(g, id) {
     oval(16, 19.6, 1.7, 1.7, '#140d06'); rect(15.4, 19.6, 1.3, 3.6, '#140d06');
     for (const [x, y] of [[4.5, 15.4], [27.5, 15.4], [4.5, 24], [27.5, 24]]) oval(x, y, 1, 1, '#d8bc68');
   }
+  else if (id === HEALPAD) { g.fillStyle = fade(0, 26, 0, 3, 'rgba(90,235,110,.9)', 'rgba(90,235,110,.35)', 'rgba(90,235,110,0)'); g.fillRect(3, 3, 26, 23);
+    box(2, 25, 28, 6, 2, '#2f8a44'); box(4, 25, 24, 2, 1, '#9cffac');
+    for (const [x, y, n] of [[10, 17, 2], [22, 12, 2], [16, 6, 1.5]]) { box(x - n * 2, y - n / 2, n * 4, n, 0, '#f4fff6'); box(x - n / 2, y - n * 2, n, n * 4, 0, '#f4fff6'); } }
   else if (id === SAPLING) { line([[16, 32], [16, 15]], '#6e4a28', 2.6); line([[16, 24], [10, 19]], '#6e4a28', 1.6); line([[16, 21], [22, 16]], '#6e4a28', 1.6);
     for (const [x, y, rx, ry, c] of [[9, 18, 5, 3.4, '#3a6c2c'], [23, 15, 5, 3.4, '#3a6c2c'], [16, 11, 5.6, 6, '#4a8434'], [12, 24, 3.6, 2.4, '#4a8434'], [20, 23, 3.6, 2.4, '#3a6c2c']]) oval(x, y, rx, ry, c);
     oval(14.5, 9, 2.2, 2.6, '#86c258'); oval(8, 17, 2, 1.3, '#86c258'); oval(22, 14, 2, 1.3, '#86c258'); oval(16, 31, 7, 1.8, '#5a3c22'); }
@@ -5091,6 +5098,47 @@ function paintFood(b, g, id) {
 // Which fruit a tree bears is set by where it stands.
 const treeFruit = x => [FRUIT, PEAR, PEACH, CHERRY][Math.floor(lump((x >> 1) * 7919 + seed) * 4) & 3];
 const BUSHES = 40;
+// Resting places: a fire near by mends slowly, a healing pad underfoot twice as fast. Shares are of full health each second.
+const PAD_TIME = 600, PAD_REACH = 4, FIRE_REACH = 4.5, PAD_HEAL = .04, FIRE_HEAL = .02;
+let pads = []; // x, y of the middle block, and the seconds it has left
+const onPad = q => player.x + PW > q.x - 1 && player.x < q.x + 2 && player.y + PH <= q.y + 1.05 && player.y + PH >= q.y + 1 - PAD_REACH;
+function byFire() {
+  const cx = player.x + PW / 2, cy = player.y + PH / 2;
+  for (let y = Math.floor(cy - FIRE_REACH); y <= cy + FIRE_REACH; y++)
+    for (let x = Math.floor(cx - FIRE_REACH); x <= cx + FIRE_REACH; x++)
+      if (get(x, y) === CAMPFIRE && Math.hypot(x + .5 - cx, y + .5 - cy) <= FIRE_REACH) return true;
+  return false;
+}
+function tickRest(dt) {
+  for (const q of pads) q.left -= dt;
+  const n = pads.length;
+  pads = pads.filter(q => q.left > 0 && [q.x - 1, q.x, q.x + 1].some(c => solidAt(c, q.y + 1))); // gone when spent, or dug out from under
+  if (pads.length < n) changed();
+  if (player.hp <= 0 || player.hp >= maxHp()) return;
+  const share = pads.some(onPad) ? PAD_HEAL : byFire() ? FIRE_HEAL : 0;
+  if (share) player.hp = Math.min(maxHp(), player.hp + healing(maxHp() * share) * dt);
+}
+// A green light rising off the pad, with little plus signs drifting up through it.
+function drawPads(now) {
+  for (const q of pads) {
+    const x = (q.x - 1) * TS - camX, base = (q.y + 1) * TS - camY, wide = TS * 3, tall = TS * 3;
+    if (x > canvas.width || x + wide < 0 || base < 0 || base - tall > canvas.height) continue;
+    const fade = Math.min(1, q.left / 20) * (q.left < 20 && Math.floor(now / 250) % 2 ? .5 : 1); // it flickers as it runs out
+    ctx.save(); ctx.globalAlpha = fade;
+    const g = ctx.createLinearGradient(0, base, 0, base - tall);
+    g.addColorStop(0, 'rgba(90,235,110,.6)'); g.addColorStop(.45, 'rgba(90,235,110,.25)'); g.addColorStop(1, 'rgba(90,235,110,0)');
+    ctx.fillStyle = g; ctx.fillRect(x, base - tall, wide, tall);
+    const lip = Math.max(2, Math.round(TS * .18));
+    ctx.fillStyle = '#2f8a44'; ctx.fillRect(x, base - lip, wide, lip); ctx.fillStyle = '#9cffac'; ctx.fillRect(x + 1, base - lip, wide - 2, Math.max(1, lip >> 1));
+    const dot = Math.max(1, Math.round(TS / 9));
+    for (let i = 0; i < 7; i++) {
+      const rise = (now / 2600 + i * .37) % 1, cx = Math.round(x + wide * (.1 + (i * .29) % .8)), cy = Math.round(base - lip - rise * tall * .85);
+      ctx.globalAlpha = fade * (1 - rise); ctx.fillStyle = '#e4ffe8';
+      ctx.fillRect(cx - dot * 1.5, cy - dot / 2, dot * 3, dot); ctx.fillRect(cx - dot / 2, cy - dot * 1.5, dot, dot * 3);
+    }
+    ctx.restore();
+  }
+}
 let saplings = {}; // 'x,y' of each planted sapling, with the days it still needs
 // A full tree standing with its foot at x, base. False if there is no room for the trunk.
 function raiseTree(x, base) {
@@ -6200,7 +6248,7 @@ function tickSleep(dt) {
   if (bed.t < 1) return; // settle in first
   clock += dt * 90;
   player.hp = Math.min(maxHp(), player.hp + maxHp() * dt / 3); player.mana = MAX_MANA;
-  if (clock >= CYCLE) { clock = 30; day++; bought = []; sproutBushes(3); growTrees(); trader = null; wakeUp('Morning. You wake rested'); saveNow(); }
+  if (clock >= CYCLE) { clock = 30; day++; bought = []; sproutBushes(3); growTrees(); trader = null; player.hp = maxHp(); wakeUp('Morning. You wake rested'); saveNow(); }
 }
 const inReach = (x, y) => Math.hypot(x + .5 - (player.x + PW / 2), y + .5 - (player.y + PH / 2)) <= reachNow();
 
@@ -6270,8 +6318,10 @@ function canPlace(x, y) {
   if (BACKS.includes(player.selected)) return canBack(x, y);
   if (player.selected === ROPE) // hangs from anything beside or above it, and may run past you
     return inside(x, y) && player.inv[ROPE] > 0 && get(x, y) === AIR && SIDES.some(([a, b]) => solidAt(x + a, y + b) || get(x + a, y + b) === ROPE);
-  if (!freeFor(x, y) || !(player.inv[player.selected] > 0)) return false;
+  if (!(player.inv[player.selected] > 0)) return false;
+  if (player.selected !== HEALPAD && !freeFor(x, y)) return false;
   if (player.selected === BED) return bedSpot(x, y) !== null;
+  if (player.selected === HEALPAD) return [x - 1, x, x + 1].every(c => inside(c, y) && get(c, y) === AIR && solidAt(c, y + 1)) && !pads.some(q => q.y === y && Math.abs(q.x - x) < 3);
   if (player.selected === SAPLING) return get(x, y) === AIR && [GRASS, DIRT, MOSS].includes(get(x, y + 1));
   if (player.selected === TABLE || player.selected === ANVIL || player.selected === ENCHANTER || player.selected === COOKPOT || player.selected === CAMPFIRE || player.selected === PRINTER || player.selected === FUSER || TILES[player.selected].chest) return solidAt(x, y + 1);
   if (player.selected === DOOR) // two tiles tall, standing on something
@@ -6400,6 +6450,11 @@ function place(x, y) {
   if (player.selected === ROPE) { // it unrolls downward until it meets something
     for (let n = 0; n < 12 && player.inv[ROPE] > 0 && inside(x, y + n) && get(x, y + n) === AIR; n++) { world[idx(x, y + n)] = ROPE; player.inv[ROPE]--; invalidate(x, y + n); }
     updateHotbar(); sfx.place(); changed();
+    return;
+  }
+  if (player.selected === HEALPAD) {
+    pads.push({ x, y, left: PAD_TIME }); player.inv[HEALPAD]--;
+    updateHotbar(); sfx.place(); changed(); burst(x + .5, y + .9, '#7ae07a', 10, 2);
     return;
   }
   if (player.selected === BED) {
@@ -8543,6 +8598,7 @@ function updateCombat(dt) {
   if ((player.castWait -= dt) <= 0) player.mana = Math.min(MAX_MANA, player.mana + (petIs('newt') ? 16 : 12) * (setIs(3) ? 1.5 : 1) * dt);
   const mend = (has('glass') ? 1.5 : has('mend') ? .6 : 0) + (petIs('dew') ? .4 : 0);
   if (mend && player.hp < maxHp()) player.hp = Math.min(maxHp(), player.hp + mend * dt);
+  tickRest(dt);
   for (const d of drops) {
     d.age += dt;
     const dist = Math.hypot(px - d.x, py - d.y);
@@ -11245,6 +11301,7 @@ function draw() {
       disc('#7a5410', wide + .6, 2.6); disc('#f0c43c', wide, 2); bit('#fff0a8', -wide * .5, -1.2, wide * .6, 1.2);
     }
   }
+  drawPads(performance.now());
   if (petBody && PETS[player.pet]) {
     const b = petBody, now = performance.now(), flying = b.fly > 0;
     const frame = flying ? Math.floor(now / 90) % 2 : Math.abs(b.vx) > .3 ? Math.floor(now / 110) % 2 : Math.floor(now / 600) % 2;
@@ -11892,6 +11949,7 @@ function takeOff(spot) {
 // The same screen is the trader's: goods to buy are shelved above, and anything you own can be sold from it.
 let drag = null, inspect = null, shopMode = false, chestMode = false, confirmSell = null;
 const ITEM_NOTES = {
+  [HEALPAD]: 'Lay it on flat ground, three blocks wide. It heals you while you stand on it or just above it, and fades after ten minutes.',
   [SAPLING]: 'Drops from felled trees. Plant it on grass or dirt with open room above, and it grows into a tree in a day or two.',
   [PEAR]: 'Falls from some of the trees.', [PEACH]: 'Falls from some of the trees.', [CHERRY]: 'Falls from some of the trees.', [BERRIES]: 'Picked from the berry bushes that grow on the grass.',
   [RAW_CHICKEN]: 'From a chicken. Cook it first.', [RAW_RABBIT]: 'From a rabbit. Cook it first.', [RAW_PORK]: 'From a pig. Cook it first.', [RAW_MUTTON]: 'From a sheep. Cook it first.',
@@ -13595,6 +13653,7 @@ const NEWS = [
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
   { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
+  { n: 76, notes: ['Standing near a campfire now heals you over time.', 'New at the crafting table: the healing pad. Lay it on flat ground and stand on it or just above it to heal. It lasts ten minutes.', 'Sleeping until morning now always leaves you at full health.'] },
   { n: 75, notes: ['Completed quests are now counted separately for each world, and pets start turning up after ten in that world. Pets you already have stay with you.'] },
   { n: 74, notes: ['A red dot now always shows you why: the Quests page lists and highlights what was finished or added since you last looked.'] },
   { n: 73, notes: ['Silver, gold and the deeper ores no longer sit above their own layer in worlds you already have.'] },
