@@ -1640,6 +1640,13 @@ function thinOre() {
     if (rng(seed + 883 + start)() >= SCARCE) for (const i of vein) world[i] = dirt ? DIRT : STONE;
   }
 }
+// Worlds that spread their deeper ores upward give them back to the rock, once: each stays in its own layer and below.
+function sinkOre() {
+  ORE_TIERS.forEach((tier, n) => {
+    const end = Math.ceil((n + 1) * H / 5) * W;
+    for (let i = 0; i < end; i++) if (tier.includes(world[i])) world[i] = [i - 1, i + 1, i - W, i + W].some(j => world[j] === DIRT) ? DIRT : STONE;
+  });
+}
 // Gear made of an ore that does not exist yet turns into the best that can be had for now.
 function tame(key) {
   if (!GATED) return key;
@@ -4337,7 +4344,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ thin: 1, saplings, bushes: bushed ? 1 : 0, soil: 1, backs: rle(backs), siegeDay, pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ deep: 1, thin: 1, saplings, bushes: bushed ? 1 : 0, soil: 1, backs: rle(backs), siegeDay, pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, gearFix: 1, inv: player.inv, selected: player.selected, pick: player.pick, axe: player.axe, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   meal: player.meal, pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, mounts: player.mounts, mount: player.mount, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -4474,6 +4481,7 @@ function apply(w, p) {
   if (w.v >= 4 && w.v < 7) pockets().forEach(carveHall); // older pockets get a hall for their keeper
   if (w.soil !== 1) addSoil(true);
   if (w.thin !== 1) thinOre();
+  if (w.deep !== 1) sinkOre();
   bushed = w.bushes === 1;
   saplings = Object.fromEntries(Object.entries(w.saplings || {}).filter(([k, v]) => /^\d+,\d+$/.test(k) && Number.isInteger(v) && v > 0).slice(0, 500));
   if (w.v < 7 && hits(player.x, player.y)) spawn();
@@ -13574,6 +13582,7 @@ const NEWS = [
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
   { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
+  { n: 73, notes: ['Silver, gold and the deeper ores no longer sit above their own layer in worlds you already have.'] },
   { n: 72, notes: ['Ore is scarcer. About a third of the veins still in the rock are gone; what you already carry is untouched.', 'Ores unlocked from now on only form in their own layer and below.'] },
   { n: 71, notes: ['Trees grow back. New ones sprout each day, and felled trees drop saplings you can plant.', 'The underground music now carries on through the pocket biomes.'] },
   { n: 70, notes: ['Thrown sword blades fly a shorter way, a little further for finer swords, and look much sharper.', 'New quests are marked when you open the quest page, and new crafting unlocks are gathered at the top of the crafting screen.'] },
