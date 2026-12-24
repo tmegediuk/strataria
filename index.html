@@ -118,6 +118,7 @@
   .quest p { margin: 6px 0; color: #c9b98a; font-style: italic; }
   #questList .hint { color: #a89c82; }
   #questList .done { color: #8aa870; margin: 3px 2px; }
+  #questList .done.fresh { color: #d8f0b0; padding: 6px 10px; border: 2px solid #ffb04a; border-radius: 8px; background: rgba(255,170,60,.16); animation: freshGlow 1.1s ease-in-out 3; }
   .hand { display: block; width: 100%; margin: 4px 0; text-align: left; }
   .hand:disabled { opacity: .5; }
   #openBag svg, #openInv svg, #openQuests svg { width: 30px; height: 30px; }
@@ -1134,7 +1135,9 @@ function objective(q) {
 }
 const progress = (q, have) => q.type === 'hunt' ? have + ' of ' + q.n
   : q.type === 'deliver' ? needs(q).map(([id, n]) => Math.min(player.inv[id] || 0, n) + '/' + n + ' ' + TILES[id].name.toLowerCase()).join(', ') : '';
-function news(text) { story.unread = true; toast(text); sfx.heart(); changed(); updateQuestBadge(); }
+// Whatever lights the dot on Quests is also listed at the top of that page the next time it opens.
+const alertQuests = text => { story.alerts = [...(story.alerts || []).filter(a => a !== text), text].slice(-10); story.unread = true; };
+function news(text, listed = text) { alertQuests(listed); toast(text); sfx.heart(); changed(); updateQuestBadge(); }
 const updateQuestBadge = () => $('openQuests').classList.toggle('new', story.unread);
 function finishMain() {
   const q = currentQuest();
@@ -1144,13 +1147,14 @@ function finishMain() {
   if (q.key) citadelKey = true;
   story.step++; story.have = 0; countQuest(); updateHotbar(); sfx.coin(); saveNow();
   const done = actOf(story.step) > q.act;
-  news((q.key ? 'You have the Citadel key. ' : '') + 'Quest done: +' + gold + ' gold and a potion. ' + (done ? 'You can now wake ' + bossName(q.act + 1) : 'A new note waits in Quests'));
+  news((q.key ? 'You have the Citadel key. ' : '') + 'Quest done: +' + gold + ' gold and a potion. ' + (done ? 'You can now wake ' + bossName(q.act + 1) : 'A new note waits in Quests'),
+    'Quest done: ' + objective(q) + '. You got ' + gold + ' gold and a potion' + (q.key ? ', and the Citadel key' : '') + (done ? '. You can now wake ' + bossName(q.act + 1) : ''));
 }
 function countQuest() {
   if (++player.questsDone === PET_QUESTS) setTimeout(() => toast('Pets can now be found'), 4000);
 }
 // A boss that falls leaves a note behind; picking it up opens the quests.
-function leaveNote(x, y) { if (!GATED) return; story.unread = true; updateQuestBadge(); drops.push({ x, y, vy: -10, scroll: true, age: 0 }); }
+function leaveNote(x, y) { if (!GATED) return; alertQuests('A note was left where the boss fell'); updateQuestBadge(); drops.push({ x, y, vy: -10, scroll: true, age: 0 }); }
 
 // ---------- Side quests ----------
 const NOTE_KILLS = 100, KILL_NOTES = 10, CHEST_NOTES = 10, VIGOR_STEP = 10, VIGOR_MOST = 100;
@@ -1194,7 +1198,7 @@ function finishSide(side) {
     if (player.vigor < VIGOR_MOST) { player.vigor += VIGOR_STEP; player.hp = maxHp(); } else player.gold += 100;
   }
   if (w.item) player.inv[w.item] = (player.inv[w.item] || 0) + w.count;
-  sfx.coin(); updateHotbar(); news('Side quest done: ' + rewardText(w));
+  sfx.coin(); updateHotbar(); news('Side quest done: ' + rewardText(w), 'Side quest done: ' + objective(side) + '. You got ' + rewardText(w));
   if (w.gear) grantGear(w.gear, w.ench);
   saveNow();
 }
@@ -1293,16 +1297,24 @@ function questList() {
   return list;
 }
 
+const doneKey = c => c.textContent.split(' · ')[0]; // what follows the dot changes with time
 function openQuests() {
   stopInput();
   story.unread = false; updateQuestBadge(); changed();
   const list = questList(), cards = list.filter(c => c.dataset?.key), fresh = cards.filter(c => story.seenQuests && !story.seenQuests.includes(c.dataset.key));
   for (const card of fresh) { card.classList.add('fresh'); card.prepend(el('span', { className: 'tag', textContent: 'New' })); }
   story.seenQuests = cards.map(c => c.dataset.key);
+  const ticked = list.filter(c => c.className === 'done'), newly = ticked.filter(c => story.seenDone && !story.seenDone.includes(doneKey(c)));
+  for (const line of newly) line.classList.add('fresh');
+  story.seenDone = ticked.map(doneKey);
+  const alerts = (story.alerts || []).map(text => el('div', { className: 'quest fresh' }, el('span', { className: 'tag', textContent: /done|delivered|returned|earned/i.test(text) ? 'Done' : 'New' }), el('div', { textContent: text })));
+  story.alerts = [];
+  if (alerts.length) list.unshift(el('h4', { textContent: 'Since you last looked' }), ...alerts);
   $('questCount').textContent = 'Completed: ' + player.questsDone;
   $('questList').replaceChildren(...list);
   $('quests').style.display = 'flex';
-  if (fresh.length) fresh[0].scrollIntoView({ block: 'nearest' }); else $('questList').scrollTop = 0;
+  const first = alerts.length ? null : fresh[0] || newly[0];
+  if (first) first.scrollIntoView({ block: 'nearest' }); else $('questList').scrollTop = 0;
 }
 $('closeQuests').onclick = () => { $('quests').style.display = 'none'; };
 $('openQuests').onclick = openQuests;
@@ -1319,7 +1331,7 @@ function loadStory(s) {
   if (count(s.have)) story.have = s.have;
   if (count(s.kills)) story.kills = s.kills;
   story.unread = s.unread === true; story.newCraft = s.newCraft === true;
-  for (const k of ['seenQuests', 'seenRecipes']) if (Array.isArray(s[k])) story[k] = s[k].filter(n => typeof n === 'string').slice(0, 800);
+  for (const k of ['seenQuests', 'seenRecipes', 'seenDone', 'alerts']) if (Array.isArray(s[k])) story[k] = s[k].filter(n => typeof n === 'string').slice(0, 800);
   if (s.space && count(s.space.step) && count(s.space.have) && count(s.space.on)) story.space = { step: Math.min(4, s.space.step), have: s.space.have, on: s.space.on & 7, done: s.space.done === true, printed: s.space.printed === true };
   if (Array.isArray(s.dens)) story.dens = s.dens.filter(k => typeof k === 'string' && /^\d+,\d+$/.test(k)).slice(0, 400);
   if (Array.isArray(s.found)) story.found = s.found.filter(k => typeof k === 'string' && /^\d+,\d+$/.test(k)).slice(0, CHEST_NOTES);
@@ -7581,6 +7593,7 @@ let freshRecipes = []; // unlocked since the crafting screen was last opened
 // What a world already offered when it was first looked at, so only later things count as new.
 function noteSeen() {
   story.seenQuests ||= questList().map(c => c.dataset?.key).filter(Boolean);
+  story.seenDone ||= questList().filter(c => c.className === 'done').map(doneKey);
   story.seenRecipes ||= openRecipes().filter(r => !(story.newCraft && r.lure)).map(recipeName);
 }
 const updateCraftBadge = () => $('openBag').classList.toggle('new', !!story.newCraft);
@@ -8151,7 +8164,7 @@ function spill(x, y, piles, gold, hearts) {
 function killBoss() {
   const x = boss.x + boss.w / 2, y = boss.y + boss.h / 2;
   if (boss.siege) { boss = null; hazards = []; winSiege(x, y); return; }
-  if (!boss.late) setTimeout(() => { story.newCraft = true; updateCraftBadge(); toast('It can be summoned again: see your crafting list'); changed(); }, 7000);
+  if (!boss.late) setTimeout(() => { if (openRecipes().some(r => !story.seenRecipes?.includes(recipeName(r)))) { story.newCraft = true; updateCraftBadge(); } toast('It can be summoned again: see your crafting list'); changed(); }, 7000);
   if (boss.kind === 'ufo') {
     const again = boss.late; boss.won = true; leaveBoss(); mobs = [];
     dropBossLoot('ufo', x, y);
@@ -9943,7 +9956,7 @@ function talk(lines, buttons, who = 'Pip Marlowe') {
   $('talkButtons').replaceChildren(...talking.map(([label, act]) => el('button', { textContent: label, onclick: () => { $('talk').style.display = 'none'; act?.(); } })));
   $('talk').style.display = 'block';
 }
-const pipNews = text => { story.unread = true; toast(text); updateQuestBadge(); changed(); };
+const pipNews = text => { alertQuests(text); toast(text); updateQuestBadge(); changed(); };
 function meetPip() {
   const stage = pip.step;
   if (stage === 6) { if (hasTale('pip')) tell('pip', () => { if (hasTale('pip')) meetPip(); }); else talk(['Still not lost. Broadly.']); return; }
@@ -13582,6 +13595,7 @@ const NEWS = [
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
   { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
+  { n: 74, notes: ['A red dot now always shows you why: the Quests page lists and highlights what was finished or added since you last looked.'] },
   { n: 73, notes: ['Silver, gold and the deeper ores no longer sit above their own layer in worlds you already have.'] },
   { n: 72, notes: ['Ore is scarcer. About a third of the veins still in the rock are gone; what you already carry is untouched.', 'Ores unlocked from now on only form in their own layer and below.'] },
   { n: 71, notes: ['Trees grow back. New ones sprout each day, and felled trees drop saplings you can plant.', 'The underground music now carries on through the pocket biomes.'] },
