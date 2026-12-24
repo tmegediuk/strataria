@@ -1456,7 +1456,7 @@ function generate(newSeed) {
   for (let i = 0; i < Math.round(H / 100 * W / 400); i++) hall(20 + Math.floor(hr() * (W - 40)), 50 + Math.floor(hr() * (H - 80)), 24 + hr() * 16, 10 + hr() * 6, 12);
   addSoil();
   // Ore veins, all in the top layer for now. Deeper ores arrive with pickaxe tiers.
-  for (const [ore, veins] of [[COPPER, 150], [TIN, 110], [IRON, 80]]) {
+  for (const [ore, veins] of [[COPPER, 98], [TIN, 72], [IRON, 52]]) {
     for (let i = 0; i < veins * H * W / 80000; i++) {
       let x = Math.floor(rand() * W), y = 30 + Math.floor(rand() * (H * .2 - 30 + 8));
       for (let n = 0; n < 8; n++) {
@@ -1601,22 +1601,44 @@ const ORE_TIERS = [[SILVER, GOLD], [COBALT, JADE], [EMBER], [VOID]];
 const KEEPER_LAYER = { jungle: 1, desert: 1, marsh: 2, tundra: 2, dungeon: 3 };
 const released = tier => tier === 0 ? bossDead : felled.some(k => KEEPER_LAYER[k] === tier);
 const oreOpen = id => { const tier = ORE_TIERS.findIndex(t => t.includes(id)); return !GATED || tier < 0 || released(tier); };
-// Veins form thickest in the layer the ore belongs to, and more thinly everywhere else below the soil.
+// Veins form thickest in the layer the ore belongs to, and more thinly in the layers below it. None form above.
+const SCARCE = .65; // the share of ore veins that a world keeps
 function releaseOre(tier) {
-  const rand = rng(seed + 500 + tier), layer = H / 5, many = 110 * H * W / 80000;
+  const rand = rng(seed + 500 + tier), layer = H / 5, many = 110 * SCARCE * H * W / 80000, floor = Math.ceil((tier + 1) * layer);
   const vein = (ore, top, deep) => {
     let x = Math.floor(rand() * W), y = Math.floor(top + rand() * deep);
     for (let n = 0; n < 7; n++) {
-      if (get(x, y) === STONE || get(x, y) === DIRT) world[idx(x, y)] = ore;
+      if (y >= floor && (get(x, y) === STONE || get(x, y) === DIRT)) world[idx(x, y)] = ore;
       x += Math.floor(rand() * 3) - 1; y += Math.floor(rand() * 3) - 1;
     }
   };
+  const below = Math.max(0, H - 3 - floor);
   for (const ore of ORE_TIERS[tier]) {
-    for (let v = 0; v < many; v++) vein(ore, (tier + 1) * layer, layer);
-    for (let v = 0; v < many * 1.4; v++) vein(ore, 30, H - 33);
+    for (let v = 0; v < many; v++) vein(ore, floor, layer);
+    for (let v = 0; v < many * 1.4 * below / (H - 33); v++) vein(ore, floor, below);
   }
   forgetArt(); plotAll(); changed();
   return ORE_TIERS[tier].map(id => TILES[id].name.replace(' ore', '').toLowerCase()).join(' and ');
+}
+// Worlds made when ore was richer lose whole veins still in the rock, once. What you carry stays yours.
+function thinOre() {
+  const seen = new Uint8Array(world.length);
+  for (let start = 0; start < world.length; start++) {
+    const ore = world[start];
+    if (seen[start] || !ORE_COLORS[ore]) continue;
+    const vein = [start]; seen[start] = 1;
+    let dirt = false;
+    for (let k = 0; k < vein.length; k++) {
+      const x = vein[k] % W, y = Math.floor(vein[k] / W);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!inside(x + dx, y + dy)) continue;
+        const i = idx(x + dx, y + dy);
+        if (world[i] === DIRT) dirt = true;
+        if (!seen[i] && world[i] === ore) { seen[i] = 1; vein.push(i); }
+      }
+    }
+    if (rng(seed + 883 + start)() >= SCARCE) for (const i of vein) world[i] = dirt ? DIRT : STONE;
+  }
 }
 // Gear made of an ore that does not exist yet turns into the best that can be had for now.
 function tame(key) {
@@ -4315,7 +4337,7 @@ function unrle(text, length, max) {
   if (i !== length) throw new Error('bad save');
   return a;
 }
-const worldData = () => ({ saplings, bushes: bushed ? 1 : 0, soil: 1, backs: rle(backs), siegeDay, pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
+const worldData = () => ({ thin: 1, saplings, bushes: bushed ? 1 : 0, soil: 1, backs: rle(backs), siegeDay, pip, bruna, aldous, told, v: PLAN, w: W, citadelKey, felled, late: { halls: lateHalls, felled: lateFelled }, name: worldName, notes, quest, wardenDead, finalDead, bossDead, chests, clock, day, home, mark, raidDay, story, sold, bought, seed, h: H, tree: tree && { side: tree.side, y0: tree.y0, grown: tree.grown, ver: tree.ver || 0, space: tree.space || 0 }, sky: sky ? rle(sky) : '', skySeen: skySeen && sky ? rle(skySeen) : '', tiles: rle(world), seen: rle(explored), surface: rle(surface), x: player.x, y: player.y });
 const playerData = () => ({ v: 1, gearFix: 1, inv: player.inv, selected: player.selected, pick: player.pick, axe: player.axe, sword: player.sword, uniques: player.uniques, equip: player.equip, hp: player.hp, vigor: player.vigor, gold: player.gold,
   meal: player.meal, pieces: player.pieces, dressed: player.dressed, look: player.look, slots: player.slots, fused: player.fused, weapon: player.weapon, bow: player.bow, wand: player.wand, flights: player.flights, mounts: player.mounts, mount: player.mount, flight: player.flight, hand: player.hand, charms: player.charms, worn: player.worn, pets: player.pets, pet: player.pet, questsDone: player.questsDone, pie: player.pie, temper: player.temper, ench: player.ench, gearEnch: player.gearEnch });
 
@@ -4451,6 +4473,7 @@ function apply(w, p) {
   if (w.v < 6) buildHollow();
   if (w.v >= 4 && w.v < 7) pockets().forEach(carveHall); // older pockets get a hall for their keeper
   if (w.soil !== 1) addSoil(true);
+  if (w.thin !== 1) thinOre();
   bushed = w.bushes === 1;
   saplings = Object.fromEntries(Object.entries(w.saplings || {}).filter(([k, v]) => /^\d+,\d+$/.test(k) && Number.isInteger(v) && v > 0).slice(0, 500));
   if (w.v < 7 && hits(player.x, player.y)) spawn();
@@ -9201,9 +9224,9 @@ function buildWiki() {
     if ([METEOR, ALLOY, CORE, ...LURE_IDS, ...HORN_IDS].includes(id)) page.spoiler = true;
   }
   const ORE_WHERE = { [COPPER]: 'Found from the start, in the rock below the soil.', [TIN]: 'Found from the start, in the rock below the soil.', [IRON]: 'Found from the start, in the rock below the soil.',
-    [SILVER]: 'Appears after your first great foe falls, thickest in the second layer.', [GOLD]: 'Appears after your first great foe falls, thickest in the second layer.',
-    [COBALT]: 'Appears once a keeper of the upper pockets falls, thickest in the third layer.', [JADE]: 'Appears once a keeper of the upper pockets falls, thickest in the third layer.',
-    [EMBER]: 'Appears once a keeper of the middle pockets falls, deep down.', [VOID]: 'Appears once the deepest keeper falls, in the lowest layers.', [METEOR]: 'Mined from asteroids far above the world.' };
+    [SILVER]: 'Appears after your first great foe falls, from the second layer down.', [GOLD]: 'Appears after your first great foe falls, from the second layer down.',
+    [COBALT]: 'Appears once a keeper of the upper pockets falls, from the third layer down.', [JADE]: 'Appears once a keeper of the upper pockets falls, from the third layer down.',
+    [EMBER]: 'Appears once a keeper of the middle pockets falls, from the fourth layer down.', [VOID]: 'Appears once the deepest keeper falls, in the deepest layer.', [METEOR]: 'Mined from asteroids far above the world.' };
   for (const [id, text] of Object.entries(ORE_WHERE)) pages.get('i:' + id)?.sources.push(text);
   // forged weapons and tools
   AXES.forEach((g, i) => { const page = add('axe:' + i, 'tools', g.name, { icon: () => axeIcon(i) }); page.stats.push(['Chopping speed', '×' + g.speed], ['Reach', g.reach + ' blocks'], ['Fells', 'trees and berry bushes']); if (!i) page.sources.push('You start with one.'); if (g.ore === METEOR) page.spoiler = true; });
@@ -13551,6 +13574,7 @@ const NEWS = [
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
   { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
+  { n: 72, notes: ['Ore is scarcer. About a third of the veins still in the rock are gone; what you already carry is untouched.', 'Ores unlocked from now on only form in their own layer and below.'] },
   { n: 71, notes: ['Trees grow back. New ones sprout each day, and felled trees drop saplings you can plant.', 'The underground music now carries on through the pocket biomes.'] },
   { n: 70, notes: ['Thrown sword blades fly a shorter way, a little further for finer swords, and look much sharper.', 'New quests are marked when you open the quest page, and new crafting unlocks are gathered at the top of the crafting screen.'] },
   { n: 69, notes: ['Raids and events no longer give up when you go far away, dig down or climb high. Their attackers follow you.'] },
