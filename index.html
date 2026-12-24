@@ -311,14 +311,14 @@
     96% { transform: translate(-50%, calc(-50% - 1vh)); animation-timing-function: ease-in; }
     100% { transform: translate(-50%, -50%); }
   }
-  /* at start up the loading bar sits on the title screen, where the tap message comes next */
+  /* at start up the loading bar sits on the title screen, where "Tap to start" comes later */
   #loading.title { background: transparent; align-items: flex-end; transition: background .5s; }
   #loading.title.early { background: #15110c; }
   #loading.title > div { margin-bottom: 24vh; }
   #loading.title strong { display: none; }
   #loading.title small { color: #fff; font-weight: 700; text-shadow: 0 1px 3px #000, 0 0 12px rgba(0,0,0,.8); }
   #intro p { position: absolute; left: 0; right: 0; bottom: 24%; margin: 0; text-align: center; color: #fff; font-size: 19px; font-weight: 700; letter-spacing: .06em; opacity: 0; transition: opacity 1.2s; text-shadow: 0 1px 3px #000, 0 0 12px rgba(0,0,0,.8); }
-  #intro.ready p, #intro.song p { opacity: 1; }
+  #intro.ready p { opacity: 1; }
   body.intro .hud { visibility: hidden; }
   #talk { display: none; position: fixed; z-index: 30; left: 50%; bottom: max(24%, 150px); transform: translateX(-50%); width: min(92vw, 420px); max-height: 68vh; overflow-y: auto; box-sizing: border-box; padding: 14px 16px; background: rgba(24,18,14,.95); border: 2px solid #c9962f; border-radius: 14px; color: #f4ecd8; font: 15px/1.4 system-ui; }
   #talk strong { color: #ffd45a; }
@@ -13012,11 +13012,9 @@ function stopTitleSong() {
   gain.gain.setValueAtTime(TITLE_LEVEL, t); gain.gain.linearRampToValueAtTime(0, t + TITLE_FADE); source.stop(t + TITLE_FADE);
   titlePlaying = null; titleGone = t + TITLE_FADE;
 }
-// Phones only make sound after a touch. While the title song is still waiting, the first touch on the opening starts it.
-function askForSong() {
-  if (!titleTune) return;
-  $('intro').classList.add('song'); $('intro').querySelector('p').textContent = 'Tap for music';
-}
+// The title song is started as soon as it is unpacked. Phones only make sound after a touch, so there it waits,
+// ready, and begins with the first touch anywhere.
+for (const type of ['pointerup', 'touchend', 'keydown']) addEventListener(type, unlockAudio, { capture: true, passive: true });
 // Days and nights above ground, and the layers below, have songs of their own. A set takes turns, resting a moment after each, and picks up where
 // you left it. Only the song in turn is kept unpacked.
 const SONG_LEVEL = .35, SONG_REST = 6, SONG_FADE = 3;
@@ -13233,8 +13231,10 @@ $('intro').addEventListener('touchstart', e => e.preventDefault(), { passive: fa
 const tapIntro = () => {
   if (busy || !intro) return;
   const box = $('intro');
-  if (box.classList.contains('song')) { playTitleSong(); box.classList.remove('song'); box.querySelector('p').textContent = 'Tap to start'; return; }
-  endIntro(!box.classList.contains('ready'));
+  if (!box.classList.contains('ready')) { // a tap during the animation skips to the end of it
+    intro.start = performance.now() - INTRO_TIME * 1000; box.classList.add('ready'); playTitleSong(); return;
+  }
+  endIntro(false);
 };
 $('intro').addEventListener('pointerup', tapIntro);
 addEventListener('keydown', tapIntro);
@@ -13310,6 +13310,7 @@ async function boot() {
   load(); loaded = true; enterWorld();
   await runJobs([clouds, ...LAND.map((L, n) => () => landStrip(n))], .05, .15, 'Painting the sky');
   showTitle();
+  song.then(() => { if (titleSky || intro) playTitleSong(); });
   await runJobs(artJobs(), .15, .65, 'Painting the rocks');
   await runJobs(groundJobs(), .65, .85, 'Painting the land');
   const ready = new Map(chunks);
@@ -13317,7 +13318,6 @@ async function boot() {
   introReady = ready;
   await runJobs(introJobs(), .85, 1, 'Opening the sky');
   await Promise.race([song, new Promise(done => setTimeout(done, 6000))]); // a slow connection does not hold up the game
-  askForSong();
   $('loading').hidden = true; $('loading').classList.remove('title', 'early'); titleSky = false; busy = false;
 }
 
@@ -13414,6 +13414,7 @@ const NEWS = [
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
   { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
+  { n: 68, notes: ['The title music starts by itself where the device allows it (on iPhone, with your first touch). Tap during the opening to skip the animation.'] },
   { n: 67, notes: ['Every sword now hits all enemies in reach, and can hit ones standing right on you.', 'The silver sword and Mirecleaver now reach a little further.'] },
   { n: 66, notes: ['Raids and special events now come in waves. The deeper the bosses you have beaten, the more waves come.', 'Attackers arrive from off screen, never break your building, and falling to them costs no gold.'] },
   { n: 65, notes: ['iPhone: the game now reaches the very bottom of the screen.'] },
