@@ -111,6 +111,10 @@
   #openBag.new::after { content: ''; position: absolute; top: 4px; right: 4px; width: 11px; height: 11px; border-radius: 6px; background: #ff6a4a; border: 2px solid #17140f; }
   #openQuests.new::after { content: ''; position: absolute; top: 4px; right: 4px; width: 11px; height: 11px; border-radius: 6px; background: #ff6a4a; border: 2px solid #17140f; }
   .quest { background: rgba(255,255,255,.05); border: 1px solid #6b5330; border-radius: 10px; padding: 10px 12px; margin: 6px 0; }
+  .quest.fresh { border: 2px solid #ffb04a; background: rgba(255,170,60,.16); animation: freshGlow 1.1s ease-in-out 3; }
+  .quest .tag { float: right; margin-left: 8px; padding: 1px 7px; border-radius: 6px; background: #ff6a4a; color: #fff; font-size: 11px; font-weight: 700; }
+  @keyframes freshGlow { 50% { box-shadow: 0 0 14px 2px rgba(255,176,74,.8); } }
+  #recipes .recipe.fresh { border: 2px solid #ffb04a; background: #46361c; }
   .quest p { margin: 6px 0; color: #c9b98a; font-style: italic; }
   #questList .hint { color: #a89c82; }
   #questList .done { color: #8aa870; margin: 3px 2px; }
@@ -1256,7 +1260,9 @@ function handIns() {
 
 // ---------- The quests screen ----------
 function questCard(title, lines, note) {
-  return el('div', { className: 'quest' }, el('strong', { textContent: title }), ...(note ? [el('p', { textContent: note })] : []), ...lines.filter(Boolean).map(l => el('div', { textContent: l })));
+  const card = el('div', { className: 'quest' }, el('strong', { textContent: title }), ...(note ? [el('p', { textContent: note })] : []), ...lines.filter(Boolean).map(l => el('div', { textContent: l })));
+  card.dataset.key = [title, note || '', String(lines[0] || '').replace(/\d+/g, '#')].join('|').slice(0, 240); // counting up does not make it new
+  return card;
 }
 function mainCards() {
   if (!GATED) return [questCard('Story', [quest < QUESTS.length ? QUESTS[quest][0] : 'Every quest is done'])];
@@ -1272,20 +1278,29 @@ function mainCards() {
     ...act.slice(0, at).map(done => el('div', { className: 'done', textContent: '✓ ' + objective({ ...done }) }))
   ];
 }
-function openQuests() {
-  stopInput();
-  story.unread = false; updateQuestBadge(); changed();
+function questList() {
   const open = story.sides.filter(s => !s.done), done = story.sides.length - open.length;
-  $('questCount').textContent = 'Completed: ' + player.questsDone;
-  $('questList').replaceChildren(el('h4', { textContent: 'Travellers' }), ...taleCard(), pipCard(), ...[brunaCard(), aldousCard()].filter(Boolean), el('h4', { textContent: 'Main story' }), ...mainCards(),
+  const list = [el('h4', { textContent: 'Travellers' }), ...taleCard(), pipCard(), ...[brunaCard(), aldousCard()].filter(Boolean), el('h4', { textContent: 'Main story' }), ...mainCards(),
     el('h4', { textContent: 'Side quests' + (done ? ' · ' + done + ' done' : '') }),
     ...(open.length ? open.map(s => questCard(objective(s), [progress(s, s.have), 'Reward: ' + rewardText(s.reward)]))
       : [el('p', { className: 'hint', textContent: 'None at the moment. Notes turn up in treasure chests, and with every ' + NOTE_KILLS + ' creatures you defeat.' })]),
     ...(story.vaults.length ? [el('h4', { textContent: 'Citadel vaults · ' + story.vaults.filter(v => v.done).length + ' of ' + vaults().length + ' keys earned' }),
       ...story.vaults.map(v => v.done ? el('div', { className: 'done', textContent: '✓ ' + cap(vaultName(v.vault)) + ': key earned' })
         : questCard(cap(vaultName(v.vault)), [objective(v), progress(v, v.have), 'Reward: the key to the vault']))] : []),
-    el('p', { className: 'hint', textContent: 'Creatures defeated in this world: ' + story.kills }));
+    el('p', { className: 'hint', textContent: 'Creatures defeated in this world: ' + story.kills })];
+  return list;
+}
+
+function openQuests() {
+  stopInput();
+  story.unread = false; updateQuestBadge(); changed();
+  const list = questList(), cards = list.filter(c => c.dataset?.key), fresh = cards.filter(c => story.seenQuests && !story.seenQuests.includes(c.dataset.key));
+  for (const card of fresh) { card.classList.add('fresh'); card.prepend(el('span', { className: 'tag', textContent: 'New' })); }
+  story.seenQuests = cards.map(c => c.dataset.key);
+  $('questCount').textContent = 'Completed: ' + player.questsDone;
+  $('questList').replaceChildren(...list);
   $('quests').style.display = 'flex';
+  if (fresh.length) fresh[0].scrollIntoView({ block: 'nearest' }); else $('questList').scrollTop = 0;
 }
 $('closeQuests').onclick = () => { $('quests').style.display = 'none'; };
 $('openQuests').onclick = openQuests;
@@ -1302,6 +1317,7 @@ function loadStory(s) {
   if (count(s.have)) story.have = s.have;
   if (count(s.kills)) story.kills = s.kills;
   story.unread = s.unread === true; story.newCraft = s.newCraft === true;
+  for (const k of ['seenQuests', 'seenRecipes']) if (Array.isArray(s[k])) story[k] = s[k].filter(n => typeof n === 'string').slice(0, 800);
   if (s.space && count(s.space.step) && count(s.space.have) && count(s.space.on)) story.space = { step: Math.min(4, s.space.step), have: s.space.have, on: s.space.on & 7, done: s.space.done === true, printed: s.space.printed === true };
   if (Array.isArray(s.dens)) story.dens = s.dens.filter(k => typeof k === 'string' && /^\d+,\d+$/.test(k)).slice(0, 400);
   if (Array.isArray(s.found)) story.found = s.found.filter(k => typeof k === 'string' && /^\d+,\d+$/.test(k)).slice(0, CHEST_NOTES);
@@ -3181,7 +3197,7 @@ function readConsole(x, y) {
     if (q.on & (1 << (i - 1))) { talk(['The console hums. Power flows.'], [['Got it', null]], 'Power console'); return; }
     talk(['A dead console. A heavy switch waits beside the screen.'], [['Throw the switch', () => {
       q.on |= 1 << (i - 1); sfx.heart(); invalidate(x, y); changed();
-      if (q.step === 1 && q.on === 7) { spaceAdvance(); talk(['Power floods the station, and an old archive opens.', 'You copy out a blueprint: a 3D printer. Build it at an anvil from meteor iron, iron and scout cores. It prints everything this place knows how to make.'], [['Take it', null]], 'Blueprint recovered'); story.newCraft = true; updateCraftBadge(); }
+      if (q.step === 1 && q.on === 7) { spaceAdvance(); story.newCraft = true; updateCraftBadge(); talk(['Power floods the station, and an old archive opens.', 'You copy out a blueprint: a 3D printer. Build it at an anvil from meteor iron, iron and scout cores. It prints everything this place knows how to make.'], [['Take it', null]], 'Blueprint recovered'); story.newCraft = true; updateCraftBadge(); }
       else toast(spaceProgress());
     }], ['Leave it', null]], 'Power console');
     return;
@@ -6985,7 +7001,8 @@ function attack() {
   if (blade.bolt && !target) takeAim(); // with nothing in reach, the thrown blade looks further
   if (blade.bolt) {
     const art = bladeArt(blade), tall = art.len / 16 * (1.05 + .5 * might); // in blocks, from one tip of the crescent to the other
-    loose(15 + 11 * might, { damage: Math.ceil(blade.damage * .5), life: SHOT_LIFE, pierce: blade.pierce, style: 'crescent', blade: blade.relic || 'void', might, size: tall / 1.95,
+    const speed = 15 + 11 * might, span = (4 + 5 * might) / speed; // it dies out after 4 blocks, the finest after 9
+    loose(speed, { damage: Math.ceil(blade.damage * .5), life: span, span, pierce: blade.pierce, style: 'crescent', blade: blade.relic || 'void', might, size: tall / 1.95,
       color: blade.relic === 'sun' ? '#ffc830' : blade.relic ? art.glow || blade.color : '#b46cff' });
   }
 }
@@ -7484,6 +7501,13 @@ const slain = k => k === 'root' ? bossDead : k === 'warden' ? wardenDead : k ===
 const lateKinds = () => !HUGE ? [] : Object.keys(LURE).filter(k => pockets().some(p => p.key === k) && !pockets().some(p => p.key === k && p.boss));
 const latePocket = k => pockets().filter(p => p.key === k).sort((a, b) => Math.abs(a.layer - KEEPER_LAYER[k]) - Math.abs(b.layer - KEEPER_LAYER[k]) || b.lore - a.lore)[0];
 const lureOpen = k => slain(k) || (lateHalls.includes(k) && lateKinds().includes(k));
+const openRecipes = () => RECIPES.filter(r => (!r.lure || lureOpen(r.lure)) && (!spaceRecipe(r) || blueprint()));
+let freshRecipes = []; // unlocked since the crafting screen was last opened
+// What a world already offered when it was first looked at, so only later things count as new.
+function noteSeen() {
+  story.seenQuests ||= questList().map(c => c.dataset?.key).filter(Boolean);
+  story.seenRecipes ||= openRecipes().filter(r => !(story.newCraft && r.lure)).map(recipeName);
+}
 const updateCraftBadge = () => $('openBag').classList.toggle('new', !!story.newCraft);
 function syncLate() {
   const fresh = lateKinds().filter(k => released(KEEPER_LAYER[k]) && !lateHalls.includes(k));
@@ -10642,7 +10666,7 @@ function castFlash(tier, angle) {
 // What a shot sheds as it flies.
 function shed(b, dt) {
   b.age = (b.age || 0) + dt;
-  if (b.style === 'void' || b.style === 'crescent') { (b.trail ||= []).push([b.x, b.y]); if (b.trail.length > (b.style === 'void' ? 18 : 5)) b.trail.shift(); }
+  if (b.style === 'void') { (b.trail ||= []).push([b.x, b.y]); if (b.trail.length > 18) b.trail.shift(); }
   if ((b.next = (b.next || 0) - dt) > 0) return;
   const jit = k => (Math.random() - .5) * k;
   if (b.style === 'spark') { b.next = .025; bit({ x: b.x + jit(.15), y: b.y + jit(.15), vx: b.vx * .08 + jit(1.6), vy: jit(1.6), g: 9, life: .2 + Math.random() * .22, size: .11, color: ['#ffd45a', '#ff9a30', '#fff2a8'][Math.random() * 3 | 0] }); }
@@ -10726,19 +10750,65 @@ function drawSpell(b) {
     for (let i = 0; i < 3; i++) { let a = Math.random() * 7; ctx.beginPath(); ctx.moveTo(x, y); for (const r of [.4, .62, .82]) { a += (Math.random() - .5) * 1.1; ctx.lineTo(x + Math.cos(a) * r * TS, y + Math.sin(a) * r * TS); } ctx.stroke(); }
     dotAt(x, y, TS * .36, '#c070ff'); dotAt(x, y, TS * .28, '#12061f'); dotAt(x - TS * .09, y - TS * .09, TS * .05, '#f4e0ff');
     for (let i = 0; i < 3; i++) { const a = age * 13 + i * 2.094; dotAt(x + Math.cos(a) * TS * .52, y + Math.sin(a) * TS * .52 * .6, TS * .09, '#f4e0ff'); }
-  } else { // a thrown blade: a great crescent that swells as it flies, with echoes behind it
-    const arc = (px, py, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(px, py, r, way - 1.35, way + 1.35); ctx.arc(px - Math.cos(way) * r * .5, py - Math.sin(way) * r * .5, r * .96, way + 1.02, way - 1.02, true); ctx.fill(); };
-    const might = b.might || 0, big = TS * (b.size || .6) * (1 + .25 * Math.min(1, age / .3)), ahead = k => [x + Math.cos(way) * big * k, y + Math.sin(way) * big * k];
-    (b.trail || []).forEach(([tx, ty], i, all) => { ctx.globalAlpha = .1 + .3 * i / all.length; arc(tx * TS - camX, ty * TS - camY, big * (.6 + .4 * i / all.length), b.color); });
-    ctx.globalAlpha = .22 + .06 * Math.sin(now / 45); arc(...ahead(.1), big * 1.34, b.color); ctx.globalAlpha = 1; // the light round it
-    if (b.blade === 'sun') for (let i = -2; i <= 2; i++) { const a = way + i * .45, far = 1.45 + .15 * Math.sin(now / 60 + i); ctx.strokeStyle = '#ffe890'; ctx.lineWidth = big * .1; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * big, y + Math.sin(a) * big); ctx.lineTo(x + Math.cos(a) * big * far, y + Math.sin(a) * big * far); ctx.stroke(); }
-    arc(...ahead(.04), big * 1.1, b.blade === 'void' ? '#1c0a30' : '#14101c'); arc(x, y, big, b.color); arc(...ahead(.05), big * .74, '#fffdf0'); arc(...ahead(-.05), big * .62, b.color);
-    if (might > .45) { ctx.globalAlpha = .75; arc(...ahead(-.5), big * .68, b.blade === 'fused' ? '#8ab8ff' : b.blade === 'ccrown' ? '#e0404a' : b.color); arc(...ahead(-.46), big * .52, '#fffdf0'); ctx.globalAlpha = 1; }
-    if (might > .75) { ctx.globalAlpha = .45; arc(...ahead(-.95), big * .46, b.color); ctx.globalAlpha = 1; }
-    for (let i = -1; i <= 1; i++) if (i || might > .3) { const a = way + i * 1.15; starAt(x + Math.cos(a) * big * .95, y + Math.sin(a) * big * .95, big * (.14 + .08 * might), age * 11 + i, 4, '#ffffff', .22); }
-    if (b.blade === 'void') arc(...ahead(.02), big * .4, '#7a2ac8');
-  }
+  } else paintSlash(b, x, y, way, age);
   ctx.restore();
+}
+// A thrown blade: a thin crescent of force with sharp tips, streaming light behind it. Drawn facing +x.
+function paintSlash(b, x, y, way, age) {
+  const might = b.might || 0, R = TS * (b.size || .6) * (1 + .3 * Math.min(1, age / .25)), fade = Math.min(1, b.life / (b.span || 1) * 2.5);
+  const color = b.color, deep = darker(color, .65), pale = '#' + [1, 3, 5].map(i => Math.round(255 - (255 - parseInt(color.slice(i, i + 2), 16)) * .35).toString(16).padStart(2, '0')).join('');
+  const SWEEP = 1.42, at = (t, r, shift) => [Math.cos(t * SWEEP) * r - r * .5 + shift, Math.sin(t * SWEEP) * r];
+  const shape = (r, thick, shift, fill, alpha) => {
+    ctx.globalAlpha = alpha * fade; ctx.fillStyle = fill; ctx.beginPath();
+    for (let i = 0; i <= 18; i++) { const [px, py] = at(i / 9 - 1, r, shift); ctx[i ? 'lineTo' : 'moveTo'](px, py); }
+    for (let i = 17; i > 0; i--) { const t = i / 9 - 1, [px, py] = at(t, r, shift); ctx.lineTo(px - thick * r * Math.pow(1 - t * t, 1.3), py * (1 - thick * .12)); }
+    ctx.fill();
+  };
+  const line = (pts, stroke, wide, alpha) => {
+    ctx.globalAlpha = alpha * fade; ctx.strokeStyle = stroke; ctx.lineWidth = wide; ctx.beginPath();
+    pts.forEach(([px, py], i) => ctx[i ? 'lineTo' : 'moveTo'](px, py)); ctx.stroke();
+  };
+  ctx.translate(x, y); ctx.rotate(way); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // the wake: streaks drawn out behind, each flickering to its own length
+  for (let i = 0; i < 9; i++) {
+    const t = (i - 4) / 4.4, [px, py] = at(t, R * .96, 0), long = R * (.55 + 1.1 * lump(i * 37 + 5) + .3 * Math.sin(age * 34 + i * 2.3)) * (1 - t * t * .45);
+    const g = ctx.createLinearGradient(px, py, px - long, py);
+    g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+    line([[px - R * .12, py], [px - long, py * 1.04]], g, R * (i % 2 ? .045 : .09), .7);
+  }
+  for (const [back, a] of [[.72, .16], [.4, .32]]) shape(R * (1 - back * .22), .2, -R * back, color, a); // echoes
+  shape(R * 1.16, .62, R * .04, color, .16);
+  shape(R * 1.05, .44, R * .02, deep, .8); // a dark rim, so it reads against a bright sky
+  const body = ctx.createLinearGradient(-R * .55, 0, R * .5, 0);
+  body.addColorStop(0, 'rgba(0,0,0,0)'); body.addColorStop(.45, color); body.addColorStop(1, pale);
+  shape(R, .4, 0, body, 1);
+  if (b.blade === 'void') shape(R * .9, .2, -R * .04, '#140622', .85);
+  ctx.globalCompositeOperation = 'lighter';
+  for (let k = 0; k < 3; k++) { // filaments rippling inside it
+    const pts = [];
+    for (let i = 1; i < 16; i++) { const t = i / 8 - 1, [px, py] = at(t * .92, R * (.93 - k * .09), -R * k * .03); pts.push([px + Math.sin(t * (7 + k * 3) + age * (26 - k * 7)) * R * .035 * (1 + k), py]); }
+    line(pts, k ? color : pale, Math.max(1, R * (.035 - k * .007)), .75 - k * .2);
+  }
+  shape(R * .995, .11, 0, '#ffffff', .95); // the white-hot cutting edge
+  if (['sun', 'cpyre', 'fused', 'ccrown'].includes(b.blade)) // tongues of fire licking off the edge
+    for (let i = 0; i < 7; i++) {
+      const t = (i - 3) / 3.5, [px, py] = at(t, R, 0), lick = R * (.28 + .2 * Math.sin(age * 30 + i * 1.9)), up = Math.sign(t || 1);
+      ctx.globalAlpha = .6 * fade; ctx.fillStyle = b.blade === 'ccrown' ? '#ff5a4a' : '#ff9a30';
+      ctx.beginPath(); ctx.moveTo(px, py - R * .08); ctx.quadraticCurveTo(px + R * .12, py + up * R * .06, px - lick, py + up * lick * .55); ctx.quadraticCurveTo(px - R * .1, py, px - R * .06, py + R * .08); ctx.fill();
+    }
+  if (['nova', 'ray', 'void', 'fused', 'star'].includes(b.blade)) // arcs of charge jumping along it
+    for (let k = 0; k < 2; k++) {
+      const pts = [], from = lump(Math.floor(age * 22) * 7 + k * 13) * 1.2 - 1;
+      for (let i = 0; i < 6; i++) { const [px, py] = at(from + i * .16, R, 0); pts.push([px + (Math.random() - .5) * R * .26, py + (Math.random() - .5) * R * .16]); }
+      line(pts, pale, Math.max(1, R * .025), .9);
+    }
+  for (let i = 0; i < 7; i++) { // motes peeling away from the tips and edge
+    const life = (age * 3.2 + lump(i * 91)) % 1, t = lump(i * 53 + 2) * 2 - 1, [px, py] = at(t, R * 1.02, 0), r = R * (.022 + .012 * might) * (1 - life);
+    ctx.globalAlpha = (1 - life) * fade; ctx.fillStyle = i % 2 ? '#ffffff' : pale;
+    ctx.beginPath(); ctx.ellipse(px - life * R * 1.2, py * (1 + life * .25), r * 3, r, 0, 0, 7); ctx.fill();
+  }
+  if (might > .6) shape(R * 1.02, .07, R * .26, pale, .45); // a second, thinner edge running ahead of the finest
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
 }
 const CAST_SOUNDS = [null,
   () => beep(860, 340, .09, .05, 'triangle', 'combat'),
@@ -12599,11 +12669,12 @@ function searchRecipes(all, want) {
 function renderBag() {
   const list = $('recipes'), scroll = list.scrollTop, want = $('search').value.trim().toLowerCase();
   renderCats();
-  const open = RECIPES.filter(r => (!r.lure || lureOpen(r.lure)) && (!spaceRecipe(r) || blueprint()));
+  const open = openRecipes();
   const order = r => CATEGORIES.findIndex(c => c[0] === categoryOf(r));
-  const shown = searchRecipes(open, want), grouped = !!(want || category);
+  const grouped = !!(want || category), top = grouped ? [] : open.filter(r => freshRecipes.includes(recipeName(r)));
+  const shown = searchRecipes(open, want).filter(r => !top.includes(r));
   shown.sort(grouped ? (a, b) => order(a) - order(b) : (a, b) => !!b.lure - !!a.lure);
-  const rows = shown.map(recipe => {
+  const row = recipe => {
     const why = blocker(recipe);
     const gear = recipe.sword ? SWORDS[recipe.sword] : BOWS[recipe.bow] || WANDS[recipe.wand];
     const does = recipe.mount ? MOUNTS[recipe.mount].about + ' · ' : recipe.piece ? 'Defense ' + defPoints(recipe.piece.split(':')[1], recipe.piece.split(':')[0]) + ' · ' : gear ? gear.damage + ' damage' + (gear.note ? ', ' + gear.note : '') + ' · ' : recipe.flight ? (FLIGHT[recipe.flight].hover ? 'Hovers for as long as you like' : FLIGHT[recipe.flight].time + 's of flight') + ' · ' : recipe.charm ? CHARMS[recipe.charm].note + ' · ' : '';
@@ -12612,7 +12683,9 @@ function renderBag() {
       el('div', {}, recipeName(recipe), el('small', { textContent: needs }),
         el('small', { className: why && !why.startsWith('You') ? 'short' : '', textContent: why || 'Ready to craft' })),
       el('button', { textContent: 'Craft', disabled: !!why, onclick: () => craft(recipe) }));
-  });
+  };
+  const rows = shown.map(row);
+  if (top.length) rows.unshift(el('h5', { textContent: 'New' }), ...top.map(recipe => { const r = row(recipe); r.classList.add('fresh'); return r; }), el('h5', { textContent: 'Everything else' }));
   if (grouped) for (let i = shown.length - 1; i >= 0; i--) if (!i || categoryOf(shown[i]) !== categoryOf(shown[i - 1])) rows.splice(i, 0, el('h5', { textContent: CATEGORIES[order(shown[i])][1] }));
   list.replaceChildren(...(rows.length ? rows : [el('p', { textContent: category === 'ready' && !want ? 'Nothing can be made right here yet.' : 'Nothing matches. Try “armor”, “weapons” or a material such as “iron”.' })]));
   list.scrollTop = scroll;
@@ -12620,10 +12693,13 @@ function renderBag() {
 $('search').addEventListener('input', () => { $('recipes').scrollTop = 0; renderBag(); });
 $('search').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); }); // puts the keyboard away
 function openBag() {
-  story.newCraft = false; updateCraftBadge();
+  noteSeen();
+  const names = openRecipes().map(recipeName);
+  freshRecipes = names.filter(n => !story.seenRecipes.includes(n)); story.seenRecipes = names;
+  story.newCraft = false; updateCraftBadge(); changed();
   saveNow(); stopInput();
   $('search').value = ''; category = '';
-  $('bag').style.display = 'flex'; renderBag();
+  $('bag').style.display = 'flex'; renderBag(); $('recipes').scrollTop = 0;
 }
 $('openBag').onclick = openBag;
 $('closeBag').onclick = () => { $('search').blur(); $('bag').style.display = 'none'; };
@@ -12683,7 +12759,7 @@ function widenBeds() {
 }
 function enterWorld() {
   if (tree?.grown && player.y < SPACE_Y && hits(player.x, player.y)) { const [x, y] = dockSpot(); player.x = x + 2.5 - PW / 2; player.y = y + 1 - PH - .001; } // a new rock drifted in where you stood
-  perches = []; player.softLand = player.y + PH < surface[Math.floor(player.x + PW / 2)] - 8; player.asleep = null; player.oreSight = player.ward = player.gills = player.under = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); stockFarm(); scanTraps(); shedLeaves(); forgetArt(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); mountButton(); }
+  perches = []; player.softLand = player.y + PH < surface[Math.floor(player.x + PW / 2)] - 8; player.asleep = null; player.oreSight = player.ward = player.gills = player.under = 0; bombs = []; widenBeds(); wakeAll(); unstick(); settle(); stockFarm(); scanTraps(); shedLeaves(); forgetArt(); plotAll(); seenAt = ''; hudText = ''; updateHotbar(); updateWeapon(); mountButton(); noteSeen(); }
 $('openMenu').onclick = openMenu;
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 // Up to three worlds. The character is saved on its own and travels between them.
@@ -13429,6 +13505,7 @@ const NEWS = [
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
   { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
+  { n: 70, notes: ['Thrown sword blades fly a shorter way, a little further for finer swords, and look much sharper.', 'New quests are marked when you open the quest page, and new crafting unlocks are gathered at the top of the crafting screen.'] },
   { n: 69, notes: ['Raids and events no longer give up when you go far away, dig down or climb high. Their attackers follow you.'] },
   { n: 68, notes: ['The title music starts by itself where the device allows it (on iPhone, with your first touch). Tap during the opening to skip the animation.'] },
   { n: 67, notes: ['Every sword now hits all enemies in reach, and can hit ones standing right on you.', 'The silver sword and Mirecleaver now reach a little further.'] },
