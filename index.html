@@ -13585,6 +13585,9 @@ const SONG_LEVEL = .35, SONG_REST = 6, SONG_FADE = 3;
 const songSet = (songs, level = 1) => ({ songs, level, turn: 0, at: 0, retry: 0 });
 const SONG_SETS = { day: songSet(['music/surface-day-1.m4a', TITLE_SONG]), night: songSet(['music/surface-night-1.m4a']), upper: songSet(['music/underground-upper-1.m4a']), deep: songSet(['music/underground-deep-2.m4a'], .7) }; // recorded louder than the others
 SONG_SETS.boss = songSet(['music/boss-battle-1.m4a'], .8);
+SONG_SETS.root = songSet(['music/rootbound-1.m4a'], .8); // the Rootbound has its own
+SONG_SETS.boss.fight = SONG_SETS.root.fight = true;
+SONG_SETS.root.tail = 1.2; // seconds of fade and silence to leave off when it comes round again
 const UPPER_LAYERS = 3; // the two deepest layers have the deep song
 const tune = { set: null, buffer: null, playing: null, loading: false, rest: 0, away: 0 };
 const nextSong = set => { set.turn = (set.turn + 1) % set.songs.length; set.at = 0; if (tune.set === set) tune.buffer = null; };
@@ -13595,12 +13598,12 @@ function stopSong() {
   gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(gain.gain.value, t); gain.gain.linearRampToValueAtTime(0, t + SONG_FADE); source.stop(t + SONG_FADE);
   set.at = t - from; tune.playing = null;
   if (set.at > source.buffer.duration - 10) nextSong(set);
-  if (set === SONG_SETS.boss) set.at = 0; // every fight starts from the top
+  if (set.fight) set.at = 0; // every fight starts from the top
 }
 // The set that belongs to where you are, if any. The tree and space have none yet, except against a boss.
 function songWanted() {
   if (intro || document.hidden || !volume.music || !volume.master) return null;
-  if (boss) return SONG_SETS.boss; // anywhere at all
+  if (boss) return boss.kind === 'root' ? SONG_SETS.root : SONG_SETS.boss; // anywhere at all
   const x = Math.floor(player.x + PW / 2), y = Math.floor(player.y + PH / 2);
   if (y < 0) return null;
   if (y < surface[x] + 6) return isNight() ? SONG_SETS.night : SONG_SETS.day;
@@ -13636,8 +13639,9 @@ function songStep() {
   }
   const source = audio.createBufferSource(), gain = audio.createGain();
   source.buffer = tune.buffer;
-  source.loop = set === SONG_SETS.boss; // no rest in the middle of a fight
-  gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(SONG_LEVEL * set.level, now + (set === SONG_SETS.boss ? .2 : 1.5));
+  source.loop = !!set.fight; // no rest in the middle of a fight
+  if (set.tail) source.loopEnd = tune.buffer.duration - set.tail;
+  gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(SONG_LEVEL * set.level, now + (set.fight ? .2 : 1.5));
   source.connect(gain).connect(buses.music); source.start(now, set.at);
   source.onended = () => { tune.playing = null; nextSong(set); tune.rest = audio.currentTime + SONG_REST; };
   tune.playing = { source, gain, set, from: now - set.at };
@@ -13979,6 +13983,7 @@ const NEWS = [
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
   { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
+  { n: 78, notes: ['The Rootbound now has a battle song of its own.'] },
   { n: 77, notes: [
     'Fires, boss attacks, spells, camps and many other things that were still drawn as plain shapes have been repainted to match the rest of the game.',
     'Campfires, wall torches and cooking fires now flicker, and campfires smoke.',
