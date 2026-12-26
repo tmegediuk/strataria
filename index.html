@@ -13589,7 +13589,8 @@ SONG_SETS.root = songSet(['music/rootbound-1.m4a'], .8); // the Rootbound has it
 SONG_SETS.jungle = songSet(['music/thorn-mother-1.m4a'], .72); // recorded a little louder
 SONG_SETS.desert = songSet(['music/sand-tyrant-1.m4a'], .7); // keepers' songs go by their keys
 SONG_SETS.marsh = songSet(['music/bog-king-1.m4a'], .74);
-SONG_SETS.boss.fight = SONG_SETS.root.fight = SONG_SETS.jungle.fight = SONG_SETS.desert.fight = SONG_SETS.marsh.fight = true;
+SONG_SETS.tundra = songSet(['music/rime-widow-1.m4a'], .77);
+for (const k of ['boss', 'root', 'jungle', 'desert', 'marsh', 'tundra']) SONG_SETS[k].fight = true;
 SONG_SETS.jungle.tail = SONG_SETS.marsh.tail = 1;
 SONG_SETS.desert.tail = .5;
 SONG_SETS.root.tail = 1.2; // seconds of fade and silence to leave off when it comes round again
@@ -13608,7 +13609,11 @@ function stopSong() {
 // The set that belongs to where you are, if any. The tree and space have none yet, except against a boss.
 function songWanted() {
   if (intro || document.hidden || !volume.music || !volume.master) return null;
-  if (boss) return boss.kind === 'root' ? SONG_SETS.root : boss.kind === 'keeper' && SONG_SETS[boss.key] || SONG_SETS.boss; // anywhere at all
+  if (boss) { // anywhere at all
+    boss.common ??= Math.random() < .5; // tossed once a fight: half the time even a boss with its own song gets the common one
+    const own = boss.kind === 'root' ? SONG_SETS.root : boss.kind === 'keeper' && SONG_SETS[boss.key];
+    return !boss.common && own || SONG_SETS.boss;
+  }
   const x = Math.floor(player.x + PW / 2), y = Math.floor(player.y + PH / 2);
   if (y < 0) return null;
   if (y < surface[x] + 6) return isNight() ? SONG_SETS.night : SONG_SETS.day;
@@ -13988,6 +13993,7 @@ const NEWS = [
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
   { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
+  { n: 81, notes: ['The Rime Widow now has a battle song of her own.', 'A boss with its own song now plays it in about half of its fights, and the standard battle song in the rest.'] },
   { n: 80, notes: ['The Sand Tyrant and the Bog King now have battle songs of their own.'] },
   { n: 79, notes: ['The Thorn Mother now has a battle song of her own.'] },
   { n: 78, notes: ['The Rootbound now has a battle song of its own.'] },
