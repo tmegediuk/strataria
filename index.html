@@ -13593,12 +13593,13 @@ SONG_SETS.tundra = songSet(['music/rime-widow-1.m4a'], .77);
 SONG_SETS.dungeon = songSet(['music/last-castellan-1.m4a'], .8);
 SONG_SETS.warden = songSet(['music/hollow-warden-1.m4a'], .58); // much the loudest recording
 SONG_SETS.unburied = songSet(['music/unburied-1.m4a'], .75);
-for (const k of ['boss', 'root', 'jungle', 'desert', 'marsh', 'tundra', 'dungeon', 'warden', 'unburied']) SONG_SETS[k].fight = true;
+SONG_SETS.ufo = songSet(['music/visitor-1.m4a'], .69);
+for (const k of ['boss', 'root', 'jungle', 'desert', 'marsh', 'tundra', 'dungeon', 'warden', 'unburied', 'ufo']) SONG_SETS[k].fight = true;
 SONG_SETS.jungle.tail = SONG_SETS.marsh.tail = 1;
 SONG_SETS.desert.tail = .5;
 SONG_SETS.dungeon.tail = 1.5;
 SONG_SETS.warden.tail = 2;
-SONG_SETS.unburied.tail = 1.5;
+SONG_SETS.unburied.tail = SONG_SETS.ufo.tail = 1.5;
 SONG_SETS.root.tail = 1.2; // seconds of fade and silence to leave off when it comes round again
 const UPPER_LAYERS = 3; // the two deepest layers have the deep song
 const tune = { set: null, buffer: null, playing: null, loading: false, rest: 0, away: 0 };
@@ -13617,7 +13618,7 @@ function songWanted() {
   if (intro || document.hidden || !volume.music || !volume.master) return null;
   if (boss) { // anywhere at all
     boss.common ??= Math.random() < .5; // tossed once a fight: half the time even a boss with its own song gets the common one
-    const own = boss.kind === 'keeper' ? SONG_SETS[boss.key] : ['root', 'warden', 'unburied'].includes(boss.kind) && SONG_SETS[boss.kind];
+    const own = boss.kind === 'keeper' ? SONG_SETS[boss.key] : ['root', 'warden', 'unburied', 'ufo'].includes(boss.kind) && SONG_SETS[boss.kind];
     return !boss.common && own || SONG_SETS.boss;
   }
   const x = Math.floor(player.x + PW / 2), y = Math.floor(player.y + PH / 2);
@@ -13999,6 +14000,7 @@ const NEWS = [
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
   { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
+  { n: 85, notes: ['The Visitor now has a battle song of its own.'] },
   { n: 84, notes: ['The Unburied now has a battle song of its own.'] },
   { n: 83, notes: ['The Hollow Warden now has a battle song of its own.'] },
   { n: 82, notes: ['The Last Castellan now has a battle song of his own.'] },
