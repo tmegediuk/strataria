@@ -13590,9 +13590,11 @@ SONG_SETS.jungle = songSet(['music/thorn-mother-1.m4a'], .72); // recorded a lit
 SONG_SETS.desert = songSet(['music/sand-tyrant-1.m4a'], .7); // keepers' songs go by their keys
 SONG_SETS.marsh = songSet(['music/bog-king-1.m4a'], .74);
 SONG_SETS.tundra = songSet(['music/rime-widow-1.m4a'], .77);
-for (const k of ['boss', 'root', 'jungle', 'desert', 'marsh', 'tundra']) SONG_SETS[k].fight = true;
+SONG_SETS.dungeon = songSet(['music/last-castellan-1.m4a'], .8);
+for (const k of ['boss', 'root', 'jungle', 'desert', 'marsh', 'tundra', 'dungeon']) SONG_SETS[k].fight = true;
 SONG_SETS.jungle.tail = SONG_SETS.marsh.tail = 1;
 SONG_SETS.desert.tail = .5;
+SONG_SETS.dungeon.tail = 1.5;
 SONG_SETS.root.tail = 1.2; // seconds of fade and silence to leave off when it comes round again
 const UPPER_LAYERS = 3; // the two deepest layers have the deep song
 const tune = { set: null, buffer: null, playing: null, loading: false, rest: 0, away: 0 };
@@ -13993,6 +13995,7 @@ const NEWS = [
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
   { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
+  { n: 82, notes: ['The Last Castellan now has a battle song of his own.'] },
   { n: 81, notes: ['The Rime Widow now has a battle song of her own.', 'A boss with its own song now plays it in about half of its fights, and the standard battle song in the rest.'] },
   { n: 80, notes: ['The Sand Tyrant and the Bog King now have battle songs of their own.'] },
   { n: 79, notes: ['The Thorn Mother now has a battle song of her own.'] },
