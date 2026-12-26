@@ -13587,8 +13587,11 @@ const SONG_SETS = { day: songSet(['music/surface-day-1.m4a', TITLE_SONG]), night
 SONG_SETS.boss = songSet(['music/boss-battle-1.m4a'], .8);
 SONG_SETS.root = songSet(['music/rootbound-1.m4a'], .8); // the Rootbound has its own, and so does the Thorn Mother
 SONG_SETS.jungle = songSet(['music/thorn-mother-1.m4a'], .72); // recorded a little louder
-SONG_SETS.boss.fight = SONG_SETS.root.fight = SONG_SETS.jungle.fight = true;
-SONG_SETS.jungle.tail = 1;
+SONG_SETS.desert = songSet(['music/sand-tyrant-1.m4a'], .7); // keepers' songs go by their keys
+SONG_SETS.marsh = songSet(['music/bog-king-1.m4a'], .74);
+SONG_SETS.boss.fight = SONG_SETS.root.fight = SONG_SETS.jungle.fight = SONG_SETS.desert.fight = SONG_SETS.marsh.fight = true;
+SONG_SETS.jungle.tail = SONG_SETS.marsh.tail = 1;
+SONG_SETS.desert.tail = .5;
 SONG_SETS.root.tail = 1.2; // seconds of fade and silence to leave off when it comes round again
 const UPPER_LAYERS = 3; // the two deepest layers have the deep song
 const tune = { set: null, buffer: null, playing: null, loading: false, rest: 0, away: 0 };
@@ -13605,7 +13608,7 @@ function stopSong() {
 // The set that belongs to where you are, if any. The tree and space have none yet, except against a boss.
 function songWanted() {
   if (intro || document.hidden || !volume.music || !volume.master) return null;
-  if (boss) return boss.kind === 'root' ? SONG_SETS.root : boss.kind === 'keeper' && boss.key === 'jungle' ? SONG_SETS.jungle : SONG_SETS.boss; // anywhere at all
+  if (boss) return boss.kind === 'root' ? SONG_SETS.root : boss.kind === 'keeper' && SONG_SETS[boss.key] || SONG_SETS.boss; // anywhere at all
   const x = Math.floor(player.x + PW / 2), y = Math.floor(player.y + PH / 2);
   if (y < 0) return null;
   if (y < surface[x] + 6) return isNight() ? SONG_SETS.night : SONG_SETS.day;
@@ -13985,6 +13988,7 @@ const NEWS = [
     'Crafting asks for more: most things now need monster drops as well as ore.', 'New: the hoverboard, which never runs out of fuel and holds you in the air.',
     'New: mounts. Craft a saddled animal or a craft to ride. Tap the new button under the inventory, or press R.'] },
   { n: 64, notes: ['The game now opens in one go: it loads right on the title screen.'] },
+  { n: 80, notes: ['The Sand Tyrant and the Bog King now have battle songs of their own.'] },
   { n: 79, notes: ['The Thorn Mother now has a battle song of her own.'] },
   { n: 78, notes: ['The Rootbound now has a battle song of its own.'] },
   { n: 77, notes: [
